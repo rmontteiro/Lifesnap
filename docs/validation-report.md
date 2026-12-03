@@ -9,7 +9,7 @@
 
 - Repositório: `rmontteiro/Lifesnap`
 - Branch: `codex/initial-emulator-scaffold`
-- Commit final: `01535e5392a94a456f8eafdb8f1357e67ec0df23`
+- A branch foi verificada no GitHub e contém os fontes e o relatório; veja o link da branch no registro desta entrega.
 - A branch `main` não foi alterada.
 - ZIP de revisão correspondente: `2026-12-03_ChatGPT_LifeSnap_Emulator_Scaffold_v0.2.zip` na pasta compartilhada LifeSnap.
 
