@@ -1,8 +1,9 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import { isExtractionV1, type ExtractionV1 } from '@lifesnap/shared';
-import { commitExtractionIfCurrent, confirmIfCurrent, markDeletingIfCurrent } from './lifecycle';
+import { cleanupDeletionCascade, commitExtractionIfCurrent, confirmIfCurrent, markDeletingIfCurrent } from './lifecycle';
 
 if (getApps().length === 0) initializeApp();
 const db = getFirestore();
@@ -75,7 +76,12 @@ export const confirmDemo = onCall(async request => {
   const eventRef = familyRef.collection('events').doc(request.data.did);
   const initial = await documentRef.get();
   const expectedGeneration = currentGeneration(initial);
-  return confirmIfCurrent({ familyRef, memberRef, documentRef, eventRef, expectedGeneration, reviewedUncertainFields: reviewed, uid });
+  const assigneeUid = request.data?.assigneeUid;
+  if (typeof assigneeUid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(assigneeUid)) {
+    throw new HttpsError('invalid-argument', 'Choose an active family member as the assignee.');
+  }
+  const assigneeMemberRef = familyRef.collection('members').doc(assigneeUid);
+  return confirmIfCurrent({ familyRef, memberRef, documentRef, eventRef, assigneeMemberRef, expectedGeneration, reviewedUncertainFields: reviewed, uid });
 });
 
 // Marks deletion and advances the generation atomically; asynchronous cleanup is a later module.
@@ -88,7 +94,7 @@ export const deleteDemo = onCall(async request => {
   const initial = await documentRef.get();
   const expectedGeneration = currentGeneration(initial);
   const generation = await markDeletingIfCurrent({ familyRef, memberRef, documentRef, expectedGeneration, uid });
-  return { did: documentRef.id, status: 'deleting', generation };
+  return { did: documentRef.id, status: 'deleting', generation, cleanup: 'scheduled' };
 });
 
 export const listDemoDocuments = onCall(async request => {
@@ -96,4 +102,27 @@ export const listDemoDocuments = onCall(async request => {
   const snap = await db.collection(`families/${fid}/documents`).orderBy('createdAt', 'desc').limit(50).get();
   const docs = snap.docs.filter(d => d.get('status') !== 'deleting').map(d => ({ id: d.id, status: d.get('status'), createdAt: d.get('createdAt') ?? null }));
   return { documents: docs };
+});
+
+
+export const listDemoMembers = onCall(async request => {
+  const { fid } = await authorize(request.auth?.uid, request.data?.fid);
+  const snap = await db.collection(`families/${fid}/members`).where('status', '==', 'active').get();
+  return { members: snap.docs
+    .filter(member => ['owner', 'member'].includes(String(member.get('role'))))
+    .map(member => ({ uid: member.id, role: member.get('role'), displayName: typeof member.get('displayName') === 'string' ? member.get('displayName') : null }))
+    .sort((a, b) => a.uid.localeCompare(b.uid)) };
+});
+
+// Firestore retries this idempotent worker after transient Storage or database failures.
+export const cleanupDeletedDocument = onDocumentUpdated({
+  document: 'families/{fid}/documents/{did}',
+  retry: true
+}, async event => {
+  const before = event.data?.before;
+  const after = event.data?.after;
+  if (!before?.exists || !after?.exists || before.get('status') === 'deleting' || after.get('status') !== 'deleting') return;
+  const generation = after.get('generation');
+  if (!Number.isSafeInteger(generation) || generation < 0) throw new HttpsError('failed-precondition', 'Invalid deletion generation.');
+  await cleanupDeletionCascade({ familyId: event.params.fid, documentId: event.params.did, generation });
 });

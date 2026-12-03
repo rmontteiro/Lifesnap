@@ -62,7 +62,7 @@ export interface ConfirmedEventV1 {
   timezone: string;
   amountMinor: number | null;
   currency: string | null;
-  assigneeUid: string | null;
+  assigneeUid: string;
   assigneeHint: string | null;
   action: string | null;
   status: 'confirmed';
@@ -73,7 +73,8 @@ export function buildConfirmedEvent(
   x: ExtractionV1,
   sourceDocumentId: string,
   timezone: string,
-  confirmedBy: string
+  confirmedBy: string,
+  assigneeUid: string
 ): ConfirmedEventV1 {
   if (x.title.value === null || x.dueDate.value === null) {
     throw new Error('Required title and date must be present before confirmation.');
@@ -86,7 +87,7 @@ export function buildConfirmedEvent(
     timezone,
     amountMinor: x.amountMinor.value,
     currency: x.currency.value,
-    assigneeUid: null,
+    assigneeUid,
     assigneeHint: x.assigneeHint.value,
     action: x.action.value,
     status: 'confirmed',

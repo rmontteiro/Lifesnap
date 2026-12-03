@@ -2,21 +2,21 @@
 
 **Autor:** ChatGPT  
 **Data:** 03/12/2026  
-**Versão:** 0.3  
-**Escopo:** correções C1–C3 da revisão Claude v0.1, testadas em ambiente local fictício, sem deploy.
+**Versão:** 0.4  
+**Escopo:** revisão Claude scaffold v0.2; emuladores e dados fictícios; sem deploy.
 
-## Correções revisadas
+## Alterações verificadas
 
-- A confirmação compara a lista recebida com o conjunto exato dos campos de incerteza `high`; entradas extras, duplicadas ou incompletas são rejeitadas.
-- O evento é construído no servidor com os valores validados da extração armazenada, incluindo título, categoria, data, fuso da família, valor, moeda, dica de responsável e ação. Valores não são aceitos do cliente nesta chamada.
-- Extração, confirmação e início da exclusão são transações que revalidam família ativa, membro ativo, estado do documento e geração esperada. A exclusão incrementa a geração e marca evento existente como `deleting` atomicamente.
+- Responsável é escolha explícita. A confirmação valida, dentro da transação, que o UID selecionado corresponde a um membro ativo da mesma família.
+- Conflito de estado/geração retorna `aborted` com orientação para recarregar e tentar novamente.
+- A exclusão marca a geração como `deleting`; o worker remove objetos Storage no prefixo do documento e apaga a árvore Firestore do documento e evento.
+- Chamadas reais dos handlers callable cobrem membro ativo, membro revogado/inexistente, acesso cruzado, seleção de responsável fora da família e tentativa de excluir documento enviado por outra pessoa.
 
 ## Comandos e resultados observados
 
 ### Compilação
 
-Comando: `npm run build`  
-Resultado: exit code 0; compilação TypeScript de `@lifesnap/shared` e `@lifesnap/functions`.
+Comando: `npm run build` — exit code 0; compilação de `@lifesnap/shared` e `@lifesnap/functions`.
 
 ### Testes unitários compartilhados
 
@@ -49,32 +49,34 @@ Comando: `npm run test:rules`
 ℹ fail 0
 ```
 
-### Transações das Functions no Firestore Emulator
+### Integração Firestore/Storage e handlers callable
 
 Comando: `npm run test:functions`
 
 ```text
 ✔ confirmation rejects extra or incomplete review fields and creates no event
-✔ confirmation creates a populated event from validated extraction values
-✔ stale extraction generation cannot overwrite a document marked deleting
+✔ confirmation creates a populated event assigned to the explicitly selected active family member
+✔ confirmation rejects revoked or cross-family assignees
+✔ stale transaction reports an actionable retry code instead of a generic failure
+✔ deletion is denied to an active member who did not upload the document
 ✔ deletion wins safely when extraction and deletion transactions race
 ✔ deletion racing confirmation cannot leave a visible confirmed event
-ℹ tests 5
-ℹ pass 5
+✔ actual callable handlers authorize family membership and filter members by active status
+✔ actual confirmation callable validates the selected family member on the server
+✔ actual delete callable denies a non-uploader and completes the deletion cascade for the owner
+ℹ tests 10
+ℹ pass 10
 ℹ fail 0
 ```
 
-Total final: 16 testes aprovados; 0 falhas, além da compilação.
-
-A primeira execução da integração falhou porque o teste e o workspace de Functions carregavam versões diferentes do Firebase Admin/Firestore, e o SDK rejeitou as referências do teste na transação. A dependência foi deduplicada para a mesma versão; as cinco integrações foram executadas novamente e passaram. Uma execução inicial anterior das regras também encontrou uma listagem sem filtro de membros revogados; a regra e o teste foram endurecidos e a execução final passou.
+**Total final: 21 testes aprovados, 0 falhas, além da compilação.**
 
 ## Limites da evidência
 
-- Os cinco testes de integração chamam os mesmos helpers transacionais usados pelas callable Functions, mas não validam o wrapper HTTP callable nem a verificação de token Firebase Auth ponta a ponta.
-- Isso não completa T1–T19. Convites, cleanup assíncrono completo, upload/EXIF, notificações, cache/telas e testes de logs continuam pendentes.
-- A extração demo deixa título e data ausentes; portanto, não cria compromissos. O teste de evento usa extração sintética válida, sem documento real.
-- O endpoint demo de exclusão marca o documento/evento e aumenta `generation`; não remove ainda os arquivos e dados em cascata.
-- O host usa Node.js 24, enquanto as Functions estão configuradas para Node.js 22; o emulador executou no runtime do host. Revalidar sob Node 22.
-- Nenhum dado real, token, serviço pago, projeto Firebase de produção ou piloto foi usado.
-
-O scaffold segue destinado a desenvolvimento local e revisão, não a usuários ou deploy. B3 (provedor/termos/retenção de IA) e B4 (menores e saúde) permanecem pendentes para piloto real.
+- O `.run()` dos handlers reais recebe contexto de autenticação sintético; não verifica JWT Firebase Auth nem transporte HTTP.
+- O handler de limpeza foi invocado diretamente com snapshots do Firestore Emulator. A entrega automática do evento pelo Eventarc/emulador de Functions e as tentativas automáticas de retry não foram verificadas: o runtime do emulador carregou a função, mas falhou ao abrir socket Unix (`listen EPERM`) neste ambiente.
+- O host usa Node.js 24, enquanto as Functions estão configuradas para Node.js 22. Revalidar no Node 22.
+- A cascata testada apaga objetos no prefixo `families/{fid}/documents/{did}/`, subcoleções do documento e evento/subcoleções no Firestore. Não há cliente, cache, upload ou dados fora desse esquema; as garantias para esses sistemas ainda não existem.
+- A extração demo deixa título/data ausentes. Os testes de confirmação usam fixture sintética e UID explicitamente selecionado.
+- O restante de T1–T19, incluindo EXIF, logs sentinela, convites, notificações, cache e UX, permanece pendente. Não usar promessa de privacidade em produto até concluir e revisar essas etapas.
+- B3 (provedor/termos/retenção) e B4 (dados de menores/saúde) seguem decisões pendentes do Robson. Nenhum token, projeto de produção, documento real ou serviço pago foi usado.

@@ -44,7 +44,7 @@ test('active member can read own active family and list own members', async () =
   await assertSucceeds(getDoc(doc(alice, 'families/fam-a')));
   await assertFails(getDocs(collection(alice, 'families/fam-a/members')));
   const members = await assertSucceeds(getDocs(query(collection(alice, 'families/fam-a/members'), where('status', '==', 'active'))));
-  assert.equal(members.size, 2);
+  assert.deepEqual(members.docs.map(member => member.id).sort(), ['alice', 'other']);
   await assertFails(getDoc(doc(alice, 'families/fam-a/members/former')));
 });
 

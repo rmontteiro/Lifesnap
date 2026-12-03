@@ -1,19 +1,19 @@
 # LifeSnap prototype scaffold
 
-This is an initial, incomplete development scaffold based on the reviewed technical contracts v0.2. It is restricted to fictitious data and Firebase emulators. The extraction function is a deterministic fake; no external AI provider or production Firebase project is configured.
+Incomplete local-development scaffold based on the reviewed technical contracts v0.2 and Claude scaffold review v0.2. It uses fictitious data and Firebase emulators only. Extraction is deterministic and fake; no external AI provider or production Firebase project is configured.
 
 ## Current contents
 
-- `shared`: extraction contract and validation helpers with explicit per-field uncertainty.
-- `functions`: callable demo extraction, confirmation, and document listing with server-side family/member authorization.
-- `firebase`: default-deny rules for sensitive Firestore paths and all direct Storage access, plus emulator configuration.
+- `shared`: typed extraction contract, uncertainty validation and event construction.
+- `functions`: callable demo handlers with family/member authorization, explicit active-member assignment, generation-conflict responses, and an idempotent Firestore/Storage deletion-cleanup worker.
+- `firebase`: default-deny client rules for sensitive Firestore paths and Storage.
 - `apps/mobile`: UX handoff; Expo screens remain to be implemented.
-- `tests`: six shared unit tests, five emulator rules tests and five transaction-integration tests, plus an explicit checklist of unimplemented acceptance tests.
+- `tests`: contract, rules, callable-handler authorization, transaction-race and deletion-cascade tests. See `docs/validation-report.md` for the exact scope and limitations.
 
 ## Local setup
 
-Requirements: Node.js 22+ and Java 11+. Install locked dependencies with `npm ci`, build using `npm run build`, run shared unit tests with `npm run test:unit`, Firestore/Storage security-rule tests with `npm run test:rules`, and transaction integration tests with `npm run test:functions`. Start local services with `npm run emulators`. Emulator config explicitly points at the `demo-lifesnap` project; never switch this scaffold to a production project.
+Requirements: Node.js 22+ and Java 11+. Install dependencies with `npm ci`, build using `npm run build`, run shared unit tests with `npm run test:unit`, rules tests with `npm run test:rules`, and Functions/Firestore/Storage integration tests with `npm run test:functions`. Start local services with `npm run emulators`. The configured project is `demo-lifesnap`; do not switch this scaffold to a production project.
 
 ## Important limits
 
-No production secrets, real documents, paid API calls, or pilot workflows belong in this scaffold. `extractDemo` returns only missing/uncertain fields, so it cannot create a commitment. Confirmation requires real, valid fields to be supplied through a reviewed editing flow before an event can be created. This scaffold is not ready for users or deployment.
+No production secrets, real documents, paid API calls, or pilot workflows belong in this scaffold. `extractDemo` returns missing/uncertain fields and cannot create a commitment. Confirmation requires valid reviewed fields plus an explicit assignee selected from active family members. This scaffold is not ready for users or deployment. The privacy statement remains draft until deletion-trigger delivery/retries, client cache handling and the remaining acceptance tests are independently validated.

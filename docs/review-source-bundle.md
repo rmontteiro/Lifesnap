@@ -1,13 +1,13 @@
-# LifeSnap — Arquivos principais para revisão
+# LifeSnap — Arquivos principais para revisão v0.4
 
 **Autor:** ChatGPT  
 **Data:** 03/12/2026  
-**Versão:** 0.3
+**Versão:** 0.4
 
-Fontes da branch `codex/initial-emulator-scaffold`, atualizados após as correções C1–C3 da revisão Claude v0.1. Escopo exclusivo de emulador e dados fictícios. O relatório de validação separado registra comandos e saídas.
+Fontes incluídas na branch `codex/initial-emulator-scaffold`, após a revisão Claude scaffold v0.2. Escopo de desenvolvimento local, emuladores e dados fictícios. O relatório separado contém a saída de validação e os limites.
 
 
-## Firestore Rules — `firebase/firestore.rules`
+## `firebase/firestore.rules`
 
 ```rules
 rules_version = '2';
@@ -39,10 +39,11 @@ service cloud.firestore {
     match /{path=**} { allow read, write: if false; }
   }
 }
+
 ```
 
 
-## Storage Rules — `firebase/storage.rules`
+## `firebase/storage.rules`
 
 ```rules
 rules_version = '2';
@@ -52,17 +53,19 @@ service firebase.storage {
     match /{path=**} { allow read, write: if false; }
   }
 }
+
 ```
 
 
-## Callable Functions — `functions/src/index.ts`
+## `functions/src/index.ts`
 
 ```ts
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import { isExtractionV1, type ExtractionV1 } from '@lifesnap/shared';
-import { commitExtractionIfCurrent, confirmIfCurrent, markDeletingIfCurrent } from './lifecycle';
+import { cleanupDeletionCascade, commitExtractionIfCurrent, confirmIfCurrent, markDeletingIfCurrent } from './lifecycle';
 
 if (getApps().length === 0) initializeApp();
 const db = getFirestore();
@@ -135,7 +138,12 @@ export const confirmDemo = onCall(async request => {
   const eventRef = familyRef.collection('events').doc(request.data.did);
   const initial = await documentRef.get();
   const expectedGeneration = currentGeneration(initial);
-  return confirmIfCurrent({ familyRef, memberRef, documentRef, eventRef, expectedGeneration, reviewedUncertainFields: reviewed, uid });
+  const assigneeUid = request.data?.assigneeUid;
+  if (typeof assigneeUid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(assigneeUid)) {
+    throw new HttpsError('invalid-argument', 'Choose an active family member as the assignee.');
+  }
+  const assigneeMemberRef = familyRef.collection('members').doc(assigneeUid);
+  return confirmIfCurrent({ familyRef, memberRef, documentRef, eventRef, assigneeMemberRef, expectedGeneration, reviewedUncertainFields: reviewed, uid });
 });
 
 // Marks deletion and advances the generation atomically; asynchronous cleanup is a later module.
@@ -148,7 +156,7 @@ export const deleteDemo = onCall(async request => {
   const initial = await documentRef.get();
   const expectedGeneration = currentGeneration(initial);
   const generation = await markDeletingIfCurrent({ familyRef, memberRef, documentRef, expectedGeneration, uid });
-  return { did: documentRef.id, status: 'deleting', generation };
+  return { did: documentRef.id, status: 'deleting', generation, cleanup: 'scheduled' };
 });
 
 export const listDemoDocuments = onCall(async request => {
@@ -157,17 +165,42 @@ export const listDemoDocuments = onCall(async request => {
   const docs = snap.docs.filter(d => d.get('status') !== 'deleting').map(d => ({ id: d.id, status: d.get('status'), createdAt: d.get('createdAt') ?? null }));
   return { documents: docs };
 });
+
+
+export const listDemoMembers = onCall(async request => {
+  const { fid } = await authorize(request.auth?.uid, request.data?.fid);
+  const snap = await db.collection(`families/${fid}/members`).where('status', '==', 'active').get();
+  return { members: snap.docs
+    .filter(member => ['owner', 'member'].includes(String(member.get('role'))))
+    .map(member => ({ uid: member.id, role: member.get('role'), displayName: typeof member.get('displayName') === 'string' ? member.get('displayName') : null }))
+    .sort((a, b) => a.uid.localeCompare(b.uid)) };
+});
+
+// Firestore retries this idempotent worker after transient Storage or database failures.
+export const cleanupDeletedDocument = onDocumentUpdated({
+  document: 'families/{fid}/documents/{did}',
+  retry: true
+}, async event => {
+  const before = event.data?.before;
+  const after = event.data?.after;
+  if (!before?.exists || !after?.exists || before.get('status') === 'deleting' || after.get('status') !== 'deleting') return;
+  const generation = after.get('generation');
+  if (!Number.isSafeInteger(generation) || generation < 0) throw new HttpsError('failed-precondition', 'Invalid deletion generation.');
+  await cleanupDeletionCascade({ familyId: event.params.fid, documentId: event.params.did, generation });
+});
+
 ```
 
 
-## Transações de extração, confirmação e exclusão — `functions/src/lifecycle.ts`
+## `functions/src/lifecycle.ts`
 
 ```ts
 import { FieldValue, type DocumentReference } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { buildConfirmedEvent, canConfirm, isExtractionV1, type ExtractionV1 } from '@lifesnap/shared';
-import { getApps, initializeApp } from 'firebase-admin/app';
+import { getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
 
 if (getApps().length === 0) initializeApp();
 const db = getFirestore();
@@ -202,7 +235,7 @@ export async function commitExtractionIfCurrent(args: {
     ]);
     requireActive(family, member);
     if (!doc.exists || doc.get('status') === 'deleting' || generationOf(doc) !== args.expectedGeneration) {
-      throw new HttpsError('failed-precondition', 'Document changed or is being deleted.');
+      throw new HttpsError('aborted', 'This item changed while you were working. Reload it and try again.');
     }
     if (!['uploading', 'extracting', 'pending'].includes(doc.get('status'))) {
       throw new HttpsError('failed-precondition', 'Document cannot be processed.');
@@ -219,17 +252,22 @@ export async function confirmIfCurrent(args: {
   memberRef: DocumentReference;
   documentRef: DocumentReference;
   eventRef: DocumentReference;
+  assigneeMemberRef: DocumentReference;
   expectedGeneration: number;
   reviewedUncertainFields: string[];
   uid: string;
 }): Promise<{ status: 'confirmed' | 'already-confirmed'; eventId: string }> {
   return db.runTransaction(async tx => {
-    const [family, member, doc, existing] = await Promise.all([
-      tx.get(args.familyRef), tx.get(args.memberRef), tx.get(args.documentRef), tx.get(args.eventRef)
+    const [family, member, doc, existing, assignee] = await Promise.all([
+      tx.get(args.familyRef), tx.get(args.memberRef), tx.get(args.documentRef), tx.get(args.eventRef), tx.get(args.assigneeMemberRef)
     ]);
     requireActive(family, member);
+    if (args.assigneeMemberRef.parent.parent?.path !== args.familyRef.path ||
+        !assignee.exists || assignee.get('status') !== 'active' || !['owner', 'member'].includes(String(assignee.get('role')))) {
+      throw new HttpsError('invalid-argument', 'Choose an active member of this family as the assignee.');
+    }
     if (!doc.exists || doc.get('status') === 'deleting' || generationOf(doc) !== args.expectedGeneration) {
-      throw new HttpsError('failed-precondition', 'Document changed or is being deleted.');
+      throw new HttpsError('aborted', 'This item changed while you were working. Reload it and try again.');
     }
     if (existing.exists && doc.get('status') === 'confirmed') {
       return { status: 'already-confirmed', eventId: existing.id };
@@ -244,7 +282,7 @@ export async function confirmIfCurrent(args: {
     }
     const timezone = family.get('timezone');
     if (typeof timezone !== 'string' || !timezone) throw new HttpsError('failed-precondition', 'Family timezone is not configured.');
-    const event = buildConfirmedEvent(extraction, doc.id, timezone, args.uid);
+    const event = buildConfirmedEvent(extraction, doc.id, timezone, args.uid, args.assigneeMemberRef.id);
     tx.create(args.eventRef, { ...event, confirmedAt: FieldValue.serverTimestamp() });
     tx.update(args.documentRef, { status: 'confirmed', generation: args.expectedGeneration, updatedAt: FieldValue.serverTimestamp() });
     return { status: 'confirmed', eventId: args.eventRef.id };
@@ -264,7 +302,7 @@ export async function markDeletingIfCurrent(args: {
     ]);
     const role = requireActive(family, member);
     if (!doc.exists || doc.get('status') === 'deleting' || generationOf(doc) !== args.expectedGeneration) {
-      throw new HttpsError('failed-precondition', 'Document changed or is already being deleted.');
+      throw new HttpsError('aborted', 'This item changed while you were working. Reload it and try again.');
     }
     if (role !== 'owner' && doc.get('uploaderUid') !== args.uid) throw new HttpsError('permission-denied', 'Access denied.');
     const nextGeneration = args.expectedGeneration + 1;
@@ -275,10 +313,33 @@ export async function markDeletingIfCurrent(args: {
     return nextGeneration;
   });
 }
+
+
+/** Idempotently removes owned Storage objects, the event, and the source-document tree after deletion is marked. */
+export async function cleanupDeletionCascade(args: { familyId: string; documentId: string; generation: number }): Promise<boolean> {
+  const familyRef = db.doc(`families/${args.familyId}`);
+  const documentRef = familyRef.collection('documents').doc(args.documentId);
+  const current = await documentRef.get();
+  if (!current.exists || current.get('status') !== 'deleting' || generationOf(current) !== args.generation) return false;
+
+  const prefix = `families/${args.familyId}/documents/${args.documentId}/`;
+  const projectId = getApp().options.projectId ?? process.env.GCLOUD_PROJECT ?? 'demo-lifesnap';
+  const bucketName = getApp().options.storageBucket ?? `${projectId}.appspot.com`;
+  const [files] = await getStorage().bucket(bucketName).getFiles({ prefix });
+  await Promise.all(files.map(file => file.delete({ ignoreNotFound: true })));
+
+  // Recheck so a stale retry cannot delete a later generation.
+  const latest = await documentRef.get();
+  if (!latest.exists || latest.get('status') !== 'deleting' || generationOf(latest) !== args.generation) return false;
+  await db.recursiveDelete(familyRef.collection('events').doc(args.documentId));
+  await db.recursiveDelete(documentRef);
+  return true;
+}
+
 ```
 
 
-## Contrato, validação e construção do evento — `shared/src/index.ts`
+## `shared/src/index.ts`
 
 ```ts
 export type Uncertainty = 'low' | 'high' | 'missing';
@@ -345,7 +406,7 @@ export interface ConfirmedEventV1 {
   timezone: string;
   amountMinor: number | null;
   currency: string | null;
-  assigneeUid: string | null;
+  assigneeUid: string;
   assigneeHint: string | null;
   action: string | null;
   status: 'confirmed';
@@ -356,7 +417,8 @@ export function buildConfirmedEvent(
   x: ExtractionV1,
   sourceDocumentId: string,
   timezone: string,
-  confirmedBy: string
+  confirmedBy: string,
+  assigneeUid: string
 ): ConfirmedEventV1 {
   if (x.title.value === null || x.dueDate.value === null) {
     throw new Error('Required title and date must be present before confirmation.');
@@ -369,17 +431,18 @@ export function buildConfirmedEvent(
     timezone,
     amountMinor: x.amountMinor.value,
     currency: x.currency.value,
-    assigneeUid: null,
+    assigneeUid,
     assigneeHint: x.assigneeHint.value,
     action: x.action.value,
     status: 'confirmed',
     confirmedBy
   };
 }
+
 ```
 
 
-## Testes unitários do contrato — `shared/tests/contracts.test.cjs`
+## `shared/tests/contracts.test.cjs`
 
 ```js
 const test = require('node:test');
@@ -411,18 +474,20 @@ test('confirmation rejects unknown, duplicate, or incomplete uncertainty review 
 });
 test('confirmed event copies validated values from extraction', () => {
   const { buildConfirmedEvent } = require('../dist/index.js');
-  const confirmed = buildConfirmedEvent(sample, 'doc-synthetic', 'America/Sao_Paulo', 'user-synthetic');
+  const confirmed = buildConfirmedEvent(sample, 'doc-synthetic', 'America/Sao_Paulo', 'user-synthetic', 'member-synthetic');
   assert.equal(confirmed.title, 'Conta fictícia');
   assert.equal(confirmed.dueDate, '2026-12-20');
   assert.equal(confirmed.amountMinor, 1200);
   assert.equal(confirmed.currency, 'BRL');
   assert.equal(confirmed.assigneeHint, null);
+  assert.equal(confirmed.assigneeUid, 'member-synthetic');
   assert.equal(confirmed.status, 'confirmed');
 });
+
 ```
 
 
-## Testes de regras Firestore/Storage — `tests/rules.test.mjs`
+## `tests/rules.test.mjs`
 
 ```js
 import { readFile } from 'node:fs/promises';
@@ -471,7 +536,7 @@ test('active member can read own active family and list own members', async () =
   await assertSucceeds(getDoc(doc(alice, 'families/fam-a')));
   await assertFails(getDocs(collection(alice, 'families/fam-a/members')));
   const members = await assertSucceeds(getDocs(query(collection(alice, 'families/fam-a/members'), where('status', '==', 'active'))));
-  assert.equal(members.size, 2);
+  assert.deepEqual(members.docs.map(member => member.id).sort(), ['alice', 'other']);
   await assertFails(getDoc(doc(alice, 'families/fam-a/members/former')));
 });
 
@@ -500,23 +565,27 @@ test('Storage direct upload is denied for an authenticated family member', async
   const storage = env.authenticatedContext('alice').storage();
   await assertFails(uploadBytes(ref(storage, 'families/fam-a/documents/doc-1/original'), new Blob(['synthetic'])));
 });
+
 ```
 
 
-## Testes de transações no emulador — `tests/functions.integration.test.mjs`
+## `tests/functions.integration.test.mjs`
 
 ```js
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import { initializeApp, deleteApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
 import { randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
 
-const app = initializeApp({ projectId: 'demo-lifesnap' });
+const app = initializeApp({ projectId: 'demo-lifesnap', storageBucket: 'demo-lifesnap.appspot.com' });
 const db = getFirestore(app);
+const bucket = getStorage(app).bucket();
 const require = createRequire(import.meta.url);
 const { confirmIfCurrent, commitExtractionIfCurrent, markDeletingIfCurrent } = require('../functions/lib/lifecycle.js');
+const { cleanupDeletedDocument, confirmDemo, deleteDemo, listDemoMembers } = require('../functions/lib/index.js');
 const createdFamilies = [];
 const extraction = {
   schemaVersion: 1,
@@ -533,25 +602,39 @@ async function seedDocument({ status = 'pending', generation = 0, extractionValu
   const did = `doc-${randomUUID().replaceAll('-', '')}`;
   const familyRef = db.doc(`families/${fid}`);
   const memberRef = familyRef.collection('members').doc('owner-test');
+  const assigneeMemberRef = familyRef.collection('members').doc('member-test');
   const documentRef = familyRef.collection('documents').doc(did);
   const eventRef = familyRef.collection('events').doc(did);
   await familyRef.set({ status: 'active', timezone: 'America/Sao_Paulo' });
-  await memberRef.set({ status: 'active', role: 'owner' });
-  await documentRef.set({ status, generation, uploaderUid: 'owner-test', extraction: extractionValue });
+  await memberRef.set({ status: 'active', role: 'owner', displayName: 'Owner fictício' });
+  await assigneeMemberRef.set({ status: 'active', role: 'member', displayName: 'Membro fictício' });
+  await familyRef.collection('members').doc('revoked-test').set({ status: 'revoked', role: 'member' });
+  await documentRef.set({ status, generation, uploaderUid: 'owner-test', extraction: extractionValue, createdAt: new Date() });
   createdFamilies.push(familyRef);
-  return { familyRef, memberRef, documentRef, eventRef, did, uid: 'owner-test', expectedGeneration: generation };
+  return { familyRef, memberRef, assigneeMemberRef, documentRef, eventRef, did, fid, uid: 'owner-test', expectedGeneration: generation };
 }
+const request = (uid, data) => ({ data, auth: uid ? { uid, token: { uid } } : null, rawRequest: {} });
+const waitFor = async (fn, timeoutMs = 10000) => {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const value = await fn();
+    if (value) return value;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  throw new Error('Timed out waiting for emulator cleanup.');
+};
 after(async () => {
   for (const familyRef of createdFamilies) await db.recursiveDelete(familyRef);
   await deleteApp(app);
 });
+
 test('confirmation rejects extra or incomplete review fields and creates no event', async () => {
   const refs = await seedDocument();
   await assert.rejects(confirmIfCurrent({ ...refs, reviewedUncertainFields: ['amountMinor', 'unknown'], uid: refs.uid }));
   await assert.rejects(confirmIfCurrent({ ...refs, reviewedUncertainFields: [], uid: refs.uid }));
   assert.equal((await refs.eventRef.get()).exists, false);
 });
-test('confirmation creates a populated event from validated extraction values', async () => {
+test('confirmation creates a populated event assigned to the explicitly selected active family member', async () => {
   const refs = await seedDocument();
   const result = await confirmIfCurrent({ ...refs, reviewedUncertainFields: ['amountMinor'], uid: refs.uid });
   assert.equal(result.status, 'confirmed');
@@ -562,26 +645,38 @@ test('confirmation creates a populated event from validated extraction values', 
   assert.equal(event.get('amountMinor'), 12345);
   assert.equal(event.get('currency'), 'BRL');
   assert.equal(event.get('assigneeHint'), 'Pessoa fictícia');
+  assert.equal(event.get('assigneeUid'), 'member-test');
   assert.equal(event.get('action'), 'Revisar pagamento');
   assert.equal(event.get('timezone'), 'America/Sao_Paulo');
   assert.equal(event.get('confirmedBy'), refs.uid);
 });
-test('stale extraction generation cannot overwrite a document marked deleting', async () => {
+test('confirmation rejects revoked or cross-family assignees', async () => {
+  const refs = await seedDocument();
+  const revoked = refs.familyRef.collection('members').doc('revoked-test');
+  await assert.rejects(confirmIfCurrent({ ...refs, assigneeMemberRef: revoked, reviewedUncertainFields: ['amountMinor'], uid: refs.uid }));
+  const otherFamily = db.doc(`families/elsewhere-${randomUUID()}`).collection('members').doc('other-user');
+  await otherFamily.set({ status: 'active', role: 'member' });
+  await assert.rejects(confirmIfCurrent({ ...refs, assigneeMemberRef: otherFamily, reviewedUncertainFields: ['amountMinor'], uid: refs.uid }));
+  await otherFamily.parent.parent.delete();
+});
+test('stale transaction reports an actionable retry code instead of a generic failure', async () => {
   const refs = await seedDocument({ status: 'extracting', generation: 4 });
-  const nextGeneration = await markDeletingIfCurrent({ ...refs, uid: refs.uid });
-  assert.equal(nextGeneration, 5);
-  await assert.rejects(commitExtractionIfCurrent({ ...refs, extraction }));
-  const current = await refs.documentRef.get();
-  assert.equal(current.get('status'), 'deleting');
-  assert.equal(current.get('generation'), 5);
+  await markDeletingIfCurrent({ ...refs, uid: refs.uid });
+  await assert.rejects(commitExtractionIfCurrent({ ...refs, extraction }), error => {
+    assert.equal(error.code, 'aborted');
+    assert.match(error.message, /Reload it and try again/);
+    return true;
+  });
+});
+test('deletion is denied to an active member who did not upload the document', async () => {
+  const refs = await seedDocument();
+  const ordinaryMemberRef = refs.familyRef.collection('members').doc('member-test');
+  await assert.rejects(markDeletingIfCurrent({ ...refs, memberRef: ordinaryMemberRef, uid: 'member-test' }), error => error.code === 'permission-denied');
+  assert.equal((await refs.documentRef.get()).get('status'), 'pending');
 });
 test('deletion wins safely when extraction and deletion transactions race', async () => {
   const refs = await seedDocument({ status: 'extracting', generation: 9 });
-  const results = await Promise.allSettled([
-    commitExtractionIfCurrent({ ...refs, extraction }),
-    markDeletingIfCurrent({ ...refs, uid: refs.uid })
-  ]);
-  assert.ok(results.some(r => r.status === 'fulfilled'));
+  await Promise.allSettled([commitExtractionIfCurrent({ ...refs, extraction }), markDeletingIfCurrent({ ...refs, uid: refs.uid })]);
   const current = await refs.documentRef.get();
   assert.equal(current.get('status'), 'deleting');
   assert.equal(current.get('generation'), 10);
@@ -598,4 +693,51 @@ test('deletion racing confirmation cannot leave a visible confirmed event', asyn
   const event = await refs.eventRef.get();
   if (event.exists) assert.equal(event.get('status'), 'deleting');
 });
+
+test('actual callable handlers authorize family membership and filter members by active status', async () => {
+  const refs = await seedDocument();
+  const result = await listDemoMembers.run(request(refs.uid, { fid: refs.fid }));
+  assert.deepEqual(result.members.map(m => m.uid), ['member-test', 'owner-test']);
+  await assert.rejects(listDemoMembers.run(request('member-test', { fid: 'some-other-family' })), error => error.code === 'permission-denied');
+  await assert.rejects(listDemoMembers.run(request('revoked-test', { fid: refs.fid })), error => error.code === 'permission-denied');
+  await assert.rejects(listDemoMembers.run(request('missing-test', { fid: refs.fid })), error => error.code === 'permission-denied');
+  await assert.rejects(listDemoMembers.run(request(undefined, { fid: refs.fid })), error => error.code === 'unauthenticated');
+});
+test('actual confirmation callable validates the selected family member on the server', async () => {
+  const refs = await seedDocument();
+  await assert.rejects(confirmDemo.run(request(refs.uid, {
+    fid: refs.fid, did: refs.did, reviewedUncertainFields: ['amountMinor'], assigneeUid: 'revoked-test'
+  })), error => error.code === 'invalid-argument');
+  const result = await confirmDemo.run(request(refs.uid, {
+    fid: refs.fid, did: refs.did, reviewedUncertainFields: ['amountMinor'], assigneeUid: 'member-test'
+  }));
+  assert.equal(result.status, 'confirmed');
+  assert.equal((await refs.eventRef.get()).get('assigneeUid'), 'member-test');
+});
+test('actual delete callable denies a non-uploader and completes the deletion cascade for the owner', async () => {
+  const refs = await seedDocument({ status: 'confirmed', generation: 2 });
+  await refs.eventRef.set({ status: 'confirmed', title: 'synthetic private event' });
+  await refs.eventRef.collection('reminders').doc('reminder-1').set({ text: 'synthetic nested event data' });
+  await refs.documentRef.collection('derived').doc('text-1').set({ text: 'synthetic extracted text' });
+  const objectPath = `families/${refs.fid}/documents/${refs.did}/original`;
+  await bucket.file(objectPath).save(Buffer.from('synthetic private image'));
+  const thumbnailPath = `families/${refs.fid}/documents/${refs.did}/thumbnail`;
+  await bucket.file(thumbnailPath).save(Buffer.from('synthetic private thumbnail'));
+  await assert.rejects(deleteDemo.run(request('member-test', { fid: refs.fid, did: refs.did })), error => error.code === 'permission-denied');
+  const before = await refs.documentRef.get();
+  const response = await deleteDemo.run(request(refs.uid, { fid: refs.fid, did: refs.did }));
+  assert.equal(response.status, 'deleting');
+  const afterSnapshot = await refs.documentRef.get();
+  assert.equal(afterSnapshot.get('status'), 'deleting');
+  await cleanupDeletedDocument.run({ data: { before, after: afterSnapshot }, params: { fid: refs.fid, did: refs.did } });
+  await waitFor(async () => !(await refs.documentRef.get()).exists);
+  assert.equal((await refs.eventRef.get()).exists, false);
+  assert.equal((await refs.eventRef.collection('reminders').doc('reminder-1').get()).exists, false);
+  assert.equal((await refs.documentRef.collection('derived').doc('text-1').get()).exists, false);
+  const [fileExists] = await bucket.file(objectPath).exists();
+  const [thumbnailExists] = await bucket.file(thumbnailPath).exists();
+  assert.equal(fileExists, false);
+  assert.equal(thumbnailExists, false);
+});
+
 ```

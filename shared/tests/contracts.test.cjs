@@ -27,11 +27,12 @@ test('confirmation rejects unknown, duplicate, or incomplete uncertainty review 
 });
 test('confirmed event copies validated values from extraction', () => {
   const { buildConfirmedEvent } = require('../dist/index.js');
-  const confirmed = buildConfirmedEvent(sample, 'doc-synthetic', 'America/Sao_Paulo', 'user-synthetic');
+  const confirmed = buildConfirmedEvent(sample, 'doc-synthetic', 'America/Sao_Paulo', 'user-synthetic', 'member-synthetic');
   assert.equal(confirmed.title, 'Conta fictícia');
   assert.equal(confirmed.dueDate, '2026-12-20');
   assert.equal(confirmed.amountMinor, 1200);
   assert.equal(confirmed.currency, 'BRL');
   assert.equal(confirmed.assigneeHint, null);
+  assert.equal(confirmed.assigneeUid, 'member-synthetic');
   assert.equal(confirmed.status, 'confirmed');
 });
