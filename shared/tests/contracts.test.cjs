@@ -1,0 +1,22 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { isExtractionV1, canConfirm } = require('../dist/index.js');
+const sample = {
+  schemaVersion: 1,
+  category: { value: 'bill', uncertainty: 'low' },
+  title: { value: 'Conta fictícia', uncertainty: 'low' },
+  dueDate: { value: '2026-12-20', uncertainty: 'low' },
+  amountMinor: { value: 1200, uncertainty: 'high' },
+  currency: { value: 'BRL', uncertainty: 'low' },
+  assigneeHint: { value: null, uncertainty: 'missing' },
+  action: { value: 'Revisar pagamento', uncertainty: 'low' }
+};
+test('validates a complete typed extraction with explicit uncertainty', () => assert.equal(isExtractionV1(sample), true));
+test('rejects invented value for missing field', () => assert.equal(isExtractionV1({...sample, assigneeHint:{value:'Robson',uncertainty:'missing'}}), false));
+test('confirmation requires explicit review of high uncertainty', () => {
+  assert.equal(canConfirm(sample, []), false);
+  assert.equal(canConfirm(sample, ['amountMinor']), true);
+});
+test('confirmation rejects missing required title or date', () => {
+  assert.equal(canConfirm({...sample, title:{value:null,uncertainty:'missing'}}, ['amountMinor']), false);
+});
