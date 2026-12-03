@@ -1,7 +1,7 @@
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
-import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { CallableRequest, HttpsError, onCall } from "firebase-functions/v2/https";
 
 initializeApp();
 const db = getFirestore();
@@ -14,16 +14,13 @@ function requiredId(value: unknown, name: string): string {
   return value;
 }
 async function authorize(familyId: string) {
-  const uid = process.env.FUNCTIONS_EMULATOR ? "emulator-user" : "";
-  // Callable context auth is validated by each endpoint before this helper.
-  void uid;
   const family = await db.doc(`families/${familyId}`).get();
   if (!family.exists || family.get("status") !== "active") {
     throw new HttpsError("permission-denied", "Family unavailable");
   }
   return family;
 }
-function callerUid(request: Parameters<Parameters<typeof onCall>[1]>[0]): string {
+function callerUid(request: CallableRequest<unknown>): string {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Sign-in required");
   return uid;
