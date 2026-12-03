@@ -2,9 +2,9 @@
 
 **Autor:** ChatGPT  
 **Data:** 03/12/2026  
-**Versão:** 0.2
+**Versão:** 0.3
 
-Este documento reúne os fontes de regras, Functions e testes da branch `codex/initial-emulator-scaffold`. O conteúdo é somente para ambiente de emulação e dados fictícios. O relatório de validação separado lista os comandos e saídas observadas.
+Fontes da branch `codex/initial-emulator-scaffold`, atualizados após as correções C1–C3 da revisão Claude v0.1. Escopo exclusivo de emulador e dados fictícios. O relatório de validação separado registra comandos e saídas.
 
 
 ## Firestore Rules — `firebase/firestore.rules`
@@ -58,38 +58,43 @@ service firebase.storage {
 ## Callable Functions — `functions/src/index.ts`
 
 ```ts
-import { initializeApp } from 'firebase-admin/app';
-import { getFirestore, FieldValue } from 'firebase-admin/firestore';
+import { getApps, initializeApp } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
-import { canConfirm, isExtractionV1, type ExtractionV1 } from '@lifesnap/shared';
+import { isExtractionV1, type ExtractionV1 } from '@lifesnap/shared';
+import { commitExtractionIfCurrent, confirmIfCurrent, markDeletingIfCurrent } from './lifecycle';
 
-initializeApp();
+if (getApps().length === 0) initializeApp();
 const db = getFirestore();
 type Role = 'owner' | 'member';
-async function authorize(uid: string | undefined, fid: unknown, roles?: Role[]): Promise<{ uid: string; fid: string; role: Role }> {
-  if (!uid) throw new HttpsError('unauthenticated', 'Authentication required.');
+function checkFamilyId(fid: unknown): asserts fid is string {
   if (typeof fid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(fid)) throw new HttpsError('invalid-argument', 'Invalid family id.');
-  const familyRef = db.doc(`families/${fid}`);
-  const memberRef = familyRef.collection('members').doc(uid);
-  const [family, member] = await Promise.all([familyRef.get(), memberRef.get()]);
-  if (!family.exists || family.get('status') !== 'active') throw new HttpsError('permission-denied', 'Family is not active.');
-  if (!member.exists || member.get('status') !== 'active') throw new HttpsError('permission-denied', 'Active membership required.');
-  const role = member.get('role') as Role;
-  if (!['owner', 'member'].includes(role) || (roles && !roles.includes(role))) throw new HttpsError('permission-denied', 'Insufficient role.');
-  return { uid, fid, role };
 }
 function checkDocumentId(id: unknown): asserts id is string {
   if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new HttpsError('invalid-argument', 'Invalid document id.');
 }
-// Deterministic fake extractor only. No external AI, network calls, or real document data.
-export const extractDemo = onCall(async request => {
-  const { fid } = await authorize(request.auth?.uid, request.data?.fid);
-  checkDocumentId(request.data?.did);
-  const ref = db.doc(`families/${fid}/documents/${request.data.did}`);
-  const snap = await ref.get();
-  if (!snap.exists || snap.get('status') === 'deleting') throw new HttpsError('not-found', 'Document unavailable.');
-  if (!['uploading', 'extracting', 'pending'].includes(snap.get('status'))) throw new HttpsError('failed-precondition', 'Document cannot be processed.');
-  const extraction: ExtractionV1 = {
+async function authorize(uid: string | undefined, fid: unknown): Promise<{ uid: string; fid: string; role: Role }> {
+  if (!uid) throw new HttpsError('unauthenticated', 'Authentication required.');
+  checkFamilyId(fid);
+  const familyRef = db.doc(`families/${fid}`);
+  const memberRef = familyRef.collection('members').doc(uid);
+  const [family, member] = await Promise.all([familyRef.get(), memberRef.get()]);
+  if (!family.exists || family.get('status') !== 'active' || !member.exists || member.get('status') !== 'active') {
+    throw new HttpsError('permission-denied', 'Access denied.');
+  }
+  const role = member.get('role') as Role;
+  if (!['owner', 'member'].includes(role)) throw new HttpsError('permission-denied', 'Access denied.');
+  return { uid, fid, role };
+}
+function currentGeneration(snapshot: FirebaseFirestore.DocumentSnapshot): number {
+  if (!snapshot.exists || snapshot.get('status') === 'deleting') throw new HttpsError('not-found', 'Document unavailable.');
+  const generation = snapshot.get('generation');
+  if (generation === undefined) return 0;
+  if (!Number.isSafeInteger(generation) || generation < 0) throw new HttpsError('failed-precondition', 'Invalid document generation.');
+  return generation;
+}
+function extractionForDemo(): ExtractionV1 {
+  return {
     schemaVersion: 1,
     category: { value: 'other', uncertainty: 'high' },
     title: { value: null, uncertainty: 'missing' },
@@ -99,30 +104,51 @@ export const extractDemo = onCall(async request => {
     assigneeHint: { value: null, uncertainty: 'missing' },
     action: { value: null, uncertainty: 'missing' }
   };
+}
+
+// Deterministic fake extractor only. No external AI, network calls, or real document data.
+export const extractDemo = onCall(async request => {
+  const { uid, fid } = await authorize(request.auth?.uid, request.data?.fid);
+  checkDocumentId(request.data?.did);
+  const familyRef = db.doc(`families/${fid}`);
+  const memberRef = familyRef.collection('members').doc(uid);
+  const documentRef = familyRef.collection('documents').doc(request.data.did);
+  const initial = await documentRef.get();
+  const expectedGeneration = currentGeneration(initial);
+  if (!['uploading', 'extracting', 'pending'].includes(initial.get('status'))) throw new HttpsError('failed-precondition', 'Document cannot be processed.');
+  const extraction = extractionForDemo();
   if (!isExtractionV1(extraction)) throw new HttpsError('internal', 'Invalid demo extraction.');
-  await ref.update({ status: 'pending', extraction, updatedAt: FieldValue.serverTimestamp() });
-  return { did: request.data.did, status: 'pending', extraction };
+  await commitExtractionIfCurrent({ familyRef, memberRef, documentRef, expectedGeneration, extraction });
+  return { did: documentRef.id, status: 'pending', generation: expectedGeneration, extraction };
 });
 
 export const confirmDemo = onCall(async request => {
   const { uid, fid } = await authorize(request.auth?.uid, request.data?.fid);
   checkDocumentId(request.data?.did);
   const reviewed = request.data?.reviewedUncertainFields;
-  if (!Array.isArray(reviewed) || !reviewed.every((v: unknown) => typeof v === 'string')) throw new HttpsError('invalid-argument', 'Reviewed field list is required.');
-  const docRef = db.doc(`families/${fid}/documents/${request.data.did}`);
-  const eventRef = db.doc(`families/${fid}/events/${request.data.did}`);
-  return db.runTransaction(async tx => {
-    const [doc, existing] = await Promise.all([tx.get(docRef), tx.get(eventRef)]);
-    if (!doc.exists || doc.get('status') === 'deleting') throw new HttpsError('not-found', 'Document unavailable.');
-    if (existing.exists) return { status: 'already-confirmed', eventId: existing.id };
-    const extraction = doc.get('extraction') as ExtractionV1 | undefined;
-    if (doc.get('status') !== 'pending' || !extraction || !isExtractionV1(extraction)) throw new HttpsError('failed-precondition', 'Document is not awaiting review.');
-    if (!canConfirm(extraction, reviewed)) throw new HttpsError('failed-precondition', 'Required fields or uncertainty review are incomplete.');
-    // The demo extractor intentionally leaves required values missing; confirmation therefore cannot create an event yet.
-    tx.create(eventRef, { status: 'confirmed', sourceDocumentId: doc.id, confirmedBy: uid, confirmedAt: FieldValue.serverTimestamp() });
-    tx.update(docRef, { status: 'confirmed', updatedAt: FieldValue.serverTimestamp() });
-    return { status: 'confirmed', eventId: doc.id };
-  });
+  if (!Array.isArray(reviewed) || !reviewed.every((v: unknown) => typeof v === 'string')) {
+    throw new HttpsError('invalid-argument', 'Reviewed field list is required.');
+  }
+  const familyRef = db.doc(`families/${fid}`);
+  const memberRef = familyRef.collection('members').doc(uid);
+  const documentRef = familyRef.collection('documents').doc(request.data.did);
+  const eventRef = familyRef.collection('events').doc(request.data.did);
+  const initial = await documentRef.get();
+  const expectedGeneration = currentGeneration(initial);
+  return confirmIfCurrent({ familyRef, memberRef, documentRef, eventRef, expectedGeneration, reviewedUncertainFields: reviewed, uid });
+});
+
+// Marks deletion and advances the generation atomically; asynchronous cleanup is a later module.
+export const deleteDemo = onCall(async request => {
+  const { uid, fid } = await authorize(request.auth?.uid, request.data?.fid);
+  checkDocumentId(request.data?.did);
+  const familyRef = db.doc(`families/${fid}`);
+  const memberRef = familyRef.collection('members').doc(uid);
+  const documentRef = familyRef.collection('documents').doc(request.data.did);
+  const initial = await documentRef.get();
+  const expectedGeneration = currentGeneration(initial);
+  const generation = await markDeletingIfCurrent({ familyRef, memberRef, documentRef, expectedGeneration, uid });
+  return { did: documentRef.id, status: 'deleting', generation };
 });
 
 export const listDemoDocuments = onCall(async request => {
@@ -134,7 +160,125 @@ export const listDemoDocuments = onCall(async request => {
 ```
 
 
-## Contrato e validação compartilhados — `shared/src/index.ts`
+## Transações de extração, confirmação e exclusão — `functions/src/lifecycle.ts`
+
+```ts
+import { FieldValue, type DocumentReference } from 'firebase-admin/firestore';
+import { HttpsError } from 'firebase-functions/v2/https';
+import { buildConfirmedEvent, canConfirm, isExtractionV1, type ExtractionV1 } from '@lifesnap/shared';
+import { getApps, initializeApp } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
+
+if (getApps().length === 0) initializeApp();
+const db = getFirestore();
+type Role = 'owner' | 'member';
+function requireActive(family: FirebaseFirestore.DocumentSnapshot, member: FirebaseFirestore.DocumentSnapshot, role?: Role) {
+  if (!family.exists || family.get('status') !== 'active' || !member.exists || member.get('status') !== 'active') {
+    throw new HttpsError('permission-denied', 'Access denied.');
+  }
+  const actualRole = member.get('role') as Role;
+  if (!['owner', 'member'].includes(actualRole) || (role && actualRole !== role)) {
+    throw new HttpsError('permission-denied', 'Access denied.');
+  }
+  return actualRole;
+}
+function generationOf(snapshot: FirebaseFirestore.DocumentSnapshot): number {
+  const value = snapshot.get('generation');
+  if (value === undefined) return 0;
+  if (!Number.isSafeInteger(value) || value < 0) throw new HttpsError('failed-precondition', 'Invalid document generation.');
+  return value;
+}
+
+export async function commitExtractionIfCurrent(args: {
+  familyRef: DocumentReference;
+  memberRef: DocumentReference;
+  documentRef: DocumentReference;
+  expectedGeneration: number;
+  extraction: ExtractionV1;
+}): Promise<void> {
+  await db.runTransaction(async tx => {
+    const [family, member, doc] = await Promise.all([
+      tx.get(args.familyRef), tx.get(args.memberRef), tx.get(args.documentRef)
+    ]);
+    requireActive(family, member);
+    if (!doc.exists || doc.get('status') === 'deleting' || generationOf(doc) !== args.expectedGeneration) {
+      throw new HttpsError('failed-precondition', 'Document changed or is being deleted.');
+    }
+    if (!['uploading', 'extracting', 'pending'].includes(doc.get('status'))) {
+      throw new HttpsError('failed-precondition', 'Document cannot be processed.');
+    }
+    tx.update(args.documentRef, {
+      status: 'pending', extraction: args.extraction,
+      generation: args.expectedGeneration, updatedAt: FieldValue.serverTimestamp()
+    });
+  });
+}
+
+export async function confirmIfCurrent(args: {
+  familyRef: DocumentReference;
+  memberRef: DocumentReference;
+  documentRef: DocumentReference;
+  eventRef: DocumentReference;
+  expectedGeneration: number;
+  reviewedUncertainFields: string[];
+  uid: string;
+}): Promise<{ status: 'confirmed' | 'already-confirmed'; eventId: string }> {
+  return db.runTransaction(async tx => {
+    const [family, member, doc, existing] = await Promise.all([
+      tx.get(args.familyRef), tx.get(args.memberRef), tx.get(args.documentRef), tx.get(args.eventRef)
+    ]);
+    requireActive(family, member);
+    if (!doc.exists || doc.get('status') === 'deleting' || generationOf(doc) !== args.expectedGeneration) {
+      throw new HttpsError('failed-precondition', 'Document changed or is being deleted.');
+    }
+    if (existing.exists && doc.get('status') === 'confirmed') {
+      return { status: 'already-confirmed', eventId: existing.id };
+    }
+    if (existing.exists) throw new HttpsError('failed-precondition', 'Event exists without a confirmed source document.');
+    const extraction = doc.get('extraction') as ExtractionV1 | undefined;
+    if (doc.get('status') !== 'pending' || !extraction || !isExtractionV1(extraction)) {
+      throw new HttpsError('failed-precondition', 'Document is not awaiting review.');
+    }
+    if (!canConfirm(extraction, args.reviewedUncertainFields)) {
+      throw new HttpsError('failed-precondition', 'Required fields or exact uncertainty review are incomplete.');
+    }
+    const timezone = family.get('timezone');
+    if (typeof timezone !== 'string' || !timezone) throw new HttpsError('failed-precondition', 'Family timezone is not configured.');
+    const event = buildConfirmedEvent(extraction, doc.id, timezone, args.uid);
+    tx.create(args.eventRef, { ...event, confirmedAt: FieldValue.serverTimestamp() });
+    tx.update(args.documentRef, { status: 'confirmed', generation: args.expectedGeneration, updatedAt: FieldValue.serverTimestamp() });
+    return { status: 'confirmed', eventId: args.eventRef.id };
+  });
+}
+
+export async function markDeletingIfCurrent(args: {
+  familyRef: DocumentReference;
+  memberRef: DocumentReference;
+  documentRef: DocumentReference;
+  expectedGeneration: number;
+  uid: string;
+}): Promise<number> {
+  return db.runTransaction(async tx => {
+    const [family, member, doc] = await Promise.all([
+      tx.get(args.familyRef), tx.get(args.memberRef), tx.get(args.documentRef)
+    ]);
+    const role = requireActive(family, member);
+    if (!doc.exists || doc.get('status') === 'deleting' || generationOf(doc) !== args.expectedGeneration) {
+      throw new HttpsError('failed-precondition', 'Document changed or is already being deleted.');
+    }
+    if (role !== 'owner' && doc.get('uploaderUid') !== args.uid) throw new HttpsError('permission-denied', 'Access denied.');
+    const nextGeneration = args.expectedGeneration + 1;
+    const eventRef = args.familyRef.collection('events').doc(doc.id);
+    const event = await tx.get(eventRef);
+    tx.update(args.documentRef, { status: 'deleting', generation: nextGeneration, updatedAt: FieldValue.serverTimestamp() });
+    if (event.exists) tx.update(eventRef, { status: 'deleting', generation: nextGeneration });
+    return nextGeneration;
+  });
+}
+```
+
+
+## Contrato, validação e construção do evento — `shared/src/index.ts`
 
 ```ts
 export type Uncertainty = 'low' | 'high' | 'missing';
@@ -176,14 +320,61 @@ export function isExtractionV1(input: unknown): input is ExtractionV1 {
     validField(x.amountMinor, amountValue) && validField(x.currency, currencyValue) &&
     validField(x.assigneeHint, stringValue) && validField(x.action, stringValue);
 }
+export function highUncertaintyFields(x: ExtractionV1): string[] {
+  return Object.entries(x)
+    .filter(([key, value]) => key !== 'schemaVersion' && (value as Field<unknown>).uncertainty === 'high')
+    .map(([key]) => key)
+    .sort();
+}
+
 export function canConfirm(x: ExtractionV1, reviewedUncertainFields: string[]): boolean {
-  const required = [x.title, x.dueDate];
-  if (required.some(f => f.value === null || f.uncertainty === 'missing')) return false;
-  const fields = Object.entries(x).filter(([key]) => key !== 'schemaVersion');
-  return fields.every(([key, value]) => {
-    const field = value as Field<unknown>;
-    return field.uncertainty !== 'high' || reviewedUncertainFields.includes(key);
-  });
+  if (x.title.value === null || x.title.uncertainty === 'missing' ||
+      x.dueDate.value === null || x.dueDate.uncertainty === 'missing') return false;
+  if (new Set(reviewedUncertainFields).size !== reviewedUncertainFields.length) return false;
+  const requiredReview = highUncertaintyFields(x);
+  const submittedReview = [...reviewedUncertainFields].sort();
+  return requiredReview.length === submittedReview.length &&
+    requiredReview.every((field, index) => field === submittedReview[index]);
+}
+
+export interface ConfirmedEventV1 {
+  sourceDocumentId: string;
+  category: Category | null;
+  title: string;
+  dueDate: string;
+  timezone: string;
+  amountMinor: number | null;
+  currency: string | null;
+  assigneeUid: string | null;
+  assigneeHint: string | null;
+  action: string | null;
+  status: 'confirmed';
+  confirmedBy: string;
+}
+
+export function buildConfirmedEvent(
+  x: ExtractionV1,
+  sourceDocumentId: string,
+  timezone: string,
+  confirmedBy: string
+): ConfirmedEventV1 {
+  if (x.title.value === null || x.dueDate.value === null) {
+    throw new Error('Required title and date must be present before confirmation.');
+  }
+  return {
+    sourceDocumentId,
+    category: x.category.value,
+    title: x.title.value,
+    dueDate: x.dueDate.value,
+    timezone,
+    amountMinor: x.amountMinor.value,
+    currency: x.currency.value,
+    assigneeUid: null,
+    assigneeHint: x.assigneeHint.value,
+    action: x.action.value,
+    status: 'confirmed',
+    confirmedBy
+  };
 }
 ```
 
@@ -212,6 +403,21 @@ test('confirmation requires explicit review of high uncertainty', () => {
 });
 test('confirmation rejects missing required title or date', () => {
   assert.equal(canConfirm({...sample, title:{value:null,uncertainty:'missing'}}, ['amountMinor']), false);
+});
+test('confirmation rejects unknown, duplicate, or incomplete uncertainty review entries', () => {
+  assert.equal(canConfirm(sample, ['amountMinor', 'madeUpField']), false);
+  assert.equal(canConfirm(sample, ['amountMinor', 'amountMinor']), false);
+  assert.equal(canConfirm(sample, []), false);
+});
+test('confirmed event copies validated values from extraction', () => {
+  const { buildConfirmedEvent } = require('../dist/index.js');
+  const confirmed = buildConfirmedEvent(sample, 'doc-synthetic', 'America/Sao_Paulo', 'user-synthetic');
+  assert.equal(confirmed.title, 'Conta fictícia');
+  assert.equal(confirmed.dueDate, '2026-12-20');
+  assert.equal(confirmed.amountMinor, 1200);
+  assert.equal(confirmed.currency, 'BRL');
+  assert.equal(confirmed.assigneeHint, null);
+  assert.equal(confirmed.status, 'confirmed');
 });
 ```
 
@@ -293,5 +499,103 @@ test('all direct writes and undeclared paths are denied', async () => {
 test('Storage direct upload is denied for an authenticated family member', async () => {
   const storage = env.authenticatedContext('alice').storage();
   await assertFails(uploadBytes(ref(storage, 'families/fam-a/documents/doc-1/original'), new Blob(['synthetic'])));
+});
+```
+
+
+## Testes de transações no emulador — `tests/functions.integration.test.mjs`
+
+```js
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { initializeApp, deleteApp } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
+import { randomUUID } from 'node:crypto';
+
+const app = initializeApp({ projectId: 'demo-lifesnap' });
+const db = getFirestore(app);
+const require = createRequire(import.meta.url);
+const { confirmIfCurrent, commitExtractionIfCurrent, markDeletingIfCurrent } = require('../functions/lib/lifecycle.js');
+const createdFamilies = [];
+const extraction = {
+  schemaVersion: 1,
+  category: { value: 'bill', uncertainty: 'low' },
+  title: { value: 'Conta fictícia', uncertainty: 'low' },
+  dueDate: { value: '2026-12-20', uncertainty: 'low' },
+  amountMinor: { value: 12345, uncertainty: 'high' },
+  currency: { value: 'BRL', uncertainty: 'low' },
+  assigneeHint: { value: 'Pessoa fictícia', uncertainty: 'low' },
+  action: { value: 'Revisar pagamento', uncertainty: 'low' }
+};
+async function seedDocument({ status = 'pending', generation = 0, extractionValue = extraction } = {}) {
+  const fid = `fn-${randomUUID().replaceAll('-', '')}`;
+  const did = `doc-${randomUUID().replaceAll('-', '')}`;
+  const familyRef = db.doc(`families/${fid}`);
+  const memberRef = familyRef.collection('members').doc('owner-test');
+  const documentRef = familyRef.collection('documents').doc(did);
+  const eventRef = familyRef.collection('events').doc(did);
+  await familyRef.set({ status: 'active', timezone: 'America/Sao_Paulo' });
+  await memberRef.set({ status: 'active', role: 'owner' });
+  await documentRef.set({ status, generation, uploaderUid: 'owner-test', extraction: extractionValue });
+  createdFamilies.push(familyRef);
+  return { familyRef, memberRef, documentRef, eventRef, did, uid: 'owner-test', expectedGeneration: generation };
+}
+after(async () => {
+  for (const familyRef of createdFamilies) await db.recursiveDelete(familyRef);
+  await deleteApp(app);
+});
+test('confirmation rejects extra or incomplete review fields and creates no event', async () => {
+  const refs = await seedDocument();
+  await assert.rejects(confirmIfCurrent({ ...refs, reviewedUncertainFields: ['amountMinor', 'unknown'], uid: refs.uid }));
+  await assert.rejects(confirmIfCurrent({ ...refs, reviewedUncertainFields: [], uid: refs.uid }));
+  assert.equal((await refs.eventRef.get()).exists, false);
+});
+test('confirmation creates a populated event from validated extraction values', async () => {
+  const refs = await seedDocument();
+  const result = await confirmIfCurrent({ ...refs, reviewedUncertainFields: ['amountMinor'], uid: refs.uid });
+  assert.equal(result.status, 'confirmed');
+  const event = await refs.eventRef.get();
+  assert.equal(event.get('title'), 'Conta fictícia');
+  assert.equal(event.get('dueDate'), '2026-12-20');
+  assert.equal(event.get('category'), 'bill');
+  assert.equal(event.get('amountMinor'), 12345);
+  assert.equal(event.get('currency'), 'BRL');
+  assert.equal(event.get('assigneeHint'), 'Pessoa fictícia');
+  assert.equal(event.get('action'), 'Revisar pagamento');
+  assert.equal(event.get('timezone'), 'America/Sao_Paulo');
+  assert.equal(event.get('confirmedBy'), refs.uid);
+});
+test('stale extraction generation cannot overwrite a document marked deleting', async () => {
+  const refs = await seedDocument({ status: 'extracting', generation: 4 });
+  const nextGeneration = await markDeletingIfCurrent({ ...refs, uid: refs.uid });
+  assert.equal(nextGeneration, 5);
+  await assert.rejects(commitExtractionIfCurrent({ ...refs, extraction }));
+  const current = await refs.documentRef.get();
+  assert.equal(current.get('status'), 'deleting');
+  assert.equal(current.get('generation'), 5);
+});
+test('deletion wins safely when extraction and deletion transactions race', async () => {
+  const refs = await seedDocument({ status: 'extracting', generation: 9 });
+  const results = await Promise.allSettled([
+    commitExtractionIfCurrent({ ...refs, extraction }),
+    markDeletingIfCurrent({ ...refs, uid: refs.uid })
+  ]);
+  assert.ok(results.some(r => r.status === 'fulfilled'));
+  const current = await refs.documentRef.get();
+  assert.equal(current.get('status'), 'deleting');
+  assert.equal(current.get('generation'), 10);
+});
+test('deletion racing confirmation cannot leave a visible confirmed event', async () => {
+  const refs = await seedDocument({ status: 'pending', generation: 12 });
+  await Promise.allSettled([
+    confirmIfCurrent({ ...refs, reviewedUncertainFields: ['amountMinor'], uid: refs.uid }),
+    markDeletingIfCurrent({ ...refs, uid: refs.uid })
+  ]);
+  const current = await refs.documentRef.get();
+  assert.equal(current.get('status'), 'deleting');
+  assert.equal(current.get('generation'), 13);
+  const event = await refs.eventRef.get();
+  if (event.exists) assert.equal(event.get('status'), 'deleting');
 });
 ```

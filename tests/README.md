@@ -1,5 +1,5 @@
 # Test coverage and next acceptance tests
 
-Currently implemented and executed: four shared-contract unit tests and five Firestore/Storage rules tests in the Firebase Emulator Suite. See `implementation-status.md` for exact outcomes.
+Executed in the current scaffold: six shared-contract unit tests, five Firestore/Storage security-rule tests and five Firestore emulator transaction-integration tests. See `docs/validation-report.md` for commands, observed names and outcomes.
 
-Still required before broadening the prototype: callable-functions integration tests T11/T12/T19; invitation expiry/revocation/race tests; confirmation idempotency through Functions; deletion cascade/generation-race tests; log sentinel checks; EXIF removal and invalid-image tests; notification/privacy behavior; cache, app-switcher screenshot, and accessibility checks. The remaining T1–T19 acceptance matrix is not fully covered yet.
+The transaction integration tests call the same service helpers used by Functions, but do not exercise Firebase Auth token verification or the callable HTTP wrapper. Remaining work includes callable auth tests for two families/revoked membership; invitation lifecycle; asynchronous deletion cleanup; image validation and EXIF removal; log sentinel tests; notifications and cache/screenshot behavior; and accessibility. Full T1–T19 coverage is not complete.

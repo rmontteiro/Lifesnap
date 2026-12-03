@@ -1,35 +1,37 @@
-# Implementation status — initial scaffold
+# Implementation status — scaffold v0.3
 
 **Date:** 2026-12-03  
-**Status:** Initial backend/security scaffold; incomplete; no production deployment.
+**Status:** Local emulator scaffold; incomplete; no production deployment.
 
-## Implemented
+## Corrections in v0.3
 
-- Shared TypeScript extraction schema (`schemaVersion: 1`) with explicit `low`, `high`, and `missing` states and runtime shape validation.
-- Callable Functions for fake extraction, confirmation and document listing; each validates authenticated UID, active family, active membership, role, identifiers and resource state.
-- The fake extractor makes no external requests and leaves all user-entered values missing; therefore it cannot create an event.
-- Event IDs use the source document ID; confirmation is transactional and idempotent.
-- Firestore direct access to documents, events, invites and undeclared paths is denied. Direct Storage access is denied. Family/member reads are limited to active members.
-- Emulator config explicitly targets `demo-lifesnap` and uses Node.js 22 runtime configuration.
+- Confirmation now requires `reviewedUncertainFields` to match exactly the fields marked `high`: unknown names, duplicates, missing entries and extras are rejected.
+- Confirmed events copy validated values from the stored extraction: category, title, due date, family timezone, amount, currency, assignee hint and action. `assigneeUid` remains null until a future explicit member-selection flow validates it.
+- Extraction, confirmation and deletion mutations run in Firestore transactions that recheck active family/member, document state and the expected generation. Deletion increments generation and marks any derived event `deleting` in the same transaction.
+- Added a demo deletion marker endpoint; it starts deletion but does not implement the asynchronous cascade cleanup.
+- Family/member authorization failures use a generic `Access denied.` response.
 
 ## Validation actually performed
 
-- `npm run build`: passed (shared and Functions TypeScript compilation).
-- `npm run test:unit`: passed, 4 tests.
-- `npm run test:rules`: passed, 5 tests on Firestore and Storage Emulators, including cross-family, revoked/missing member, inactive family, direct sensitive-record get/list, default-deny paths, filtered active-member listing and a Storage upload denial.
-- `npx firebase emulators:exec --project demo-lifesnap --only auth,functions,firestore,storage "node -e 'process.exit(0)'"`: passed; all three Functions loaded. This was a startup smoke check, not a Functions authorization test.
-- The local host runs Node.js 24; Functions are configured for supported Node.js 22 and emulator logs note the host/runtime mismatch. Validate again under Node 22 before relying on runtime parity.
+- `npm run build`: passed; shared package and Functions TypeScript compilation.
+- `npm run test:unit`: passed, 6 tests for extraction validation, exact uncertainty review and event mapping.
+- `npm run test:rules`: passed, 5 tests on Firestore and Storage emulators.
+- `npm run test:functions`: passed, 5 Firestore emulator integration tests for rejected review entries, event content, stale generations, and deletion races with extraction and confirmation.
+- Final totals: 16 tests passed across the three suites; 0 failed.
+
+The first Functions integration attempt failed because the test harness and Functions workspace loaded different Firebase Admin/Firestore versions, so Transaction rejected the test references. The workspace now resolves the same Firebase Admin version in both places; after that fix the full Functions emulator suite passed.
 
 ## Not implemented / not verified
 
 - Expo capture/review/calendar/family/privacy screens and image upload flow.
-- Invitation lifecycle; deletion worker and generation-based cascade; image validation, recoding and EXIF removal; notifications; local cache/screenshot controls; data export/correction.
-- End-to-end callable Function tests, and full acceptance tests T1–T19 are not yet complete. The rules test suite initially caught an unfiltered list of revoked member records; the rule and test now require an active-status filter, and the final run passes.
+- Asynchronous deletion cascade, image validation/EXIF removal, invitations, notifications, client cache/screenshot controls, data export/correction.
+- Callable HTTP/auth end-to-end tests. The integration suite exercises the same Firestore transaction helpers used by the callable handlers; it does not validate Firebase Auth token handling or the callable HTTP wrapper.
+- Full acceptance suite T1–T19 is not complete.
 - No production Firebase project, external AI provider, secrets, real documents, paid API, pilot, or user-facing privacy promise.
 
-## Known limitations
+## Remaining runtime and product limitations
 
-- `confirmDemo` is a scaffold endpoint. Since `extractDemo` deliberately leaves required values missing, confirmation returns a validation failure until a future reviewed edit flow supplies valid values.
-- Family-member records should contain only minimal display fields; do not store contact or authentication data there. The UI/backend should expose only display name and role.
-- Client protections against cache, screenshots and OS app-switcher previews remain unimplemented.
-- Test the missing-member authorization path, function-level T11/T12/T19 cases, deletion/read races, and bytes already delivered to a client.
+- The workspace host runs Node.js 24 while Functions target Node.js 22; emulator logs note use of the host runtime. Revalidate under Node 22 before relying on runtime parity.
+- Demo extraction deliberately leaves title/date missing, so it cannot produce a confirmed event. The transaction event mapping is covered using synthetic valid extraction fixtures.
+- Deletion marks the source and any existing event as deleting with an incremented generation; actual cleanup of images, extracted data and derived records is not implemented.
+- The client and user-facing privacy safeguards remain unimplemented.

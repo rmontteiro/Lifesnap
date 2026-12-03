@@ -37,12 +37,59 @@ export function isExtractionV1(input: unknown): input is ExtractionV1 {
     validField(x.amountMinor, amountValue) && validField(x.currency, currencyValue) &&
     validField(x.assigneeHint, stringValue) && validField(x.action, stringValue);
 }
+export function highUncertaintyFields(x: ExtractionV1): string[] {
+  return Object.entries(x)
+    .filter(([key, value]) => key !== 'schemaVersion' && (value as Field<unknown>).uncertainty === 'high')
+    .map(([key]) => key)
+    .sort();
+}
+
 export function canConfirm(x: ExtractionV1, reviewedUncertainFields: string[]): boolean {
-  const required = [x.title, x.dueDate];
-  if (required.some(f => f.value === null || f.uncertainty === 'missing')) return false;
-  const fields = Object.entries(x).filter(([key]) => key !== 'schemaVersion');
-  return fields.every(([key, value]) => {
-    const field = value as Field<unknown>;
-    return field.uncertainty !== 'high' || reviewedUncertainFields.includes(key);
-  });
+  if (x.title.value === null || x.title.uncertainty === 'missing' ||
+      x.dueDate.value === null || x.dueDate.uncertainty === 'missing') return false;
+  if (new Set(reviewedUncertainFields).size !== reviewedUncertainFields.length) return false;
+  const requiredReview = highUncertaintyFields(x);
+  const submittedReview = [...reviewedUncertainFields].sort();
+  return requiredReview.length === submittedReview.length &&
+    requiredReview.every((field, index) => field === submittedReview[index]);
+}
+
+export interface ConfirmedEventV1 {
+  sourceDocumentId: string;
+  category: Category | null;
+  title: string;
+  dueDate: string;
+  timezone: string;
+  amountMinor: number | null;
+  currency: string | null;
+  assigneeUid: string | null;
+  assigneeHint: string | null;
+  action: string | null;
+  status: 'confirmed';
+  confirmedBy: string;
+}
+
+export function buildConfirmedEvent(
+  x: ExtractionV1,
+  sourceDocumentId: string,
+  timezone: string,
+  confirmedBy: string
+): ConfirmedEventV1 {
+  if (x.title.value === null || x.dueDate.value === null) {
+    throw new Error('Required title and date must be present before confirmation.');
+  }
+  return {
+    sourceDocumentId,
+    category: x.category.value,
+    title: x.title.value,
+    dueDate: x.dueDate.value,
+    timezone,
+    amountMinor: x.amountMinor.value,
+    currency: x.currency.value,
+    assigneeUid: null,
+    assigneeHint: x.assigneeHint.value,
+    action: x.action.value,
+    status: 'confirmed',
+    confirmedBy
+  };
 }

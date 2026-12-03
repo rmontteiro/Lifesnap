@@ -2,46 +2,41 @@
 
 **Autor:** ChatGPT  
 **Data:** 03/12/2026  
-**Versão:** 0.2  
-**Escopo:** validação local do scaffold fictício, sem deploy ou serviço de produção.
+**Versão:** 0.3  
+**Escopo:** correções C1–C3 da revisão Claude v0.1, testadas em ambiente local fictício, sem deploy.
 
-## Publicação
+## Correções revisadas
 
-- Repositório: `rmontteiro/Lifesnap`
-- Branch: `codex/initial-emulator-scaffold`
-- A branch foi verificada no GitHub e contém os fontes e o relatório; veja o link da branch no registro desta entrega.
-- A branch `main` não foi alterada.
-- ZIP de revisão correspondente: `2026-12-03_ChatGPT_LifeSnap_Emulator_Scaffold_v0.2.zip` na pasta compartilhada LifeSnap.
+- A confirmação compara a lista recebida com o conjunto exato dos campos de incerteza `high`; entradas extras, duplicadas ou incompletas são rejeitadas.
+- O evento é construído no servidor com os valores validados da extração armazenada, incluindo título, categoria, data, fuso da família, valor, moeda, dica de responsável e ação. Valores não são aceitos do cliente nesta chamada.
+- Extração, confirmação e início da exclusão são transações que revalidam família ativa, membro ativo, estado do documento e geração esperada. A exclusão incrementa a geração e marca evento existente como `deleting` atomicamente.
 
-## Comandos executados e resultados observados
+## Comandos e resultados observados
 
 ### Compilação
 
-Comando: `npm run build`
+Comando: `npm run build`  
+Resultado: exit code 0; compilação TypeScript de `@lifesnap/shared` e `@lifesnap/functions`.
 
-Resultado: exit code 0. Compilaram os pacotes `@lifesnap/shared` e `@lifesnap/functions` com TypeScript.
-
-### Testes unitários dos contratos compartilhados
+### Testes unitários compartilhados
 
 Comando: `npm run test:unit`
-
-Saída TAP observada:
 
 ```text
 ✔ validates a complete typed extraction with explicit uncertainty
 ✔ rejects invented value for missing field
 ✔ confirmation requires explicit review of high uncertainty
 ✔ confirmation rejects missing required title or date
-ℹ tests 4
-ℹ pass 4
+✔ confirmation rejects unknown, duplicate, or incomplete uncertainty review entries
+✔ confirmed event copies validated values from extraction
+ℹ tests 6
+ℹ pass 6
 ℹ fail 0
 ```
 
-### Regras Firestore e Storage nos emuladores
+### Regras Firestore e Storage
 
 Comando: `npm run test:rules`
-
-Saída TAP observada:
 
 ```text
 ✔ active member can read own active family and list own members
@@ -54,23 +49,32 @@ Saída TAP observada:
 ℹ fail 0
 ```
 
-Uma execução intermediária falhou porque o teste esperava dois membros ativos após incluir um registro revogado. A regra foi endurecida: listagem de membros exige consulta filtrada por `status == active`, e a leitura direta de membro revogado é negada. O teste foi corrigido e a execução final acima passou.
+### Transações das Functions no Firestore Emulator
 
-### Inicialização dos emuladores e carga das Functions
+Comando: `npm run test:functions`
 
-Comando: `npx firebase emulators:exec --project demo-lifesnap --only auth,functions,firestore,storage "node -e 'process.exit(0)'"`
+```text
+✔ confirmation rejects extra or incomplete review fields and creates no event
+✔ confirmation creates a populated event from validated extraction values
+✔ stale extraction generation cannot overwrite a document marked deleting
+✔ deletion wins safely when extraction and deletion transactions race
+✔ deletion racing confirmation cannot leave a visible confirmed event
+ℹ tests 5
+ℹ pass 5
+ℹ fail 0
+```
 
-Resultado: exit code 0. O Emulator Suite iniciou e carregou `extractDemo`, `confirmDemo` e `listDemoDocuments`. Este foi um smoke check de inicialização, não uma validação de autorização ponta a ponta das Functions.
+Total final: 16 testes aprovados; 0 falhas, além da compilação.
+
+A primeira execução da integração falhou porque o teste e o workspace de Functions carregavam versões diferentes do Firebase Admin/Firestore, e o SDK rejeitou as referências do teste na transação. A dependência foi deduplicada para a mesma versão; as cinco integrações foram executadas novamente e passaram. Uma execução inicial anterior das regras também encontrou uma listagem sem filtro de membros revogados; a regra e o teste foram endurecidos e a execução final passou.
 
 ## Limites da evidência
 
-- Foram aprovados 4 testes unitários e 5 testes de regras. Isso não significa que T1–T19 estejam completos.
-- As Functions foram compiladas e carregadas, mas ainda faltam testes de integração de autenticação/autorização, recursos e concorrência.
-- Não há telas Expo, upload de imagem, convites, exclusão em cascata, remoção de EXIF, notificações ou controles de cache/captura de tela.
-- A extração é simulada e preenche os campos com ausência/incerteza; não chama IA externa e não permite criar compromissos até existir fluxo de edição revisado.
-- O ambiente local executou Node.js 24, embora o projeto esteja configurado para Node.js 22. O emulador informou que usou o runtime do host. Revalidar em Node 22 antes de depender de equivalência de runtime.
-- Nenhum dado real, segredo, token de produção, serviço pago, piloto ou deploy foi usado.
+- Os cinco testes de integração chamam os mesmos helpers transacionais usados pelas callable Functions, mas não validam o wrapper HTTP callable nem a verificação de token Firebase Auth ponta a ponta.
+- Isso não completa T1–T19. Convites, cleanup assíncrono completo, upload/EXIF, notificações, cache/telas e testes de logs continuam pendentes.
+- A extração demo deixa título e data ausentes; portanto, não cria compromissos. O teste de evento usa extração sintética válida, sem documento real.
+- O endpoint demo de exclusão marca o documento/evento e aumenta `generation`; não remove ainda os arquivos e dados em cascata.
+- O host usa Node.js 24, enquanto as Functions estão configuradas para Node.js 22; o emulador executou no runtime do host. Revalidar sob Node 22.
+- Nenhum dado real, token, serviço pago, projeto Firebase de produção ou piloto foi usado.
 
-## Decisão de revisão
-
-O scaffold é um ponto inicial de desenvolvimento local e revisão de código. Não está pronto para usuários nem para deploy. B3 (provedor de IA, termos e retenção) e B4 (dados de menores/saúde) continuam pendentes para qualquer piloto real.
+O scaffold segue destinado a desenvolvimento local e revisão, não a usuários ou deploy. B3 (provedor/termos/retenção de IA) e B4 (menores e saúde) permanecem pendentes para piloto real.
