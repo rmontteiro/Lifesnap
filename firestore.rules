@@ -1,0 +1,35 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function activeMember(fid) {
+      return request.auth != null
+        && get(/databases/$(database)/documents/families/$(fid)).data.status == 'active'
+        && get(/databases/$(database)/documents/families/$(fid)/members/$(request.auth.uid)).data.status == 'active';
+    }
+
+    match /families/{fid} {
+      allow get: if activeMember(fid);
+      allow list, create, update, delete: if false;
+
+      match /members/{uid} {
+        allow get: if activeMember(fid) && uid == request.auth.uid;\n        allow list: if false;
+        allow create, update, delete: if false;
+      }
+
+      // Documents and events are accessed only through authenticated Functions.
+      match /documents/{did} {
+        allow read, write: if false;
+      }
+      match /events/{eid} {
+        allow read, write: if false;
+      }
+      match /invites/{iid} {
+        allow read, write: if false;
+      }
+    }
+
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}
