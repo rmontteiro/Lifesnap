@@ -16,7 +16,7 @@
 
 - `npm run build`: passed (shared and Functions TypeScript compilation).
 - `npm run test:unit`: passed, 4 tests.
-- `npm run test:rules`: passed, 5 tests on Firestore and Storage Emulators.
+- `npm run test:rules`: passed, 5 tests on Firestore and Storage Emulators, including cross-family, revoked/missing member, inactive family, direct sensitive-record get/list, default-deny paths, filtered active-member listing and a Storage upload denial.
 - `npx firebase emulators:exec --project demo-lifesnap --only auth,functions,firestore,storage "node -e 'process.exit(0)'"`: passed; all three Functions loaded. This was a startup smoke check, not a Functions authorization test.
 - The local host runs Node.js 24; Functions are configured for supported Node.js 22 and emulator logs note the host/runtime mismatch. Validate again under Node 22 before relying on runtime parity.
 
@@ -24,7 +24,7 @@
 
 - Expo capture/review/calendar/family/privacy screens and image upload flow.
 - Invitation lifecycle; deletion worker and generation-based cascade; image validation, recoding and EXIF removal; notifications; local cache/screenshot controls; data export/correction.
-- End-to-end callable Function tests, and full acceptance tests T1–T19 are not yet complete.
+- End-to-end callable Function tests, and full acceptance tests T1–T19 are not yet complete. The rules test suite initially caught an unfiltered list of revoked member records; the rule and test now require an active-status filter, and the final run passes.
 - No production Firebase project, external AI provider, secrets, real documents, paid API, pilot, or user-facing privacy promise.
 
 ## Known limitations

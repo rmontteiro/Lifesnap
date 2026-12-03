@@ -15,7 +15,7 @@ service cloud.firestore {
       allow get: if activeMember(fid);
       allow list, create, update, delete: if false;
       match /members/{uid} {
-        allow get, list: if activeMember(fid);
+        allow get, list: if activeMember(fid) && resource.data.status == 'active';
         allow create, update, delete: if false;
       }
       // Sensitive document/event content and invites are backend-only.

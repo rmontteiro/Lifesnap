@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { before, after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, collection, getDocs, setDoc } from 'firebase/firestore';
+import { doc, getDoc, collection, getDocs, setDoc, query, where } from 'firebase/firestore';
 import { ref, uploadBytes } from 'firebase/storage';
 
 const projectId = 'demo-lifesnap';
@@ -10,6 +10,7 @@ let env;
 let alice;
 let bob;
 let anonymous;
+let former;
 
 before(async () => {
   env = await initializeTestEnvironment({
@@ -23,6 +24,7 @@ before(async () => {
     await db.doc('families/fam-a').set({ status: 'active', ownerUid: 'alice' });
     await db.doc('families/fam-a/members/alice').set({ status: 'active', role: 'owner', displayName: 'Alice' });
     await db.doc('families/fam-a/members/other').set({ status: 'active', role: 'member', displayName: 'Other' });
+    await db.doc('families/fam-a/members/former').set({ status: 'revoked', role: 'member' });
     await db.doc('families/fam-a/documents/doc-1').set({ status: 'confirmed', title: 'synthetic secret' });
     await db.doc('families/fam-a/events/event-1').set({ status: 'confirmed', title: 'synthetic secret' });
     await db.doc('families/fam-b').set({ status: 'active', ownerUid: 'bob' });
@@ -33,19 +35,23 @@ before(async () => {
   alice = env.authenticatedContext('alice').firestore();
   bob = env.authenticatedContext('bob').firestore();
   anonymous = env.unauthenticatedContext().firestore();
+  former = env.authenticatedContext('former').firestore();
 });
 
 after(async () => { await env?.cleanup(); });
 
 test('active member can read own active family and list own members', async () => {
   await assertSucceeds(getDoc(doc(alice, 'families/fam-a')));
-  const members = await assertSucceeds(getDocs(collection(alice, 'families/fam-a/members')));
+  await assertFails(getDocs(collection(alice, 'families/fam-a/members')));
+  const members = await assertSucceeds(getDocs(query(collection(alice, 'families/fam-a/members'), where('status', '==', 'active'))));
   assert.equal(members.size, 2);
+  await assertFails(getDoc(doc(alice, 'families/fam-a/members/former')));
 });
 
-test('unauthenticated, revoked, missing-member, and inactive-family access is denied', async () => {
+test('unauthenticated, cross-family, revoked, missing-member, and inactive-family access is denied', async () => {
   await assertFails(getDoc(doc(anonymous, 'families/fam-a')));
   await assertFails(getDoc(doc(bob, 'families/fam-a')));
+  await assertFails(getDoc(doc(former, 'families/fam-a')));
   await assertFails(getDoc(doc(alice, 'families/fam-b')));
   await assertFails(getDoc(doc(alice, 'families/fam-c')));
 });
