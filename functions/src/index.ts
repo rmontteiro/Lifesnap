@@ -1,9 +1,10 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
-import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
+import { onDocumentCreated } from 'firebase-functions/v2/firestore';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { isExtractionV1, type ExtractionV1 } from '@lifesnap/shared';
-import { cleanupDeletionCascade, commitExtractionIfCurrent, confirmIfCurrent, markDeletingIfCurrent } from './lifecycle';
+import { cleanupDeletionCascade, commitExtractionIfCurrent, confirmIfCurrent, markDeletingIfCurrent, retryPendingDeletionCleanup } from './lifecycle';
 
 if (getApps().length === 0) initializeApp();
 const db = getFirestore();
@@ -84,7 +85,7 @@ export const confirmDemo = onCall(async request => {
   return confirmIfCurrent({ familyRef, memberRef, documentRef, eventRef, assigneeMemberRef, expectedGeneration, reviewedUncertainFields: reviewed, uid });
 });
 
-// Marks deletion and advances the generation atomically; asynchronous cleanup is a later module.
+// Marks deletion, advances the generation, and writes a durable cleanup job atomically.
 export const deleteDemo = onCall(async request => {
   const { uid, fid } = await authorize(request.auth?.uid, request.data?.fid);
   checkDocumentId(request.data?.did);
@@ -94,13 +95,16 @@ export const deleteDemo = onCall(async request => {
   const initial = await documentRef.get();
   const expectedGeneration = currentGeneration(initial);
   const generation = await markDeletingIfCurrent({ familyRef, memberRef, documentRef, expectedGeneration, uid });
-  return { did: documentRef.id, status: 'deleting', generation, cleanup: 'scheduled' };
+  return { did: documentRef.id, status: 'deleting', cleanupStatus: 'queued', generation };
 });
 
 export const listDemoDocuments = onCall(async request => {
   const { fid } = await authorize(request.auth?.uid, request.data?.fid);
   const snap = await db.collection(`families/${fid}/documents`).orderBy('createdAt', 'desc').limit(50).get();
-  const docs = snap.docs.filter(d => d.get('status') !== 'deleting').map(d => ({ id: d.id, status: d.get('status'), createdAt: d.get('createdAt') ?? null }));
+  const docs = snap.docs.map(d => ({
+    id: d.id, status: d.get('status'), cleanupStatus: d.get('cleanupStatus') ?? null,
+    createdAt: d.get('createdAt') ?? null
+  }));
   return { documents: docs };
 });
 
@@ -114,15 +118,20 @@ export const listDemoMembers = onCall(async request => {
     .sort((a, b) => a.uid.localeCompare(b.uid)) };
 });
 
-// Firestore retries this idempotent worker after transient Storage or database failures.
-export const cleanupDeletedDocument = onDocumentUpdated({
-  document: 'families/{fid}/documents/{did}',
+// The job is committed in the same transaction as the deleting state; this trigger starts the cascade.
+export const cleanupDeletedDocument = onDocumentCreated({
+  document: 'families/{fid}/deletionJobs/{did}',
   retry: true
 }, async event => {
-  const before = event.data?.before;
-  const after = event.data?.after;
-  if (!before?.exists || !after?.exists || before.get('status') === 'deleting' || after.get('status') !== 'deleting') return;
-  const generation = after.get('generation');
+  const job = event.data;
+  if (!job?.exists || job.get('state') !== 'queued') return;
+  const generation = job.get('generation');
   if (!Number.isSafeInteger(generation) || generation < 0) throw new HttpsError('failed-precondition', 'Invalid deletion generation.');
   await cleanupDeletionCascade({ familyId: event.params.fid, documentId: event.params.did, generation });
 });
+
+// Durable retry path for jobs whose trigger failed or whose cleanup encountered a transient error.
+export const retryDeletionCleanup = onSchedule('every 1 minutes', async () => {
+  await retryPendingDeletionCleanup();
+});
+
