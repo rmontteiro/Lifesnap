@@ -1,28 +1,7 @@
-# 📋 READMEs Prontos para Copiar e Colar
 
-Vou te dar os 3 arquivos em blocos separados. Você cria cada um pela interface web do GitHub (mais fácil que terminal).
-
----
-
-## 🌐 Como criar os arquivos pela web do GitHub
-
-1. Abra https://github.com/rmontteiro/Lifesnap
-2. Clique em **"Add file"** → **"Create new file"**
-3. No campo do nome do arquivo, digite o nome (ex: `README_en.md`)
-4. Cole o conteúdo correspondente no editor grande
-5. Role até o final e clique em **"Commit changes"** (botão verde)
-6. Repita para cada arquivo
-
----
-
-## 📄 ARQUIVO 1: `README.md` (Português Brasileiro)
-
-**Nome do arquivo:** `README.md`
-
-```markdown
 # 🌿 LifeSnap
 
-> **"A IA sugere, a pessoa decide."**
+ **"A IA sugere, a pessoa decide."**
 
 🌐 **Outros idiomas:** [English](README_en.md) · [Español](README_es.md)
 
@@ -118,14 +97,9 @@ Copyright © 2026 LifeSnap. Todos os direitos reservados.
 
 ---
 
-## 📄 ARQUIVO 2: `README_en.md` (Inglês Americano)
+# 🌿 LifeSnap - English Version
 
-**Nome do arquivo:** `README_en.md`
-
-```markdown
-# 🌿 LifeSnap
-
-> **"AI suggests, humans decide."**
+ **"AI suggests, humans decide."**
 
 🌐 **Other languages:** [Português](README.md) · [Español](README_es.md)
 
@@ -204,7 +178,7 @@ emulator -avd LifeSnap_Pixel
 - 🔴 **B3** — AI provider and data sovereignty
 - 🔴 **B4** — Minors' and health data (LGPD/GDPR)
 
-> No privacy promise will be published and no invite will be sent without formal human approval of B3 and B4.
+ No privacy promise will be published and no invite will be sent without formal human approval of B3 and B4.
 
 ---
 
@@ -221,12 +195,7 @@ Copyright © 2026 LifeSnap. All rights reserved.
 
 ---
 
-## 📄 ARQUIVO 3: `README_es.md` (Espanhol Argentino)
-
-**Nome do arquivo:** `README_es.md`
-
-```markdown
-# 🌿 LifeSnap
+# 🌿 LifeSnap - Versión en español
 
 > **"La IA sugiere, la persona decide."**
 
