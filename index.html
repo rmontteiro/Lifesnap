@@ -1,795 +1,402 @@
-
-<!doctype html>
+<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-  <title>Bob Esponja: Jornada às Profundezas — Protótipo WebGL</title>
-  <style>
-    html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#02111b; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; }
-    #ui { position: fixed; left: 0; right: 0; top: 0; padding: 8px 12px; display: flex; gap: 12px; align-items: center; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,.6); pointer-events: none; }
-    #hud { margin-left: auto; display: flex; gap: 16px; align-items: center; }
-    .chip { background: rgba(0,0,0,.35); padding: 6px 10px; border-radius: 999px; font-weight: 600; }
-    #hint { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; background: rgba(0,0,0,.45); color:#fff; padding:10px 14px; border-radius:12px; font-size:14px; display:none; }
-    #bigmsg { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(0,0,0,.6); color:#fff; padding:18px 24px; border-radius:16px; font-size:20px; display:none; text-align:center; max-width: 80vw; }
-    #touch { position: fixed; bottom: 16px; left: 16px; right: 16px; display: none; gap: 8px; align-items: center; justify-content: space-between; }
-    .btn { pointer-events: auto; user-select:none; background: rgba(0,0,0,.35); color:#fff; padding:12px 16px; border-radius:14px; font-weight:700; border:1px solid rgba(255,255,255,.2); }
-    .stick { width: 96px; height: 96px; border-radius: 50%; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.2); position: relative; }
-    .knob { position:absolute; left: 50%; top:50%; width: 42px; height:42px; transform: translate(-50%,-50%); background: rgba(255,255,255,.35); border-radius:50%; }
-    #voice { position: fixed; right: 12px; bottom: 12px; background: rgba(0,0,0,.35); color:#fff; padding:8px 12px; border-radius: 999px; font-size: 12px; }
-    #minimap { position: fixed; right: 8px; top: 56px; width: 120px; height: 120px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.2); border-radius: 8px; }
-    canvas#map { width:100%; height:100%; }
-    #settings { position: fixed; top: 44px; left: 8px; background: rgba(0,0,0,.45); color:#fff; padding:8px 10px; border-radius: 8px; display:none; }
-    #settings label { display:flex; gap:6px; align-items:center; font-size:12px; margin: 4px 0; }
-  </style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<meta name="theme-color" content="#0f766e" />
+<title>LifeSnap — MVP</title>
+<style>
+:root{
+  --teal-50:#f0fdfa; --teal-100:#ccfbf1; --teal-500:#14b8a6; --teal-600:#0d9488; --teal-700:#0f766e; --teal-800:#115e59;
+  --amber-100:#fef3c7; --amber-500:#f59e0b; --amber-700:#b45309;
+  --rose-100:#ffe4e6; --rose-500:#f43f5e; --rose-600:#e11d48;
+  --purple-100:#ede9fe; --purple-700:#6d28d9;
+  --blue-100:#dbeafe; --blue-700:#1e40af;
+  --slate-50:#f8fafc; --slate-100:#f1f5f9; --slate-200:#e2e8f0; --slate-300:#cbd5e1;
+  --slate-500:#64748b; --slate-700:#334155; --slate-900:#0f172a;
+  --shadow-sm: 0 1px 2px rgba(15,23,42,.05);
+  --shadow: 0 2px 8px rgba(15,23,42,.08);
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+html,body{margin:0;padding:0;height:100%;}
+body{font-family:system-ui,-apple-system,sans-serif;background:#e5e7eb;color:var(--slate-900);font-size:16px;line-height:1.5;overflow:hidden;}
+#app{max-width:430px;margin:0 auto;height:100vh;background:#f3f4f6;display:flex;flex-direction:column;position:relative;overflow:hidden;box-shadow:0 0 60px rgba(0,0,0,.15);}
+.app-header{background:linear-gradient(135deg,var(--teal-700),var(--teal-600));color:#fff;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;}
+.header-left,.header-right{width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:10px;cursor:pointer;}
+.header-left svg,.header-right svg{width:22px;height:22px;}
+.header-title{flex:1;text-align:center;font-size:20px;font-weight:700;}
+.header-subtitle{font-size:11px;opacity:.85;text-align:center;}
+.main-tabs{background:#fff;display:flex;border-bottom:1px solid var(--slate-200);flex-shrink:0;overflow-x:auto;}
+.main-tab{flex:1;min-width:70px;padding:14px 6px;background:none;border:none;font-size:13px;font-weight:600;color:var(--slate-500);cursor:pointer;position:relative;font-family:inherit;white-space:nowrap;}
+.main-tab.active{color:var(--teal-700);}
+.main-tab.active::after{content:'';position:absolute;bottom:0;left:20%;right:20%;height:3px;background:var(--teal-700);border-radius:3px 3px 0 0;}
+.content{flex:1;overflow-y:auto;padding:16px;}
+.screen{display:none;animation:fadeIn .25s ease;}
+.screen.active{display:block;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
+.section-label{font-size:12px;font-weight:700;color:var(--slate-500);text-transform:uppercase;letter-spacing:.8px;margin:16px 0 10px;}
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
+.action-card{background:#fff;border-radius:14px;padding:16px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;cursor:pointer;border:1px solid var(--slate-200);box-shadow:var(--shadow-sm);min-height:100px;text-align:center;}
+.action-card:active{transform:scale(.96);}
+.action-card .icon-wrap{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;}
+.action-card .icon-wrap svg{width:24px;height:24px;}
+.action-card .label{font-size:12px;font-weight:600;color:var(--slate-700);}
+.ic-teal{background:var(--teal-100);color:var(--teal-700);}
+.ic-amber{background:var(--amber-100);color:var(--amber-700);}
+.ic-rose{background:var(--rose-100);color:var(--rose-600);}
+.ic-blue{background:var(--blue-100);color:var(--blue-700);}
+.ic-purple{background:var(--purple-100);color:var(--purple-700);}
+.action-card.primary{background:linear-gradient(135deg,var(--teal-700),var(--teal-600));border:none;color:#fff;}
+.action-card.primary .label{color:#fff;}
+.action-card.primary .icon-wrap{background:rgba(255,255,255,.2);color:#fff;}
+.action-card.audio-record{background:linear-gradient(135deg,var(--rose-600),var(--rose-500));border:none;color:#fff;}
+.action-card.audio-record .label{color:#fff;}
+.action-card.audio-record .icon-wrap{background:rgba(255,255,255,.2);color:#fff;}
+.capture-hero{background:linear-gradient(135deg,var(--teal-50),#fff);border:2px dashed var(--teal-500);border-radius:18px;padding:20px 16px;text-align:center;margin-bottom:12px;cursor:pointer;}
+.capture-hero .big-icon{width:56px;height:56px;border-radius:50%;background:var(--teal-100);color:var(--teal-700);display:flex;align-items:center;justify-content:center;margin:0 auto 8px;}
+.capture-hero .big-icon svg{width:28px;height:28px;}
+.hero-title{font-weight:700;color:var(--slate-900);font-size:14px;}
+.hero-sub{font-size:11px;color:var(--slate-500);margin-top:4px;}
+.review-img{width:100%;border-radius:14px;overflow:hidden;box-shadow:var(--shadow);margin-bottom:14px;}
+.review-img img{width:100%;display:block;max-height:220px;object-fit:cover;}
+.field{margin-bottom:12px;}
+.field-label{font-size:11px;font-weight:700;color:var(--slate-500);text-transform:uppercase;letter-spacing:.6px;margin-bottom:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.field-value{background:#fff;border:1px solid var(--slate-200);border-radius:10px;padding:11px 12px;font-size:14px;color:var(--slate-900);min-height:42px;display:flex;align-items:center;}
+.field-input{background:#fff;border:1px solid var(--slate-200);border-radius:10px;padding:11px 12px;font-size:14px;color:var(--slate-900);min-height:42px;width:100%;font-family:inherit;outline:none;}
+.field-input:focus{border-color:var(--teal-500);}
+textarea.field-input{min-height:80px;resize:vertical;}
+.badge{display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:999px;font-size:9px;font-weight:700;text-transform:uppercase;}
+.badge-suggest{background:var(--teal-100);color:var(--teal-800);}
+.badge-warn{background:var(--amber-100);color:var(--amber-700);border:1px solid var(--amber-500);}
+.badge-ok{background:#dcfce7;color:#166534;}
+.badge-source{background:var(--slate-100);color:var(--slate-700);}
+.badge-synced{background:#dbeafe;color:#1e40af;}
+.warn-box{background:var(--amber-100);border:1px solid var(--amber-500);color:var(--amber-700);padding:10px 12px;border-radius:10px;font-size:13px;margin-bottom:12px;display:flex;gap:8px;align-items:flex-start;}
+.summary-header{background:linear-gradient(135deg,var(--teal-700),var(--teal-600));color:#fff;border-radius:16px;padding:18px;margin-bottom:14px;}
+.summary-header h2{margin:0;font-size:20px;font-weight:700;}
+.summary-header .date{font-size:13px;opacity:.9;margin-top:4px;}
+.pending-box{background:var(--amber-100);border-radius:12px;padding:12px 14px;color:var(--amber-700);font-size:14px;font-weight:600;display:flex;align-items:center;gap:10px;margin-bottom:12px;}
+.event-item{background:#fff;border:1px solid var(--slate-200);border-radius:12px;padding:12px;margin-bottom:8px;display:flex;gap:12px;align-items:flex-start;box-shadow:var(--shadow-sm);}
+.event-date{background:var(--teal-50);color:var(--teal-800);border-radius:10px;padding:6px 10px;text-align:center;min-width:50px;flex-shrink:0;}
+.event-date .day{font-size:18px;font-weight:700;line-height:1;}
+.event-date .mon{font-size:10px;text-transform:uppercase;font-weight:600;margin-top:2px;}
+.event-body{flex:1;min-width:0;}
+.event-title{font-weight:600;font-size:14px;color:var(--slate-900);margin-bottom:2px;}
+.event-meta{font-size:11px;color:var(--slate-500);display:flex;gap:8px;flex-wrap:wrap;}
+.cat-chip{display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:600;}
+.cat-bill{background:#dbeafe;color:#1e40af;}
+.cat-prescription{background:#fce7f3;color:#9d174d;}
+.cat-school{background:#ede9fe;color:#6d28d9;}
+.cat-other{background:var(--slate-100);color:var(--slate-700);}
+.member{background:#fff;border:1px solid var(--slate-200);border-radius:12px;padding:12px;margin-bottom:8px;display:flex;align-items:center;gap:12px;}
+.avatar{width:42px;height:42px;border-radius:50%;background:var(--teal-100);color:var(--teal-800);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;flex-shrink:0;}
+.member-info{flex:1;min-width:0;}
+.member-name{font-weight:600;font-size:14px;}
+.member-role{font-size:11px;color:var(--slate-500);}
+.invite-box{background:var(--teal-50);border:1px dashed var(--teal-500);border-radius:12px;padding:14px;margin-top:12px;}
+.invite-link{background:#fff;border:1px solid var(--slate-200);border-radius:8px;padding:10px;font-family:monospace;font-size:11px;word-break:break-all;color:var(--slate-700);margin:8px 0;}
+.privacy-item{background:#fff;border:1px solid var(--slate-200);border-radius:12px;padding:14px;margin-bottom:10px;display:flex;align-items:center;gap:12px;}
+.privacy-item .icon{width:40px;height:40px;border-radius:10px;background:var(--slate-100);color:var(--slate-700);display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+.privacy-item .body{flex:1;min-width:0;}
+.privacy-item .body .t{font-weight:600;font-size:14px;}
+.privacy-item .body .s{font-size:12px;color:var(--slate-500);margin-top:2px;}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:13px 18px;border-radius:12px;border:none;font-size:14px;font-weight:600;cursor:pointer;min-height:46px;width:100%;font-family:inherit;}
+.btn:active{transform:scale(.98);}
+.btn-primary{background:var(--teal-700);color:#fff;}
+.btn-secondary{background:#fff;color:var(--slate-900);border:1px solid var(--slate-200);}
+.btn-danger{background:var(--rose-100);color:var(--rose-600);border:1px solid var(--rose-100);}
+.btn-ghost{background:transparent;color:var(--teal-700);}
+.btn-google{background:linear-gradient(135deg,#4285f4,#34a853);color:#fff;border:none;}
+.btn-row{display:flex;gap:8px;margin-top:10px;}
+.btn-row .btn{flex:1;}
+.modal-backdrop{position:absolute;inset:0;background:rgba(15,23,42,.5);display:none;align-items:flex-end;z-index:50;}
+.modal-backdrop.active{display:flex;}
+.modal{background:#fff;width:100%;border-radius:20px 20px 0 0;padding:20px;max-height:90%;overflow-y:auto;animation:slideUp .25s ease;}
+@keyframes slideUp{from{transform:translateY(100%);}to{transform:none;}}
+.modal h2{margin:0 0 6px;font-size:18px;}
+.modal .close{position:absolute;top:14px;right:14px;background:var(--slate-100);border:none;width:32px;height:32px;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+.processing{text-align:center;padding:30px 20px;}
+.spinner{width:40px;height:40px;border:3px solid var(--teal-100);border-top-color:var(--teal-700);border-radius:50%;animation:spin 1s linear infinite;margin:0 auto 12px;}
+@keyframes spin{to{transform:rotate(360deg);}}
+.empty{text-align:center;padding:40px 20px;color:var(--slate-500);}
+.toast{position:absolute;bottom:70px;left:50%;transform:translateX(-50%);background:var(--slate-900);color:#fff;padding:10px 18px;border-radius:999px;font-size:13px;font-weight:500;z-index:100;opacity:0;pointer-events:none;transition:opacity .2s;}
+.toast.show{opacity:1;}
+.recent-item{background:#fff;border:1px solid var(--slate-200);border-radius:12px;padding:10px;margin-bottom:8px;display:flex;gap:12px;align-items:center;cursor:pointer;}
+.recent-item .thumb{width:48px;height:48px;border-radius:8px;overflow:hidden;flex-shrink:0;background:var(--slate-100);}
+.recent-item .thumb img{width:100%;height:100%;object-fit:cover;}
+.recent-item .body{flex:1;min-width:0;}
+.recent-item .body .t{font-weight:600;font-size:13px;}
+.recent-item .body .m{font-size:11px;color:var(--slate-500);margin-top:2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
+.recording-panel{background:linear-gradient(135deg,var(--rose-100),#fff);border-radius:16px;padding:24px;text-align:center;margin:16px 0;}
+.record-btn{width:80px;height:80px;border-radius:50%;background:var(--rose-600);color:#fff;border:none;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;cursor:pointer;}
+.record-btn svg{width:36px;height:36px;}
+.recording-timer{font-size:28px;font-weight:700;color:var(--rose-600);margin-bottom:8px;}
+.recording-status{font-size:13px;color:var(--slate-500);}
+.audio-preview{background:var(--slate-100);border-radius:12px;padding:14px;margin-top:14px;display:flex;align-items:center;gap:12px;}
+.audio-preview audio{flex:1;height:40px;}
+.source-photo{background:var(--teal-100);color:var(--teal-800);}
+.source-audio{background:var(--rose-100);color:var(--rose-600);}
+.source-text{background:var(--purple-100);color:var(--purple-700);}
+.doc-detail-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;}
+.doc-detail-header h2{font-size:18px;font-weight:700;color:var(--slate-900);margin:0;flex:1;}
+.doc-detail-img{width:100%;border-radius:12px;overflow:hidden;background:var(--slate-100);margin-bottom:16px;}
+.doc-detail-img img{width:100%;display:block;max-height:320px;object-fit:contain;background:#fff;}
+.doc-detail-info{display:flex;flex-direction:column;gap:8px;margin-bottom:16px;}
+.doc-detail-row{font-size:14px;color:var(--slate-700);display:flex;gap:6px;}
+.doc-detail-row strong{color:var(--slate-900);font-weight:600;min-width:90px;}
+.doc-detail-actions{display:flex;flex-direction:column;gap:8px;}
+.agenda-toolbar{background:#fff;border-radius:14px;padding:12px;box-shadow:var(--shadow-sm);margin-bottom:12px;display:flex;flex-direction:column;gap:10px;}
+.agenda-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.agenda-nav .nav-btn{width:36px;height:36px;border-radius:10px;background:var(--slate-100);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--slate-700);}
+.agenda-nav .nav-btn svg{width:18px;height:18px;}
+.agenda-nav .today-btn{padding:6px 12px;border-radius:8px;background:var(--teal-100);color:var(--teal-800);border:none;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;}
+.agenda-nav .period-label{flex:1;text-align:center;font-size:15px;font-weight:700;color:var(--slate-900);}
+.view-selector{display:flex;gap:4px;overflow-x:auto;padding-bottom:4px;}
+.view-chip{flex-shrink:0;padding:6px 12px;border-radius:999px;background:var(--slate-100);color:var(--slate-700);border:none;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;white-space:nowrap;}
+.view-chip.active{background:var(--teal-700);color:#fff;}
+.agenda-grid{background:#fff;border-radius:14px;overflow:hidden;box-shadow:var(--shadow-sm);}
+.agenda-grid-header{display:grid;background:var(--slate-50);border-bottom:1px solid var(--slate-200);}
+.agenda-grid-header .cell{padding:8px 4px;text-align:center;font-size:10px;font-weight:700;color:var(--slate-500);text-transform:uppercase;border-right:1px solid var(--slate-200);}
+.agenda-grid-body{display:grid;}
+.agenda-grid-body .cell{min-height:56px;padding:4px;border-right:1px solid var(--slate-100);border-bottom:1px solid var(--slate-100);position:relative;background:#fff;}
+.agenda-grid-body .cell.today{background:var(--teal-50);}
+.agenda-grid-body .cell.other-month{background:var(--slate-50);opacity:.5;}
+.agenda-grid-body .cell .day-num{font-size:11px;font-weight:600;color:var(--slate-700);margin-bottom:2px;}
+.agenda-grid-body .cell.today .day-num{background:var(--teal-700);color:#fff;width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;}
+.agenda-grid-body .cell .event-dot{display:block;font-size:9px;font-weight:600;padding:2px 4px;border-radius:4px;margin-bottom:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;}
+.event-dot.bill{background:#dbeafe;color:#1e40af;}
+.event-dot.prescription{background:#fce7f3;color:#9d174d;}
+.event-dot.school{background:#ede9fe;color:#6d28d9;}
+.event-dot.other{background:var(--slate-100);color:var(--slate-700);}
+.view-monthly .agenda-grid-header{grid-template-columns:repeat(7,1fr);}
+.view-monthly .agenda-grid-body{grid-template-columns:repeat(7,1fr);}
+.agenda-legend{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;padding:8px 12px;background:#fff;border-radius:10px;font-size:10px;}
+.agenda-legend .legend-item{display:flex;align-items:center;gap:4px;}
+.agenda-legend .legend-dot{width:10px;height:10px;border-radius:3px;}
+.gcal-card{background:linear-gradient(135deg,#fff,#f8fafc);border:2px solid var(--slate-200);border-radius:16px;padding:16px;margin-bottom:12px;}
+.gcal-header{display:flex;align-items:center;gap:12px;margin-bottom:12px;}
+.gcal-logo{width:48px;height:48px;border-radius:12px;background:linear-gradient(135deg,#4285f4,#34a853);display:flex;align-items:center;justify-content:center;}
+.gcal-logo svg{width:28px;height:28px;fill:#fff;}
+.gcal-info{flex:1;}
+.gcal-info .title{font-weight:700;font-size:16px;}
+.gcal-info .subtitle{font-size:12px;color:var(--slate-500);}
+.gcal-status{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;margin-bottom:12px;font-size:13px;font-weight:600;}
+.gcal-status.connected{background:#dcfce7;color:#166534;}
+.gcal-status.disconnected{background:var(--slate-100);color:var(--slate-700);}
+.gcal-status.syncing{background:var(--amber-100);color:var(--amber-700);}
+.gcal-status svg{width:16px;height:16px;}
+.gcal-options{background:var(--slate-50);border-radius:10px;padding:12px;margin-bottom:12px;}
+.gcal-option{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--slate-200);}
+.gcal-option:last-child{border-bottom:none;}
+.gcal-option .label{font-size:13px;font-weight:600;}
+.gcal-option .desc{font-size:11px;color:var(--slate-500);margin-top:2px;}
+.toggle-switch{position:relative;width:44px;height:24px;background:var(--slate-300);border-radius:999px;cursor:pointer;}
+.toggle-switch.active{background:var(--teal-600);}
+.toggle-switch::after{content:'';position:absolute;top:2px;left:2px;width:20px;height:20px;background:#fff;border-radius:50%;transition:transform .2s;}
+.toggle-switch.active::after{transform:translateX(20px);}
+.synced-list{background:#fff;border:1px solid var(--slate-200);border-radius:12px;padding:12px;margin-top:12px;}
+.synced-item{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--slate-100);font-size:12px;}
+.synced-item:last-child{border-bottom:none;}
+.synced-item .icon{width:24px;height:24px;border-radius:6px;background:#dbeafe;color:#1e40af;display:flex;align-items:center;justify-content:center;}
+.synced-item .icon svg{width:14px;height:14px;}
+.synced-item .info{flex:1;min-width:0;}
+.synced-item .info .t{font-weight:600;}
+.synced-item .info .d{font-size:10px;color:var(--slate-500);}
+.synced-item .status{font-size:10px;font-weight:600;padding:2px 6px;border-radius:4px;}
+.synced-item .status.ok{background:#dcfce7;color:#166534;}
+</style>
 </head>
 <body>
-  <div id="ui">
-    <div class="chip">🎮 WASD / Analógico • Espaço: Pular • E: Interagir • F: Lanterna</div>
-    <div id="hud">
-      <div class="chip" id="phase">Fase: 1/6</div>
-      <div class="chip" id="bubbles">Bolhas: 0</div>
-      <div class="chip" id="lantern">Lanterna: pronta</div>
-    </div>
-  </div>
-  <div id="hint">Dica: mova-se até as <b>bolhas brilhantes</b> para abrir o portão de algas!</div>
-  <div id="bigmsg"></div>
-
-  <div id="touch">
-    <div id="joy" class="stick"><div class="knob"></div></div>
-    <div style="display:flex; gap:8px;">
-      <div id="btnJump" class="btn">Pular</div>
-      <div id="btnInteract" class="btn">Interagir</div>
-      <div id="btnLantern" class="btn">Lanterna</div>
-    </div>
-  </div>
-
-  <div id="voice">🔊 Dicas por voz: Ativado</div>
-  <div id="minimap"><canvas id="map" width="120" height="120"></canvas></div>
-  <div id="settings">
-    <label><input type="checkbox" id="highContrast"> Alto contraste</label>
-    <label><input type="checkbox" id="assistJump"> Assistência de pulo</label>
-    <label><input type="checkbox" id="reduceCollect"> Reduzir colecionáveis</label>
-  </div>
-
-  <!-- Three.js & helpers from CDN -->
-  <script type="module">
-    import * as THREE from "https://unpkg.com/three@0.160.0/build/three.module.js";
-    import { OrbitControls } from "https://unpkg.com/three@0.160.0/examples/jsm/controls/OrbitControls.js";
-    import { GLTFLoader } from "https://unpkg.com/three@0.160.0/examples/jsm/loaders/GLTFLoader.js";
-
-    // ---------- Basic setup ----------
-    const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    document.body.appendChild(renderer.domElement);
-
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x02111b);
-
-    const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 1000);
-    camera.position.set(0, 2.2, 6);
-
-    // Soft ambient light, will adjust per phase
-    const hemi = new THREE.HemisphereLight(0x66ccff, 0x003355, 0.7);
-    scene.add(hemi);
-
-    const dir = new THREE.DirectionalLight(0xffffff, 0.6);
-    dir.position.set(3, 10, 5);
-    scene.add(dir);
-
-    // Fog for depth feeling
-    scene.fog = new THREE.FogExp2(0x02111b, 0.02);
-
-    // ---------- Player ----------
-    const player = new THREE.Group();
-    scene.add(player);
-
-    // Bob Esponja placeholder: a rounded box & eyes (friendly, no IP textures)
-    const bodyGeo = new THREE.BoxGeometry(0.8, 1.1, 0.4);
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffe66d, roughness: 0.6, metalness: 0.0 });
-    const body = new THREE.Mesh(bodyGeo, bodyMat);
-    body.position.y = 0.6;
-    body.castShadow = true;
-    player.add(body);
-
-    const eyeGeo = new THREE.SphereGeometry(0.1, 16, 16);
-    const eyeMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
-    const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
-    const eyeR = eyeL.clone();
-    eyeL.position.set(-0.15, 0.95, 0.22);
-    eyeR.position.set(+0.15, 0.95, 0.22);
-    const pupilGeo = new THREE.SphereGeometry(0.05, 12, 12);
-    const pupilMat = new THREE.MeshStandardMaterial({ color: 0x222255 });
-    const pupilL = new THREE.Mesh(pupilGeo, pupilMat);
-    const pupilR = pupilL.clone();
-    pupilL.position.set(-0.15, 0.95, 0.28);
-    pupilR.position.set(+0.15, 0.95, 0.28);
-    player.add(eyeL, eyeR, pupilL, pupilR);
-
-    // Feet (cute)
-    const feet = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.12, 0.35), new THREE.MeshStandardMaterial({ color:0x553311 }));
-    feet.position.set(0, 0.06, 0);
-    player.add(feet);
-
-    // Collider & movement
-    const collider = new THREE.Box3().setFromObject(body);
-    let vel = new THREE.Vector3();
-    let onGround = true;
-    let lastSafeY = 0;
-
-    // ---------- Camera follow (3rd person, over-the-shoulder) ----------
-    const camPivot = new THREE.Object3D();
-    scene.add(camPivot);
-
-    const lantern = new THREE.SpotLight(0xffffff, 0, 20, Math.PI/8, 0.45, 1.0);
-    lantern.castShadow = false;
-    camera.add(lantern);
-    scene.add(camera);
-    lantern.position.set(0,0,0);
-    lantern.target = player;
-
-    let lanternOn = false, lanternTimer = 0, lanternCooldown = 0;
-
-    function updateLantern(dt){
-      const uiLantern = document.getElementById('lantern');
-      if (lanternOn){
-        lantern.intensity = 3.0;
-        lanternTimer += dt;
-        if (lanternTimer >= 15){
-          lanternOn = false; lanternTimer = 0; lanternCooldown = 5;
-        }
-        uiLantern.textContent = "Lanterna: ligada " + (15 - lanternTimer).toFixed(0) + "s";
-      } else {
-        lantern.intensity = 0.0;
-        if (lanternCooldown > 0){
-          lanternCooldown -= dt;
-          uiLantern.textContent = "Lanterna: cooldown " + Math.max(0, lanternCooldown).toFixed(0) + "s";
-        } else {
-          uiLantern.textContent = "Lanterna: pronta";
-        }
-      }
-    }
-
-    function toggleLantern(){
-      if (currentPhase < 3) return; // only from Phase 3
-      if (lanternCooldown <= 0){
-        lanternOn = !lanternOn;
-      }
-    }
-
-    // ---------- Input ----------
-    const keys = {};
-    window.addEventListener('keydown', (e)=>{
-      keys[e.code] = true;
-      if (e.code === 'KeyF') toggleLantern();
-      if (e.code === 'KeyE') interact();
-      if (e.code === 'Escape') showSettings();
-    });
-    window.addEventListener('keyup', (e)=>{ keys[e.code] = false; });
-
-    // Touch controls
-    const touchPanel = document.getElementById('touch');
-    const btnJump = document.getElementById('btnJump');
-    const btnInteract = document.getElementById('btnInteract');
-    const btnLantern = document.getElementById('btnLantern');
-    const joy = document.getElementById('joy');
-    const knob = document.querySelector('.knob');
-    if (IS_MOBILE){
-      touchPanel.style.display = 'flex';
-    }
-
-    let joyActive = false, joyVec = {x:0, y:0};
-    joy.addEventListener('touchstart', (e)=>{ e.preventDefault(); joyActive = true; }, {passive:false});
-    joy.addEventListener('touchend',   (e)=>{ e.preventDefault(); joyActive = false; joyVec={x:0,y:0}; knob.style.left="50%"; knob.style.top="50%";}, {passive:false});
-    joy.addEventListener('touchmove',  (e)=>{
-      e.preventDefault();
-      const rect = joy.getBoundingClientRect();
-      const t = e.touches[0];
-      const dx = (t.clientX - rect.left) - rect.width/2;
-      const dy = (t.clientY - rect.top) - rect.height/2;
-      const mx = Math.max(-1, Math.min(1, dx/(rect.width/2)));
-      const my = Math.max(-1, Math.min(1, dy/(rect.height/2)));
-      joyVec = {x: mx, y: my};
-      knob.style.left = (50 + mx*40) + "%";
-      knob.style.top  = (50 + my*40) + "%";
-    }, {passive:false});
-
-    btnJump.addEventListener('touchstart', ()=> jump());
-    btnInteract.addEventListener('touchstart', ()=> interact());
-    btnLantern.addEventListener('touchstart', ()=> toggleLantern());
-
-    // ---------- World (6 phases stacked vertically downward) ----------
-    const phases = [];
-    const phaseInfo = [
-      { name:"Epipelágica",   color:0x2bbcff, light:1.0, fog:0.010, y: 0,    size: 50, needBubbles: 20 },
-      { name:"Mesopelágica",  color:0x0f6bbd, light:0.7, fog:0.015, y:-25,   size: 50, needBubbles: 0, puzzle:"corais"},
-      { name:"Batipelágica",  color:0x083e7a, light:0.45,fog:0.020, y:-50,   size: 50, lantern:true, puzzle:"cristais"},
-      { name:"Abissal",       color:0x042b4a, light:0.30,fog:0.025, y:-75,   size: 50, puzzle:"medusa"},
-      { name:"Hadal",         color:0x031b31, light:0.22,fog:0.030, y:-100,  size: 50, puzzle:"runas"},
-      { name:"Hidrotermais",  color:0x040f1e, light:0.20,fog:0.032, y:-125,  size: 50, puzzle:"pulsos", final:true }
-    ];
-
-    const bubbleMat = new THREE.MeshStandardMaterial({ color: 0x9ad8ff, emissive: 0x1a9fff, emissiveIntensity: 0.6, transparent:true, opacity:0.85 });
-    const checkpointMat = new THREE.MeshStandardMaterial({ color: 0xffff9a, emissive:0xfff07a, emissiveIntensity:0.8 });
-
-    function makePlane(size, color){
-      const g = new THREE.PlaneGeometry(size, size, 20, 20);
-      const m = new THREE.MeshStandardMaterial({ color, roughness: 1.0, metalness: 0.0, side:THREE.DoubleSide });
-      const mesh = new THREE.Mesh(g, m);
-      mesh.rotation.x = -Math.PI/2;
-      mesh.receiveShadow = true;
-      return mesh;
-    }
-
-    function addBubbles(group, count, y){
-      for (let i=0; i<count; i++){
-        const s = 0.15 + Math.random()*0.15;
-        const bubble = new THREE.Mesh(new THREE.SphereGeometry(s, 16, 16), bubbleMat.clone());
-        bubble.position.set((Math.random()-0.5)*20, (y+1)+Math.random()*2, (Math.random()-0.5)*20);
-        bubble.userData.type = "bubble";
-        group.add(bubble);
-      }
-    }
-
-    function addCheckpoint(group, pos){
-      const geo = new THREE.CylinderGeometry(0.2, 0.2, 1.2, 12);
-      const buoy = new THREE.Mesh(geo, checkpointMat);
-      buoy.position.copy(pos);
-      buoy.userData.type = "checkpoint";
-      group.add(buoy);
-    }
-
-    // Simple coral puzzle (Phase 2): guide 3 light-fish to color targets
-    function buildCoralPuzzle(group, centerY){
-      const targets = [];
-      const colors = [0xff4444, 0x44ff44, 0x4488ff];
-      for (let i=0;i<3;i++){
-        const t = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.15, 12, 24), new THREE.MeshStandardMaterial({ color: colors[i], emissive: colors[i], emissiveIntensity: 0.25 }));
-        t.position.set(-6 + i*6, centerY+0.8, -8);
-        t.rotation.x = Math.PI/2;
-        t.userData.match = i;
-        group.add(t);
-        targets.push(t);
-      }
-      // fish-lights
-      const fishes = [];
-      for (let i=0;i<3;i++){
-        const f = new THREE.Mesh(new THREE.IcosahedronGeometry(0.25, 0), new THREE.MeshStandardMaterial({ color: 0xffffaa, emissive: 0xffffaa, emissiveIntensity: 0.5 }));
-        f.position.set(-10 + i*10, centerY+0.8, 5 + Math.random()*6);
-        f.userData.type = "fishlight";
-        f.userData.match = i;
-        group.add(f);
-        fishes.push(f);
-      }
-      group.userData.coralPuzzle = { fishes, targets, done: false };
-    }
-
-    // Crystal reflection (Phase 3): align two crystals to hit a receiver
-    function buildCrystalPuzzle(group, centerY){
-      const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.6,0.6,0.6), new THREE.MeshStandardMaterial({ color:0x66ffcc, emissive:0x66ffcc, emissiveIntensity:0.2 }));
-      receiver.position.set(0, centerY+1.2, -8);
-      receiver.userData.type = "receiver";
-      group.add(receiver);
-
-      const crystalGeo = new THREE.ConeGeometry(0.5, 1.0, 4);
-      const crystalMat = new THREE.MeshStandardMaterial({ color:0xaaffff, metalness:0.1, roughness:0.2, emissive:0x227777, emissiveIntensity:0.25 });
-      const c1 = new THREE.Mesh(crystalGeo, crystalMat);
-      const c2 = c1.clone();
-      c1.position.set(-3, centerY+1, -2);
-      c2.position.set(+3, centerY+1, -2);
-      c1.userData.rot = 0; c2.userData.rot = 0;
-      c1.userData.type = "crystal"; c2.userData.type = "crystal";
-      group.add(c1,c2);
-
-      const door = new THREE.Mesh(new THREE.BoxGeometry(2.5,1.6,0.2), new THREE.MeshStandardMaterial({ color:0x0ff0ff }));
-      door.position.set(0, centerY+0.8, -12);
-      door.userData.type = "door";
-      group.add(door);
-
-      group.userData.crystalPuzzle = { receiver, crystals:[c1,c2], door, solved:false };
-    }
-
-    // Medusa rhythm (Phase 4): follow guide through three waypoints
-    function buildMedusaPuzzle(group, centerY){
-      const waypoints = [];
-      for (let i=0;i<3;i++){
-        const w = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.1, 8, 16), new THREE.MeshStandardMaterial({ color:0xbb88ff, emissive:0x8855ff, emissiveIntensity:0.3 }));
-        w.position.set(-4 + i*4, centerY+1.2, -3 - i*3);
-        w.rotation.x = Math.PI/2;
-        group.add(w);
-        waypoints.push(w);
-      }
-      const medusa = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 16), new THREE.MeshStandardMaterial({ color:0xffe0ff, emissive:0xffc0ff, emissiveIntensity:0.4 }));
-      medusa.position.set(-6, centerY+1.2, 4);
-      group.add(medusa);
-      group.userData.medusaPuzzle = { medusa, waypoints, idx:0, solved:false, timer:0 };
-    }
-
-    // Runes (Phase 5): push/pull stones into sockets
-    function buildRunesPuzzle(group, centerY){
-      const shapes = ["circle","triangle","square"];
-      const sockets = [];
-      for (let i=0;i<3;i++){
-        const s = new THREE.Mesh(new THREE.BoxGeometry(0.8,0.2,0.8), new THREE.MeshStandardMaterial({ color:0x224466 }));
-        s.position.set(-4 + i*4, centerY+0.1, -6);
-        group.add(s);
-        sockets.push(s);
-      }
-      const stones = [];
-      for (let i=0;i<3;i++){
-        const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5), new THREE.MeshStandardMaterial({ color:0x88bbff }));
-        st.position.set(-6 + i*6, centerY+0.6, 3);
-        st.userData.type = "stone";
-        group.add(st);
-        stones.push(st);
-      }
-      group.userData.runesPuzzle = { sockets, stones, solved:false };
-    }
-
-    // Pulses (Phase 6): A-B-A timing gate
-    function buildPulsePuzzle(group, centerY){
-      const gate = new THREE.Mesh(new THREE.BoxGeometry(3,2,0.4), new THREE.MeshStandardMaterial({ color:0x66ff88 }));
-      gate.position.set(0, centerY+1, -10);
-      group.add(gate);
-      group.userData.pulsePuzzle = { gate, state:0, timer:0, solved:false };
-    }
-
-    // Build phases
-    for (let i=0;i<6;i++){
-      const p = phaseInfo[i];
-      const g = new THREE.Group();
-      g.position.y = p.y;
-      // ground
-      const ground = makePlane(p.size, p.color);
-      g.add(ground);
-      // decor simple: pillars
-      for (let j=0;j<24;j++){
-        const h = 0.6 + Math.random()*2.2;
-        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.25,h,8), new THREE.MeshStandardMaterial({ color: p.color, roughness:1.0, metalness:0.0 }));
-        cyl.position.set((Math.random()-0.5)*p.size*0.8, h/2, (Math.random()-0.5)*p.size*0.8);
-        g.add(cyl);
-      }
-      // bubbles collectibles
-      const targetBubbles = (i===0) ? p.needBubbles : 10;
-      addBubbles(g, targetBubbles, p.y);
-
-      // checkpoint & down elevator (portal algae)
-      const cp = new THREE.Vector3(0, p.y+0.6, 0);
-      addCheckpoint(g, cp);
-
-      // descent portal
-      const portal = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.2, 32), new THREE.MeshStandardMaterial({ color:0x99ffcc, emissive:0x66ffcc, emissiveIntensity:0.45, side:THREE.DoubleSide }));
-      portal.position.set(0, p.y+1.2, -12);
-      portal.rotation.x = Math.PI/2;
-      portal.userData.type = "portal";
-      portal.userData.phaseIndex = i;
-      g.add(portal);
-
-      // puzzles per phase
-      if (i===1) buildCoralPuzzle(g, p.y);
-      if (i===2) buildCrystalPuzzle(g, p.y);
-      if (i===3) buildMedusaPuzzle(g, p.y);
-      if (i===4) buildRunesPuzzle(g, p.y);
-      if (i===5) buildPulsePuzzle(g, p.y);
-
-      scene.add(g);
-      phases.push(g);
-    }
-
-    // NPCs (simple markers)
-    const npcKrabs = new THREE.Mesh(new THREE.BoxGeometry(0.6,0.6,0.6), new THREE.MeshStandardMaterial({ color:0xff5555, emissive:0xaa2222, emissiveIntensity:0.4 }));
-    npcKrabs.position.set(2, phaseInfo[2].y + 0.8, -5);
-    npcKrabs.userData.type = "npc_krabs";
-    scene.add(npcKrabs);
-
-    const npcSquid = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.9, 8), new THREE.MeshStandardMaterial({ color:0x99bbff, emissive:0x5577aa, emissiveIntensity:0.3 }));
-    npcSquid.position.set(-2, phaseInfo[4].y + 0.8, -5);
-    npcSquid.userData.type = "npc_squid";
-    scene.add(npcSquid);
-
-    // ---------- UI helpers ----------
-    const elPhase = document.getElementById('phase');
-    const elBubbles = document.getElementById('bubbles');
-    const elHint = document.getElementById('hint');
-    const elBig = document.getElementById('bigmsg');
-    let bubblesCount = 0;
-    let currentPhase = 1;
-    let idleTime = 0;
-    let haveKrabs = false, haveSquid = false;
-
-    function say(msg){
-      elBig.textContent = msg;
-      elBig.style.display = 'block';
-      setTimeout(()=> elBig.style.display='none', 1600);
-      // optional speech
-      try {
-        const u = new SpeechSynthesisUtterance(msg);
-        u.lang = 'pt-BR';
-        speechSynthesis.speak(u);
-      } catch(e){}
-    }
-
-    function setPhase(idx){
-      currentPhase = idx;
-      elPhase.textContent = `Fase: ${idx}/6`;
-      // adjust light & fog
-      const p = phaseInfo[idx-1];
-      hemi.intensity = p.light;
-      scene.fog.density = p.fog;
-      // hint visibility
-      elHint.style.display = 'block';
-      if (idx === 1) elHint.innerHTML = "Dica: mova-se até as <b>bolhas brilhantes</b> para abrir o portão de algas!";
-      if (idx === 2) elHint.innerHTML = "Dica: guie os <b>peixes-luz</b> até corais <b>vermelho, verde e azul</b>.";
-      if (idx === 3) elHint.innerHTML = "Dica: use a <b>lanterna (F)</b> e alinhe os <b>cristais</b> até o receptor!";
-      if (idx === 4) elHint.innerHTML = "Dica: siga a <b>Grande Medusa Guia</b> pelos anéis.";
-      if (idx === 5) elHint.innerHTML = "Dica: empurre/puxe as <b>pedras-runa</b> até as bases.";
-      if (idx === 6) elHint.innerHTML = "Dica: sincronize a <b>lanterna</b> com os <b>pulsos</b> A-B-A.";
-    }
-
-    setPhase(1);
-
-    // ---------- Interaction logic ----------
-    const tmpBox = new THREE.Box3();
-    const tmpVec = new THREE.Vector3();
-
-    function interact(){
-      // Rotate crystals (Phase 3)
-      for (const g of phases){
-        for (const m of g.children){
-          if (m.userData && m.userData.type === 'crystal'){
-            tmpBox.setFromObject(m);
-            if (tmpBox.distanceToPoint(player.position) < 1.2){
-              m.userData.rot = ((m.userData.rot + 1) % 4);
-              m.rotation.y = m.userData.rot * (Math.PI/4);
-              say("Cristal girado!");
-            }
-          }
-          if (m.userData && m.userData.type === 'stone'){
-            tmpBox.setFromObject(m);
-            if (tmpBox.distanceToPoint(player.position) < 1.2){
-              // simple push forward
-              const dir = new THREE.Vector3();
-              dir.subVectors(m.position, player.position).setY(0).normalize();
-              m.position.addScaledVector(dir, 1.2);
-              say("Pedra movida!");
-            }
-          }
-        }
-      }
-
-      // NPCs
-      const d1 = player.position.distanceTo(npcKrabs.position);
-      if (d1 < 1.5 && !haveKrabs){
-        haveKrabs = true;
-        say("Você encontrou o Sirigueijo! Chave de Tesouro obtida.");
-      }
-      const d2 = player.position.distanceTo(npcSquid.position);
-      if (d2 < 1.5 && !haveSquid){
-        haveSquid = true;
-        say("Você libertou o Lula Molusco!");
-      }
-    }
-
-    function jump(){
-      if (onGround){
-        vel.y = 5.0;
-        onGround = false;
-      } else if (document.getElementById('assistJump').checked){
-        // gentle extra jump boost when near edges
-        vel.y = Math.max(vel.y, 3.0);
-      }
-    }
-
-    // ---------- Movement & physics (very simple) ----------
-    let lastTime = performance.now();
-    const moveDir = new THREE.Vector3();
-    function step(){
-      const now = performance.now();
-      const dt = Math.min(0.033, (now - lastTime)/1000);
-      lastTime = now;
-
-      // Input to moveDir
-      moveDir.set(0,0,0);
-      const spd = 3.2 + (currentPhase>=4 ? 0.6:0);
-      const forward = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
-      forward.y = 0; forward.normalize();
-      const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0,1,0)).multiplyScalar(-1);
-
-      const K = (c)=> keys[c];
-      let ax=0, ay=0;
-      if (K('KeyW')||K('ArrowUp')) ay -= 1;
-      if (K('KeyS')||K('ArrowDown')) ay += 1;
-      if (K('KeyA')||K('ArrowLeft')) ax -= 1;
-      if (K('KeyD')||K('ArrowRight')) ax += 1;
-
-      if (IS_MOBILE && (joyActive || (joyVec.x||joyVec.y))){
-        ax += joyVec.x;
-        ay += joyVec.y;
-      }
-
-      if (K('Space')) { jump(); }
-
-      moveDir.addScaledVector(forward, ay).addScaledVector(right, ax);
-      if (moveDir.lengthSq() > 0){ moveDir.normalize().multiplyScalar(spd); idleTime = 0; } else { idleTime += dt; }
-
-      // gravity
-      vel.y += -9.8 * dt;
-      // integrate
-      player.position.addScaledVector(moveDir, dt);
-      player.position.y += vel.y * dt;
-
-      // ground clamp per phase (flat ground at each y)
-      const p = phaseInfo[currentPhase-1];
-      const gy = p.y + 0.55; // player feet
-      if (player.position.y <= gy){
-        player.position.y = gy;
-        vel.y = 0;
-        onGround = true;
-        lastSafeY = gy;
-      }
-
-      // gentle fall recovery (no harsh punishment)
-      if (player.position.y < gy - 4){
-        player.position.y = lastSafeY;
-        say("Tente por aqui!");
-      }
-
-      // Camera follow with slight offset above shoulder
-      const camTarget = new THREE.Vector3().copy(player.position).add(new THREE.Vector3(0, 1.4, 4.6));
-      camera.position.lerp(camTarget, 0.08);
-      camera.lookAt(player.position.x, player.position.y + 0.9, player.position.z);
-      lantern.target.position.copy(player.position);
-
-      // Lantern update
-      updateLantern(dt);
-
-      // Dica contextual se parado > 10s
-      if (idleTime > 10){
-        elHint.style.display = 'block';
-      } else {
-        elHint.style.display = (currentPhase<=6) ? 'block':'none';
-      }
-
-      // Collisions with bubbles / checkpoints / portals & puzzles update
-      updateWorld(dt);
-
-      // Minimap
-      drawMinimap();
-
-      renderer.render(scene, camera);
-      requestAnimationFrame(step);
-    }
-
-    function updateWorld(dt){
-      // Collectibles & checkpoints & portals
-      for (const g of phases){
-        for (const m of g.children){
-          if (!m.userData) continue;
-          if (m.userData.type === 'bubble'){
-            tmpBox.setFromObject(m);
-            if (tmpBox.distanceToPoint(player.position) < 0.8){
-              g.remove(m);
-              bubblesCount++;
-              elBubbles.textContent = "Bolhas: " + bubblesCount;
-              say("Brilho incrível!");
-            }
-          }
-          if (m.userData.type === 'checkpoint'){
-            tmpBox.setFromObject(m);
-            if (tmpBox.distanceToPoint(player.position) < 1.2){
-              // visual feedback only
-            }
-          }
-          if (m.userData.type === 'portal'){
-            tmpBox.setFromObject(m);
-            if (tmpBox.distanceToPoint(player.position) < 1.0){
-              const idx = m.userData.phaseIndex;
-              // gate rules
-              if (idx===0){
-                const need = phaseInfo[0].needBubbles || 20;
-                if (bubblesCount >= need){ descendTo(2); }
-                else { say(`Coletar ${need} bolhas para descer (faltam ${need - bubblesCount})`); }
-              } else if (idx===1){
-                const puz = phases[1].userData.coralPuzzle;
-                if (puz && puz.done) descendTo(3); else say("Complete o puzzle dos corais!");
-              } else if (idx===2){
-                const puz = phases[2].userData.crystalPuzzle;
-                if (puz && puz.solved) { haveKrabs = true; descendTo(4); }
-                else say("Alinhe os cristais com a lanterna no receptor!");
-              } else if (idx===3){
-                const puz = phases[3].userData.medusaPuzzle;
-                if (puz && puz.solved) descendTo(5); else say("Siga a Grande Medusa pelos anéis!");
-              } else if (idx===4){
-                const puz = phases[4].userData.runesPuzzle;
-                if (puz && puz.solved) { haveSquid = true; descendTo(6); }
-                else say("Ordene as pedras-runa nas bases!");
-              } else if (idx===5){
-                const puz = phases[5].userData.pulsePuzzle;
-                if (puz && puz.solved){
-                  if (haveKrabs && haveSquid){
-                    say("Amigos reunidos! Elevador de bolhas ativado!");
-                    // end
-                    setTimeout(()=> say("Parabéns! Modo Exploração Livre liberado."), 1800);
-                  } else {
-                    say("Encontre Sirigueijo (F3) e Lula Molusco (F5)!");
-                  }
-                } else {
-                  say("Sincronize A-B-A nos pulsos!");
-                }
-              }
-            }
-          }
-        }
-      }
-
-      // Coral puzzle update (Phase 2)
-      {
-        const g = phases[1];
-        const puz = g.userData.coralPuzzle;
-        if (puz && !puz.done){
-          // fish follow player if close; check if near target ring
-          for (const f of puz.fishes){
-            const d = f.position.distanceTo(player.position);
-            if (d < 2.2){
-              // follow for short duration
-              tmpVec.copy(player.position).add(new THREE.Vector3(0,0.8,0));
-              f.position.lerp(tmpVec, 0.06);
-            } else {
-              // wander
-              f.position.x += (Math.random()-0.5)*0.04;
-              f.position.z += (Math.random()-0.5)*0.04;
-            }
-            // check target
-            for (const t of puz.targets){
-              if (t.userData.match === f.userData.match){
-                if (f.position.distanceTo(t.position) < 0.9){
-                  // lock to target
-                  f.position.copy(t.position).add(new THREE.Vector3(0,0.1,0));
-                  f.userData.match = -1; // marked placed
-                }
-              }
-            }
-          }
-          const placed = puz.fishes.filter(x => x.userData.match===-1).length;
-          if (placed === puz.fishes.length){
-            puz.done = true;
-            say("Cardume organizado! Portal aberto.");
-          }
-        }
-      }
-
-      // Crystal puzzle update (Phase 3)
-      {
-        const g = phases[2];
-        const puz = g.userData.crystalPuzzle;
-        if (puz && !puz.solved){
-          // If lantern on, and crystals roughly facing receiver, solve
-          const rec = puz.receiver.position.clone();
-          let ok = lanternOn;
-          for (const c of puz.crystals){
-            // simple check: rot 2 & 2 faces approximate receiver
-            ok = ok && (c.userData.rot === 2);
-          }
-          if (ok){
-            puz.solved = true;
-            g.remove(puz.door);
-            say("Portais de bolhas abertos! Você encontrou Sirigueijo.");
-          }
-        }
-      }
-
-      // Medusa puzzle update (Phase 4)
-      {
-        const g = phases[3];
-        const puz = g.userData.medusaPuzzle;
-        if (puz && !puz.solved){
-          puz.timer += dt;
-          // medusa gently moves to current waypoint
-          const target = puz.waypoints[puz.idx].position;
-          const m = puz.medusa.position;
-          tmpVec.copy(target).sub(m).multiplyScalar(0.02);
-          m.add(tmpVec);
-          // if close & lantern not scaring (simulate rhythm window: every 1.2s allow light for 0.4s)
-          const beat = (Math.floor(puz.timer / 1.2) % 2)===0; // open window when even
-          const scared = lanternOn && !beat;
-          if (!scared && m.distanceTo(target) < 0.7){
-            puz.idx++;
-            say("Bom ritmo!");
-            if (puz.idx >= puz.waypoints.length){
-              puz.solved = true;
-              say("Grande Medusa guiou o caminho!");
-            }
-          }
-        }
-      }
-
-      // Runes puzzle update (Phase 5)
-      {
-        const g = phases[4];
-        const puz = g.userData.runesPuzzle;
-        if (puz && !puz.solved){
-          let placed = 0;
-          for (let i=0;i<puz.stones.length;i++){
-            const st = puz.stones[i];
-            const sk = puz.sockets[i];
-            if (st.position.distanceTo(sk.position) < 1.0) placed++;
-          }
-          if (placed === puz.stones.length){
-            puz.solved = true;
-            say("Rochas com runas alinhadas! Lula Molusco livre.");
-          }
-        }
-      }
-
-      // Pulse puzzle update (Phase 6)
-      {
-        const g = phases[5];
-        const puz = g.userData.pulsePuzzle;
-        if (puz && !puz.solved){
-          puz.timer += dt;
-          // A pulse every 1.0s, B pulse every 1.6s -> player must toggle lantern A-B-A (~within window)
-          const A = Math.abs(Math.sin(puz.timer * Math.PI*2/2)) > 0.95; // peaks ~1.0s
-          const B = Math.abs(Math.sin(puz.timer * Math.PI*2/3.2)) > 0.95; // peaks ~1.6s
-          // detect player lantern within pulse window
-          if (lanternOn && A && puz.state===0){ puz.state=1; say("A!"); }
-          else if (lanternOn && B && puz.state===1){ puz.state=2; say("B!"); }
-          else if (lanternOn && A && puz.state===2){ puz.state=3; say("A!"); }
-          // complete
-          if (puz.state===3){
-            puz.solved = true;
-            g.remove(puz.gate);
-            say("Câmara do Coral Ancião aberta!");
-          }
-        }
-      }
-    }
-
-    function descendTo(idx){
-      setPhase(idx);
-      player.position.set(0, phaseInfo[idx-1].y + 0.55, 6);
-      say(`Descendo para a Zona ${phaseInfo[idx-1].name}.`);
-    }
-
-    // minimap
-    const mapCanvas = document.getElementById('map');
-    const mapCtx = mapCanvas.getContext('2d');
-    function drawMinimap(){
-      const w = mapCanvas.width, h = mapCanvas.height;
-      mapCtx.clearRect(0,0,w,h);
-      mapCtx.fillStyle = 'rgba(255,255,255,0.08)';
-      mapCtx.fillRect(0,0,w,h);
-      mapCtx.fillStyle = '#6cf';
-      const x = (player.position.x + 20) / 40 * w;
-      const y = (player.position.z + 20) / 40 * h;
-      mapCtx.beginPath(); mapCtx.arc(x, y, 4, 0, Math.PI*2); mapCtx.fill();
-      // goal indicator
-      mapCtx.fillStyle = '#9f9';
-      mapCtx.fillRect(w/2-3, 8, 6, 6);
-    }
-
-    function showSettings(){
-      const s = document.getElementById('settings');
-      s.style.display = (s.style.display==='none' || !s.style.display) ? 'block':'none';
-    }
-
-    // High contrast option
-    document.getElementById('highContrast').addEventListener('change', (e)=>{
-      const on = e.target.checked;
-      renderer.setClearColor(on ? 0x000000 : 0x02111b, 1);
-    });
-
-    // Resize
-    window.addEventListener('resize', ()=>{
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-    });
-
-    // Start
-    say("Bob recebe a notícia: os amigos estão em expedição nas profundezas!");
-    requestAnimationFrame(step);
-  </script>
+<div id="app">
+<header class="app-header">
+<div class="header-left" onclick="toggleMenu()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></div>
+<div><div class="header-title">LifeSnap</div><div class="header-subtitle" id="headerSubtitle">Seu dia em família</div></div>
+<div class="header-right" onclick="showTab('family')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></div>
+</header>
+<nav class="main-tabs">
+<button class="main-tab active" data-tab="home">Início</button>
+<button class="main-tab" data-tab="summary">Resumo</button>
+<button class="main-tab" data-tab="agenda">Agenda</button>
+<button class="main-tab" data-tab="family">Família</button>
+<button class="main-tab" data-tab="privacy">Dados</button>
+</nav>
+<main class="content" id="content">
+<section class="screen active" id="screen-home">
+<div class="capture-hero" id="captureHero" onclick="triggerCapture()">
+<div class="big-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></div>
+<div class="hero-title">Fotografar documento</div>
+<div class="hero-sub">Toque para começar</div>
+</div>
+<div class="section-label">Métodos de entrada</div>
+<div class="grid-3">
+<div class="action-card primary" onclick="triggerCapture()"><div class="icon-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></div><div class="label">Fotografar</div></div>
+<div class="action-card audio-record" onclick="openRecordingModal()"><div class="icon-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></div><div class="label">Gravar áudio</div></div>
+<div class="action-card" onclick="triggerAudioUpload()"><div class="icon-wrap ic-amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></div><div class="label">Upload áudio</div></div>
+<div class="action-card" onclick="openManualEntryModal()"><div class="icon-wrap ic-purple"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></div><div class="label">Digitar</div></div>
+<div class="action-card" onclick="triggerGallery()"><div class="icon-wrap ic-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></div><div class="label">Galeria</div></div>
+<div class="action-card" onclick="showTab('summary')"><div class="icon-wrap ic-amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></div><div class="label">Resumo</div></div>
+<div class="action-card" onclick="showTab('agenda')"><div class="icon-wrap ic-teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></div><div class="label">Agenda</div></div>
+<div class="action-card" onclick="showTab('family')"><div class="icon-wrap ic-purple"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div><div class="label">Família</div></div>
+<div class="action-card" onclick="showTab('privacy')"><div class="icon-wrap ic-rose"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div><div class="label">Dados</div></div>
+</div>
+<div class="section-label">Documentos recentes</div>
+<div id="recentDocs"></div>
+</section>
+<section class="screen" id="screen-summary">
+<div class="summary-header"><h2>Seu dia em família</h2><div class="date" id="summaryDate"></div></div>
+<div id="summaryContent"></div>
+</section>
+<section class="screen" id="screen-agenda">
+<div class="agenda-toolbar">
+<div class="agenda-nav">
+<button class="nav-btn" onclick="agendaNav(-1)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg></button>
+<button class="today-btn" onclick="agendaGoToday()">Hoje</button>
+<div class="period-label" id="agendaPeriodLabel">Dezembro 2026</div>
+<button class="nav-btn" onclick="agendaNav(1)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg></button>
+</div>
+<div class="view-selector">
+<button class="view-chip" data-view="hourly">Horária</button>
+<button class="view-chip" data-view="daily">Diária</button>
+<button class="view-chip" data-view="weekly">Semanal</button>
+<button class="view-chip active" data-view="monthly">Mensal</button>
+<button class="view-chip" data-view="quarterly">Trimestral</button>
+<button class="view-chip" data-view="annual">Anual</button>
+</div>
+</div>
+<div id="agendaGridContainer" class="view-monthly"></div>
+<div class="agenda-legend">
+<div class="legend-item"><div class="legend-dot" style="background:#dbeafe;"></div>Conta</div>
+<div class="legend-item"><div class="legend-dot" style="background:#fce7f3;"></div>Receita</div>
+<div class="legend-item"><div class="legend-dot" style="background:#ede9fe;"></div>Escola</div>
+<div class="legend-item"><div class="legend-dot" style="background:#e2e8f0;"></div>Outro</div>
+</div>
+</section>
+<section class="screen" id="screen-family">
+<div style="font-size:20px;font-weight:700;margin-bottom:4px;">Família Monteiro</div>
+<div style="font-size:13px;color:var(--slate-500);margin-bottom:14px;">Membros e convites</div>
+<div class="section-label">Membros</div>
+<div id="membersList"></div>
+<div class="section-label">Convidar alguém</div>
+<button class="btn btn-secondary" onclick="generateInvite()">Gerar link de convite</button>
+<div id="inviteBox" style="display:none;"></div>
+</section>
+<section class="screen" id="screen-privacy">
+<div style="font-size:20px;font-weight:700;margin-bottom:4px;">Privacidade e dados</div>
+<div style="font-size:13px;color:var(--slate-500);margin-bottom:14px;">Você controla tudo</div>
+<div class="gcal-card">
+<div class="gcal-header">
+<div class="gcal-logo"><svg viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10zm0-12H5V6h14v2zm-7 5h5v5h-5v-5z"/></svg></div>
+<div class="gcal-info"><div class="title">Google Agenda</div><div class="subtitle">Sincronize seus compromissos</div></div>
+</div>
+<div class="gcal-status disconnected" id="gcalStatus"><span id="gcalStatusText">Não conectado</span></div>
+<button class="btn btn-google" id="btnConnectGcal" onclick="connectGoogleCalendar()">Conectar com Google</button>
+<div id="gcalOptions" style="display:none;">
+<div class="gcal-options">
+<div class="gcal-option"><div><div class="label">Sincronização automática</div><div class="desc">Novos compromissos confirmados são enviados</div></div><div class="toggle-switch active" id="toggleAutoSync" onclick="toggleAutoSync()"></div></div>
+<div class="gcal-option"><div><div class="label">Sincronizar apenas confirmados</div><div class="desc">Apenas eventos confirmados</div></div><div class="toggle-switch active" id="toggleConfirmedOnly" onclick="toggleConfirmedOnly()"></div></div>
+</div>
+<button class="btn btn-secondary" onclick="syncToGoogleCalendar()">Sincronizar agora</button>
+<div class="synced-list"><div style="font-size:12px;font-weight:700;margin-bottom:8px;">Eventos sincronizados</div><div id="syncedItems"></div></div>
+</div>
+</div>
+<div class="privacy-item"><div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div><div class="body"><div class="t">Acesso exclusivo da família</div><div class="s">Somente membros ativos veem os documentos.</div></div></div>
+<div class="privacy-item"><div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></div><div class="body"><div class="t">Apagar documentos</div><div class="s">Apagamos a foto, o áudio, o texto e o que foi lido.</div></div></div>
+<button class="btn btn-danger" id="btnWipeAll" style="margin-top:16px;">Apagar todos os meus dados</button>
+<div style="margin-top:20px;font-size:11px;color:var(--slate-500);text-align:center;">LifeSnap MVP · Versão 0.5<br>"A IA sugere, a pessoa decide."</div>
+</section>
+<section class="screen" id="screen-review"><div id="reviewContent"></div></section>
+</main>
+<div class="modal-backdrop" id="modal"><div class="modal" style="position:relative;"><button class="close" onclick="closeModal()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button><div id="modalContent"></div></div></div>
+<div class="toast" id="toast"></div>
+<input type="file" id="fileInput" accept="image/*" capture="environment" style="display:none" />
+<input type="file" id="audioInput" accept="audio/*" style="display:none" />
+</div>
+<script>
+const STORAGE_KEY='lifesnap_mvp_final';
+const state=loadState();
+function loadState(){try{const raw=localStorage.getItem(STORAGE_KEY);if(raw)return JSON.parse(raw);}catch(e){}return{family:{id:'fam_demo',name:'Família Monteiro',status:'active'},members:[{uid:'u1',displayName:'Ana',role:'owner',status:'active'},{uid:'u2',displayName:'Rafael',role:'member',status:'active'},{uid:'u3',displayName:'Sofia',role:'member',status:'active'},{uid:'u4',displayName:'Carlos',role:'member',status:'active'},{uid:'u5',displayName:'Maria',role:'member',status:'active'}],documents:generateDecemberDocs(),currentDocId:null,gcalIntegration:{connected:false,accessToken:null,userEmail:null,autoSync:true,confirmedOnly:true,syncedEvents:[]}};}
+function saveState(){localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}
+function generateDecemberDocs(){const d=[];d.push(createDoc('Conta de luz — Enel','bill','2026-12-15',28450,'BRL','Ana','Pagar até o vencimento','confirmed','2026-12-01T10:30:00Z','photo'));d.push(createDoc('Internet — Vivo Fibra','bill','2026-12-20',11990,'BRL','Rafael','Pagar até o vencimento','confirmed','2026-12-02T14:15:00Z','photo'));d.push(createDoc('Condomínio','bill','2026-12-10',85000,'BRL','Ana','Pagar até o vencimento','confirmed','2026-12-03T09:00:00Z','photo'));d.push(createDoc('Plano de saúde','bill','2026-12-25',125000,'BRL','Rafael','Pagar até o vencimento','confirmed','2026-12-04T16:20:00Z','photo'));d.push(createDoc('Receita — Dipirona 500mg','prescription','2026-12-18',null,null,'Sofia','Comprar na farmácia','confirmed','2026-12-05T11:45:00Z','photo'));d.push(createDoc('Receita — Amoxicilina','prescription','2026-12-22',null,null,'Carlos','Comprar na farmácia','pending','2026-12-06T08:30:00Z','audio'));d.push(createDoc('Reunião de pais — Colégio','school','2026-12-12',null,null,'Ana','Comparecer à reunião','confirmed','2026-12-07T15:00:00Z','photo'));d.push(createDoc('Festival de Natal — Escola','school','2026-12-19',null,null,'Sofia','Levar roupa branca','confirmed','2026-12-08T10:00:00Z','text'));d.push(createDoc('Entrega de boletins','school','2026-12-16',null,null,'Carlos','Comparecer à escola','pending','2026-12-09T13:30:00Z','audio'));d.push(createDoc('Convite — Ceia de Natal','other','2026-12-24',null,null,'Maria','Confirmar presença','confirmed','2026-12-10T17:00:00Z','photo'));d.push(createDoc('Comprovante — Vacina gripe','other','2026-12-28',null,null,'Maria','Arquivar','pending','2026-12-11T09:15:00Z','text'));d.push(createDoc('Cartão de crédito — Nubank','bill','2026-12-30',345000,'BRL','Ana','Pagar fatura','pending','2026-12-11T12:00:00Z','photo'));return d;}
+function createDoc(title,category,dueDate,amountMinor,currency,assignee,action,status,createdAt,source){return{id:'d_'+Math.random().toString(36).slice(2,10),source:source||'photo',thumbnail:generateSourceThumbnail(source,{imageData:'data:image/svg+xml;base64,'+btoa(unescape(encodeURIComponent(generateDocumentSVG(title,category,dueDate,amountMinor,currency,assignee))))}),imageData:'data:image/svg+xml;base64,'+btoa(unescape(encodeURIComponent(generateDocumentSVG(title,category,dueDate,amountMinor,currency,assignee)))),status:status,generation:status==='confirmed'?2:1,extraction:{schemaVersion:1,category:{value:category,uncertainty:'low'},title:{value:title,uncertainty:'low'},dueDate:{value:dueDate,uncertainty:'low'},amountMinor:{value:amountMinor,uncertainty:amountMinor?'low':'missing'},currency:{value:currency,uncertainty:currency?'low':'missing'},assigneeHint:{value:assignee,uncertainty:'low'},action:{value:action,uncertainty:'low'}},createdAt:createdAt,confirmedBy:status==='confirmed'?'u1':null,eventId:status==='confirmed'?'evt_'+Math.random().toString(36).slice(2,8):null};}
+function generateDocumentSVG(title,category,dueDate,amountMinor,currency,assignee){const W=400,H=560;const dateStr=dueDate?formatDate(dueDate):'—';const amountStr=amountMinor!=null?formatMoney(amountMinor,currency):'—';const colors={bill:'#1e40af',prescription:'#ec4899',school:'#7c3aed',other:'#16a34a'};const bg={bill:'#dbeafe',prescription:'#fce7f3',school:'#ede9fe',other:'#dcfce7'};const c=colors[category]||colors.other;const b=bg[category]||bg.other;return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"><rect width="${W}" height="${H}" fill="#fff"/><rect x="0" y="0" width="${W}" height="60" fill="${c}"/><text x="20" y="35" font-family="Arial" font-size="16" font-weight="700" fill="#fff">${escapeHtml(title)}</text><text x="20" y="52" font-family="Arial" font-size="11" fill="${b}">Documento simulado — LifeSnap MVP</text><rect x="20" y="80" width="${W-40}" height="40" fill="${b}" rx="6"/><text x="30" y="105" font-family="Arial" font-size="12" fill="${c}">Responsável: ${escapeHtml(assignee)}</text><text x="30" y="150" font-family="Arial" font-size="11" fill="#64748b">Data de vencimento</text><text x="30" y="170" font-family="Arial" font-size="18" font-weight="700" fill="#dc2626">${dateStr}</text>${amountMinor!=null?`<text x="30" y="200" font-family="Arial" font-size="11" fill="#64748b">Valor</text><text x="30" y="220" font-family="Arial" font-size="20" font-weight="700" fill="${c}">${amountStr}</text>`:''}<rect x="20" y="250" width="${W-40}" height="80" fill="#f8fafc" rx="4"/>${Array.from({length:50},(_,i)=>{const x=30+i*7;const h=30+Math.random()*40;return `<rect x="${x}" y="${320-h}" width="2" height="${h}" fill="#0f172a"/>`;}).join('')}<text x="${W/2}" y="360" font-family="monospace" font-size="8" fill="#64748b" text-anchor="middle">Código de barras simulado</text><text x="${W/2}" y="540" font-family="Arial" font-size="9" fill="#94a3b8" text-anchor="middle">LifeSnap · A IA sugere, a pessoa decide</text></svg>`;}
+function generateSourceThumbnail(source,payload){const W=96,H=96;if(source==='photo')return payload.imageData||'';if(source==='audio'){const svg=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"><rect width="${W}" height="${H}" fill="#ffe4e6"/><circle cx="48" cy="42" r="20" fill="#e11d48"/><path d="M48 32 a10 10 0 0 0 -10 10 v6 a10 10 0 0 0 20 0 v-6 a10 10 0 0 0 -10 -10 z" fill="#fff"/><text x="48" y="82" font-family="Arial" font-size="10" font-weight="700" fill="#e11d48" text-anchor="middle">Áudio</text></svg>`;return 'data:image/svg+xml;base64,'+btoa(unescape(encodeURIComponent(svg)));}const svg=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"><rect width="${W}" height="${H}" fill="#ede9fe"/><rect x="18" y="18" width="60" height="4" rx="2" fill="#6d28d9"/><rect x="18" y="30" width="50" height="4" rx="2" fill="#a78bfa"/><rect x="18" y="42" width="55" height="4" rx="2" fill="#a78bfa"/><rect x="18" y="54" width="40" height="4" rx="2" fill="#a78bfa"/><text x="48" y="88" font-family="Arial" font-size="9" font-weight="700" fill="#6d28d9" text-anchor="middle">Texto</text></svg>`;return 'data:image/svg+xml;base64,'+btoa(unescape(encodeURIComponent(svg)));}
+function mockExtract(input){const key=(input.type||'')+'|'+(input.payload?.text||input.payload?.duration||input.payload?.imageData||'').toString().slice(0,200);const hash=simpleHash(key);const scenarios=[{category:{value:'bill',uncertainty:'low'},title:{value:'Conta de luz — Enel',uncertainty:'low'},dueDate:{value:futureDate(7),uncertainty:'low'},amountMinor:{value:28450,uncertainty:'low'},currency:{value:'BRL',uncertainty:'low'},assigneeHint:{value:'Ana',uncertainty:'low'},action:{value:'Pagar até o vencimento',uncertainty:'low'}},{category:{value:'prescription',uncertainty:'low'},title:{value:'Receita — Dipirona 500mg',uncertainty:'low'},dueDate:{value:futureDate(2),uncertainty:'high'},amountMinor:{value:null,uncertainty:'missing'},currency:{value:null,uncertainty:'missing'},assigneeHint:{value:'Sofia',uncertainty:'high'},action:{value:'Comprar na farmácia',uncertainty:'low'}},{category:{value:'school',uncertainty:'low'},title:{value:'Reunião de pais — Colégio',uncertainty:'low'},dueDate:{value:futureDate(4),uncertainty:'low'},amountMinor:{value:null,uncertainty:'missing'},currency:{value:null,uncertainty:'missing'},assigneeHint:{value:'Ana',uncertainty:'low'},action:{value:'Comparecer à reunião',uncertainty:'low'}},{category:{value:'bill',uncertainty:'low'},title:{value:'Internet — Vivo Fibra',uncertainty:'low'},dueDate:{value:futureDate(12),uncertainty:'low'},amountMinor:{value:11990,uncertainty:'high'},currency:{value:'BRL',uncertainty:'low'},assigneeHint:{value:'Rafael',uncertainty:'high'},action:{value:'Pagar até o vencimento',uncertainty:'low'}}];const pick=scenarios[hash%scenarios.length];return{schemaVersion:1,...pick};}
+function simpleHash(s){let h=0;for(let i=0;i<s.length;i++){h=((h<<5)-h)+s.charCodeAt(i);h|=0;}return Math.abs(h);}
+function futureDate(days){const d=new Date();d.setDate(d.getDate()+days);return d.toISOString().slice(0,10);}
+function uid(){return 'd_'+Math.random().toString(36).slice(2,10);}
+function showTab(name){document.querySelectorAll('.main-tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===name));document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById('screen-'+name).classList.add('active');const subtitles={home:'Seu dia em família',summary:'Seu dia em família',agenda:'Agenda familiar',family:'Membros e convites',privacy:'Você controla tudo',review:'Encontrei isto. Confere?'};document.getElementById('headerSubtitle').textContent=subtitles[name]||'';if(name==='summary')renderSummary();if(name==='home')renderRecentDocs();if(name==='family')renderFamily();if(name==='review')renderReview();if(name==='agenda')renderAgenda();if(name==='privacy')updateGcalUI();}
+document.querySelectorAll('.main-tab').forEach(t=>t.addEventListener('click',()=>showTab(t.dataset.tab)));
+function toggleMenu(){openModal(`<h2>Menu</h2><div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;"><button class="btn btn-secondary" onclick="showTab('home');closeModal();">🏠 Início</button><button class="btn btn-secondary" onclick="showTab('summary');closeModal();">📅 Resumo</button><button class="btn btn-secondary" onclick="showTab('agenda');closeModal();">🗓️ Agenda</button><button class="btn btn-secondary" onclick="showTab('family');closeModal();">👨‍👩‍👧 Família</button><button class="btn btn-secondary" onclick="showTab('privacy');closeModal();">🔒 Privacidade</button></div>`);}
+const captureHero=document.getElementById('captureHero');const fileInput=document.getElementById('fileInput');
+function triggerCapture(){fileInput.setAttribute('capture','environment');fileInput.click();}
+function triggerGallery(){fileInput.removeAttribute('capture');fileInput.click();}
+fileInput.addEventListener('change',e=>{const file=e.target.files[0];if(!file)return;if(file.size>10*1024*1024){toast('A foto está muito grande.');return;}const reader=new FileReader();reader.onload=ev=>processPhoto(ev.target.result);reader.readAsDataURL(file);fileInput.value='';});
+function processPhoto(dataUrl){showProcessing('Lendo a foto...');setTimeout(()=>{const extraction=mockExtract({type:'photo',payload:{imageData:dataUrl}});createDocFromExtraction(extraction,'photo',{imageData:dataUrl});},1400);}
+const audioInput=document.getElementById('audioInput');
+function triggerAudioUpload(){audioInput.click();}
+audioInput.addEventListener('change',e=>{const file=e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=ev=>processAudio(ev.target.result,Math.floor(Math.random()*30+5));reader.readAsDataURL(file);audioInput.value='';});
+let mediaRecorder=null,audioChunks=[],recordingTimer=null,recordingSeconds=0,isRecording=false;
+function openRecordingModal(){recordingSeconds=0;audioChunks=[];openModal(`<h2>Gravar áudio</h2><p style="color:var(--slate-500);font-size:13px;">Descreva o documento em voz alta.</p><div class="recording-panel"><button class="record-btn" id="recordBtn" onclick="toggleRecording()"><svg id="recordIcon" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="8"/></svg></button><div class="recording-timer" id="recordingTimer">00:00</div><div class="recording-status" id="recordingStatus">Toque para gravar</div><div id="audioPreviewContainer"></div></div><div class="btn-row"><button class="btn btn-secondary" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" id="btnProcessAudio" style="display:none;" onclick="processRecordedAudio()">Processar</button></div>`);}
+async function toggleRecording(){if(!isRecording){try{const stream=await navigator.mediaDevices.getUserMedia({audio:true});mediaRecorder=new MediaRecorder(stream);audioChunks=[];mediaRecorder.ondataavailable=e=>{if(e.data.size>0)audioChunks.push(e.data);};mediaRecorder.onstop=()=>{stream.getTracks().forEach(t=>t.stop());const blob=new Blob(audioChunks,{type:'audio/webm'});const url=URL.createObjectURL(blob);document.getElementById('audioPreviewContainer').innerHTML=`<div class="audio-preview"><audio src="${url}" controls></audio></div>`;document.getElementById('btnProcessAudio').style.display='flex';document.getElementById('btnProcessAudio').dataset.audioUrl=url;};mediaRecorder.start();isRecording=true;document.getElementById('recordBtn').classList.add('recording');document.getElementById('recordIcon').innerHTML='<rect x="7" y="7" width="10" height="10" rx="1"/>';document.getElementById('recordingStatus').textContent='Gravando... toque para parar';recordingSeconds=0;updateTimer();recordingTimer=setInterval(()=>{recordingSeconds++;updateTimer();},1000);}catch(err){toast('Não foi possível acessar o microfone.');}}else{mediaRecorder.stop();isRecording=false;clearInterval(recordingTimer);document.getElementById('recordBtn').classList.remove('recording');document.getElementById('recordIcon').innerHTML='<circle cx="12" cy="12" r="8"/>';document.getElementById('recordingStatus').textContent=`Gravação de ${recordingSeconds}s pronta`;}}
+function updateTimer(){const m=Math.floor(recordingSeconds/60).toString().padStart(2,'0');const s=(recordingSeconds%60).toString().padStart(2,'0');document.getElementById('recordingTimer').textContent=`${m}:${s}`;}
+function processRecordedAudio(){const btn=document.getElementById('btnProcessAudio');const url=btn.dataset.audioUrl;if(!url){toast('Nenhum áudio gravado.');return;}closeModal();showProcessing('Transcrevendo o áudio...');setTimeout(()=>{const extraction=mockExtract({type:'audio',payload:{duration:recordingSeconds}});createDocFromExtraction(extraction,'audio',{audioDataUrl:url,duration:recordingSeconds});},1800);}
+function processAudio(dataUrl,duration){showProcessing('Transcrevendo o áudio...');setTimeout(()=>{const extraction=mockExtract({type:'audio',payload:{duration}});createDocFromExtraction(extraction,'audio',{audioDataUrl:dataUrl,duration});},1800);}
+function openManualEntryModal(){openModal(`<h2>Novo compromisso</h2><p style="color:var(--slate-500);font-size:13px;">Preencha os campos. A IA não será usada — é tudo seu.</p><div class="field"><div class="field-label">Título *</div><input class="field-input" id="manualTitle" placeholder="Ex: Conta de luz — Enel"/></div><div class="field"><div class="field-label">Categoria *</div><select class="field-input" id="manualCategory"><option value="bill">Conta</option><option value="prescription">Receita médica</option><option value="school">Escola</option><option value="other">Outro</option></select></div><div class="field"><div class="field-label">Data de vencimento</div><input class="field-input" id="manualDate" type="date"/></div><div class="field"><div class="field-label">Valor (R$)</div><input class="field-input" id="manualAmount" type="number" step="0.01" placeholder="0,00"/></div><div class="field"><div class="field-label">Responsável</div><select class="field-input" id="manualAssignee">${state.members.filter(m=>m.status==='active').map(m=>`<option value="${m.displayName}">${m.displayName}</option>`).join('')}</select></div><div class="field"><div class="field-label">Ação</div><textarea class="field-input" id="manualAction" placeholder="Ex: Pagar até o vencimento"></textarea></div><div class="btn-row"><button class="btn btn-secondary" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="saveManualEntry()">Salvar</button></div>`);}
+function saveManualEntry(){const title=document.getElementById('manualTitle').value.trim();if(!title){toast('Informe o título.');return;}const category=document.getElementById('manualCategory').value;const dueDate=document.getElementById('manualDate').value||null;const amountStr=document.getElementById('manualAmount').value;const amountMinor=amountStr?Math.round(parseFloat(amountStr)*100):null;const assignee=document.getElementById('manualAssignee').value;const action=document.getElementById('manualAction').value.trim()||'Ação pendente';const extraction={schemaVersion:1,category:{value:category,uncertainty:'low'},title:{value:title,uncertainty:'low'},dueDate:{value:dueDate,uncertainty:dueDate?'low':'missing'},amountMinor:{value:amountMinor,uncertainty:amountMinor?'low':'missing'},currency:{value:amountMinor?'BRL':null,uncertainty:amountMinor?'low':'missing'},assigneeHint:{value:assignee,uncertainty:'low'},action:{value:action,uncertainty:'low'}};closeModal();showProcessing('Salvando compromisso...');setTimeout(()=>createDocFromExtraction(extraction,'text',{text:title}),800);}
+function createDocFromExtraction(extraction,source,payload){const thumb=generateSourceThumbnail(source,payload);const doc={id:uid(),source:source,thumbnail:thumb,imageData:source==='photo'?payload.imageData:generateDocumentSVG(extraction.title.value,extraction.category.value,extraction.dueDate.value,extraction.amountMinor.value,extraction.currency.value,extraction.assigneeHint.value),status:'pending',generation:1,extraction,createdAt:new Date().toISOString()};state.documents.unshift(doc);state.currentDocId=doc.id;saveState();hideProcessing();showReview(doc);toast('Documento registrado. Confira antes de confirmar.');}
+let processingEl=null;
+function showProcessing(msg){hideProcessing();processingEl=document.createElement('div');processingEl.className='processing';processingEl.innerHTML=`<div class="spinner"></div><div style="font-weight:600;">${msg}</div><div style="font-size:13px;color:var(--slate-500);margin-top:4px;">A IA está sugerindo campos. Você decide.</div>`;document.getElementById('content').insertBefore(processingEl,document.getElementById('content').firstChild);}
+function hideProcessing(){if(processingEl){processingEl.remove();processingEl=null;}}
+function showReview(doc){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById('screen-review').classList.add('active');document.querySelectorAll('.main-tab').forEach(t=>t.classList.remove('active'));document.getElementById('headerSubtitle').textContent='Encontrei isto. Confere?';state.currentDocId=doc.id;renderReview();}
+function renderReview(){const container=document.getElementById('reviewContent');const pending=state.documents.filter(d=>d.status==='pending');if(pending.length===0){container.innerHTML=`<div class="empty"><div style="font-weight:600;color:var(--slate-700);">Nada para revisar</div><div style="font-size:13px;margin-top:4px;">Use foto, áudio ou digitação.</div><button class="btn btn-primary" style="margin-top:16px;max-width:220px;" onclick="showTab('home')">Novo documento</button></div>`;return;}const doc=pending[0];const ex=doc.extraction;const hasHighUncertainty=Object.values(ex).some(f=>f.uncertainty==='high'||f.uncertainty==='missing');const sourceLabel={photo:'📷 Foto',audio:'🎙️ Áudio',text:'⌨️ Texto'}[doc.source]||doc.source;container.innerHTML=`${hasHighUncertainty?`<div class="warn-box"><div><strong>Confira estes campos.</strong> A IA não teve certeza ou não encontrou o valor.</div></div>`:''}<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;"><span class="badge badge-source">${sourceLabel}</span></div><div class="review-img"><img src="${doc.imageData}" alt="Documento"/></div><div style="font-size:18px;font-weight:700;margin:14px 0 12px;">Encontrei isto. Confere?</div>${renderField('Categoria',categoryLabel(ex.category.value),ex.category.uncertainty,'category',true)}${renderField('Título',ex.title.value,ex.title.uncertainty,'title')}${renderField('Data',ex.dueDate.value?formatDate(ex.dueDate.value):null,ex.dueDate.uncertainty,'dueDate')}${renderField('Valor',ex.amountMinor.value!=null?formatMoney(ex.amountMinor.value,ex.currency.value):null,ex.amountMinor.uncertainty,'amountMinor')}${renderField('Responsável',ex.assigneeHint.value,ex.assigneeHint.uncertainty,'assigneeHint')}${renderField('Ação',ex.action.value,ex.action.uncertainty,'action')}<div class="btn-row"><button class="btn btn-primary" onclick="confirmDoc('${doc.id}')">Confirmar</button></div><div class="btn-row"><button class="btn btn-secondary" onclick="editDoc('${doc.id}')">Corrigir</button><button class="btn btn-danger" onclick="discardDoc('${doc.id}')">Descartar</button></div>`;}
+function renderField(label,value,uncertainty,key,isCategory=false){const warn=uncertainty==='high'||uncertainty==='missing';const displayValue=value==null?'<em style="color:var(--slate-500);">Não encontrei</em>':value;const badge=isCategory?`<span class="cat-chip cat-${value}">${value}</span>`:`<span class="badge badge-suggest">Sugestão</span>`;const warnBadge=warn?`<span class="badge badge-warn">⚠ Confira</span>`:'';return `<div class="field"><div class="field-label">${label} ${badge} ${warnBadge}</div><div class="field-value">${displayValue}</div></div>`;}
+function categoryLabel(c){return{bill:'Conta',prescription:'Receita',school:'Escola',other:'Outro'}[c]||c;}
+function formatDate(iso){const[y,m,d]=iso.split('-');return `${d}/${m}/${y}`;}
+function formatMoney(minor,currency){const v=(minor/100).toLocaleString('pt-BR',{minimumFractionDigits:2});return currency==='BRL'?`R$ ${v}`:`${currency} ${v}`;}
+function confirmDoc(id){const doc=state.documents.find(d=>d.id===id);if(!doc||doc.status!=='pending')return;if(doc.generation!==1){toast('Este item mudou. Recarregue e tente de novo.');return;}doc.status='confirmed';doc.confirmedBy='u1';doc.eventId='evt_'+Math.random().toString(36).slice(2,8);doc.generation++;saveState();toast('Compromisso confirmado ✓');if(state.gcalIntegration.connected&&state.gcalIntegration.autoSync)setTimeout(()=>syncToGoogleCalendar(),500);showTab('summary');}
+function discardDoc(id){const idx=state.documents.findIndex(d=>d.id===id);if(idx<0)return;state.documents[idx].status='deleting';state.documents[idx].generation++;saveState();setTimeout(()=>{state.documents=state.documents.filter(d=>d.id!==id);saveState();},300);toast('Descartado');showTab('home');}
+function editDoc(id){const doc=state.documents.find(d=>d.id===id);if(!doc)return;openModal(`<h2>Corrigir campos</h2><p style="color:var(--slate-500);font-size:13px;">Edite o que estiver errado. A IA errou? Você decide.</p><div class="field"><div class="field-label">Título</div><input class="field-input" id="editTitle" value="${escapeHtml(doc.extraction.title.value||'')}"/></div><div class="field"><div class="field-label">Data</div><input class="field-input" id="editDate" type="date" value="${doc.extraction.dueDate.value||''}"/></div><div class="field"><div class="field-label">Valor (R$)</div><input class="field-input" id="editAmount" type="number" step="0.01" value="${doc.extraction.amountMinor.value!=null?(doc.extraction.amountMinor.value/100).toFixed(2):''}"/></div><div class="field"><div class="field-label">Responsável</div><select class="field-input" id="editAssignee">${state.members.filter(m=>m.status==='active').map(m=>`<option value="${m.uid}" ${doc.extraction.assigneeHint.value===m.displayName?'selected':''}>${m.displayName}</option>`).join('')}</select></div><button class="btn btn-primary" onclick="saveEdit('${id}')">Salvar alterações</button>`);}
+function saveEdit(id){const doc=state.documents.find(d=>d.id===id);if(!doc)return;doc.extraction.title.value=document.getElementById('editTitle').value||null;doc.extraction.dueDate.value=document.getElementById('editDate').value||null;const amt=document.getElementById('editAmount').value;doc.extraction.amountMinor.value=amt===''?null:Math.round(parseFloat(amt)*100);const sel=document.getElementById('editAssignee');const member=state.members.find(m=>m.uid===sel.value);doc.extraction.assigneeHint.value=member?member.displayName:null;doc.generation++;saveState();closeModal();toast('Alterações salvas');renderReview();}
+function renderSummary(){const today=new Date();const todayIso=today.toISOString().slice(0,10);document.getElementById('summaryDate').textContent=today.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});const confirmed=state.documents.filter(d=>d.status==='confirmed');const pending=state.documents.filter(d=>d.status==='pending');const todayEvents=[],upcomingEvents=[],billEvents=[];confirmed.forEach(d=>{const ex=d.extraction;const evt={docId:d.id,title:ex.title.value||'Evento',date:ex.dueDate.value,amount:ex.amountMinor.value,currency:ex.currency.value,assignee:ex.assigneeHint.value,category:ex.category.value,action:ex.action.value};if(!evt.date)return;if(evt.date===todayIso)todayEvents.push(evt);else if(evt.date>todayIso)upcomingEvents.push(evt);if(evt.category==='bill'&&evt.date>=todayIso)billEvents.push(evt);});const container=document.getElementById('summaryContent');let html='';if(pending.length>0)html+=`<div class="pending-box">Faltam confirmar ${pending.length} ${pending.length===1?'item':'itens'}</div>`;html+=`<div class="section-label">📅 Hoje</div>`;html+=todayEvents.length?todayEvents.map(renderEvent).join(''):'<div style="color:var(--slate-500);font-size:13px;padding:8px;">Nada confirmado para hoje.</div>';html+=`<div class="section-label">🗓️ Próximos dias</div>`;html+=upcomingEvents.length?upcomingEvents.sort((a,b)=>a.date.localeCompare(b.date)).map(renderEvent).join(''):'<div style="color:var(--slate-500);font-size:13px;padding:8px;">Sem compromissos futuros.</div>';html+=`<div class="section-label">💰 Contas a vencer</div>`;html+=billEvents.length?billEvents.sort((a,b)=>a.date.localeCompare(b.date)).map(renderEvent).join(''):'<div style="color:var(--slate-500);font-size:13px;padding:8px;">Nenhuma conta pendente.</div>';container.innerHTML=html;}
+function renderEvent(evt){const[y,m,d]=evt.date.split('-');const months=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];const initial=evt.assignee?evt.assignee[0].toUpperCase():'?';return `<div class="event-item"><div class="event-date"><div class="day">${parseInt(d)}</div><div class="mon">${months[parseInt(m)-1]}</div></div><div class="event-body"><div class="event-title">${escapeHtml(evt.title)}</div><div class="event-meta">${evt.amount!=null?`<span>💰 ${formatMoney(evt.amount,evt.currency)}</span>`:''}${evt.assignee?`<span><span class="avatar" style="width:18px;height:18px;font-size:10px;display:inline-flex;vertical-align:middle;">${initial}</span> ${escapeHtml(evt.assignee)}</span>`:''}<span class="cat-chip cat-${evt.category}" style="font-size:10px;">${categoryLabel(evt.category)}</span></div></div><button class="btn btn-ghost" style="width:auto;min-height:32px;padding:4px 8px;font-size:12px;" onclick="deleteEvent('${evt.docId}')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button></div>`;}
+function deleteEvent(docId){const doc=state.documents.find(d=>d.id===docId);if(!doc)return;doc.status='deleting';doc.generation++;saveState();setTimeout(()=>{state.documents=state.documents.filter(d=>d.id!==docId);saveState();renderSummary();renderAgenda();toast('Apagado.');},300);}
+function escapeHtml(s){return(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function renderRecentDocs(){const list=state.documents.filter(d=>d.status!=='deleting').slice(0,6);const el=document.getElementById('recentDocs');if(list.length===0){el.innerHTML='<div style="color:var(--slate-500);font-size:13px;padding:12px;">Nenhum documento ainda.</div>';return;}el.innerHTML=list.map(d=>{const ex=d.extraction;const statusBadge=d.status==='confirmed'?'<span class="badge badge-ok">Confirmado</span>':'<span class="badge badge-suggest">A revisar</span>';const sourceBadge={photo:'<span class="badge source-photo">📷</span>',audio:'<span class="badge source-audio">🎙️</span>',text:'<span class="badge source-text">⌨️</span>'}[d.source]||'';return `<div class="recent-item" onclick="openDoc('${d.id}')"><div class="thumb"><img src="${d.thumbnail}" alt=""/></div><div class="body"><div class="t">${escapeHtml(ex.title.value||'Documento')}</div><div class="m"><span>${formatDate(d.createdAt.slice(0,10))}</span>${sourceBadge}${statusBadge}</div></div></div>`;}).join('');}
+function openDoc(id){const doc=state.documents.find(d=>d.id===id);if(!doc)return;const ex=doc.extraction;const sourceLabel={photo:'📷 Foto',audio:'🎙️ Áudio',text:'⌨️ Texto'}[doc.source]||doc.source;const synced=state.gcalIntegration.syncedEvents.find(s=>s.docId===doc.id);openModal(`<div class="doc-detail-header"><h2>${escapeHtml(ex.title.value||'Documento')}</h2></div><div class="doc-detail-img"><img src="${doc.imageData}" alt=""/></div><div class="doc-detail-info"><div class="doc-detail-row"><strong>Fonte:</strong> <span class="badge badge-source">${sourceLabel}</span></div><div class="doc-detail-row"><strong>Categoria:</strong> ${categoryLabel(ex.category.value)}</div><div class="doc-detail-row"><strong>Data:</strong> ${ex.dueDate.value?formatDate(ex.dueDate.value):'—'}</div>${ex.amountMinor.value!=null?`<div class="doc-detail-row"><strong>Valor:</strong> ${formatMoney(ex.amountMinor.value,ex.currency.value)}</div>`:''}<div class="doc-detail-row"><strong>Responsável:</strong> ${escapeHtml(ex.assigneeHint.value||'—')}</div><div class="doc-detail-row"><strong>Status:</strong> ${doc.status==='confirmed'?'<span class="badge badge-ok">Confirmado</span>':'<span class="badge badge-suggest">A revisar</span>'}</div>${synced?`<div class="doc-detail-row"><strong>Google Agenda:</strong> <span class="badge badge-synced">✓ Sincronizado</span></div>`:''}</div><div class="doc-detail-actions">${doc.status==='pending'?`<button class="btn btn-primary" onclick="confirmDoc('${doc.id}');closeModal();">Confirmar</button>`:''}<button class="btn btn-danger" onclick="deleteEvent('${doc.id}');closeModal();">Apagar este documento</button></div>`);}
+function renderFamily(){const list=document.getElementById('membersList');list.innerHTML=state.members.filter(m=>m.status==='active').map(m=>`<div class="member"><div class="avatar">${m.displayName[0].toUpperCase()}</div><div class="member-info"><div class="member-name">${escapeHtml(m.displayName)} ${m.uid==='u1'?'<span style="font-size:10px;color:var(--teal-700);">(você)</span>':''}</div><div class="member-role">${m.role==='owner'?'Proprietário':'Membro'}</div></div>${m.role!=='owner'?`<button class="btn btn-ghost" style="width:auto;min-height:32px;padding:4px 8px;" onclick="removeMember('${m.uid}')">Remover</button>`:''}</div>`).join('');}
+function removeMember(uid){const m=state.members.find(x=>x.uid===uid);if(!m)return;openModal(`<h2>Remover ${escapeHtml(m.displayName)}?</h2><p style="color:var(--slate-500);font-size:13px;">Esta pessoa perderá acesso à família.</p><div class="btn-row"><button class="btn btn-secondary" onclick="closeModal()">Cancelar</button><button class="btn btn-danger" onclick="doRemove('${uid}')">Remover</button></div>`);}
+function doRemove(uid){const m=state.members.find(x=>x.uid===uid);if(m){m.status='removed';saveState();}closeModal();renderFamily();toast('Membro removido');}
+function generateInvite(){const entropy=Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b=>b.toString(16).padStart(2,'0')).join('');const link=`https://lifesnap.app/join/${entropy}?exp=${Date.now()+86400000}`;const box=document.getElementById('inviteBox');box.style.display='block';box.className='invite-box';box.innerHTML=`<div style="font-size:12px;font-weight:600;color:var(--teal-800);">Link de uso único (expira em 24h):</div><div class="invite-link">${link}</div><button class="btn btn-secondary" onclick="copyInvite('${link}')">Copiar link</button>`;toast('Link gerado');}
+function copyInvite(link){navigator.clipboard?.writeText(link).then(()=>toast('Link copiado')).catch(()=>toast('Copie manualmente'));}
+document.getElementById('btnWipeAll').addEventListener('click',()=>{openModal(`<h2>Apagar todos os dados?</h2><p style="color:var(--slate-500);font-size:13px;">Esta ação remove tudo. Não pode ser desfeita.</p><div class="btn-row"><button class="btn btn-secondary" onclick="closeModal()">Cancelar</button><button class="btn btn-danger" onclick="doWipe()">Apagar tudo</button></div>`);});
+function doWipe(){localStorage.removeItem(STORAGE_KEY);location.reload();}
+function openModal(html){document.getElementById('modalContent').innerHTML=html;document.getElementById('modal').classList.add('active');}
+function closeModal(){document.getElementById('modal').classList.remove('active');}
+document.getElementById('modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();});
+let toastTimer;
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2200);}
+const agendaState={view:'monthly',cursor:new Date(2026,11,12)};
+const MONTHS_PT=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+const WEEKDAYS_PT=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+function getConfirmedEvents(){return state.documents.filter(d=>d.status==='confirmed'&&d.extraction.dueDate.value).map(d=>({docId:d.id,title:d.extraction.title.value||'Evento',date:d.extraction.dueDate.value,amount:d.extraction.amountMinor.value,currency:d.extraction.currency.value,assignee:d.extraction.assigneeHint.value,category:d.extraction.category.value,action:d.extraction.action.value}));}
+function dateToIso(dt){const y=dt.getFullYear();const m=String(dt.getMonth()+1).padStart(2,'0');const d=String(dt.getDate()).padStart(2,'0');return `${y}-${m}-${d}`;}
+function isToday(dt){return dateToIso(dt)===dateToIso(new Date());}
+function eventsOnDate(iso){return getConfirmedEvents().filter(e=>e.date===iso);}
+function renderAgenda(){const container=document.getElementById('agendaGridContainer');const label=document.getElementById('agendaPeriodLabel');container.className='view-'+agendaState.view;renderMonthly(container,label);}
+function renderMonthly(container,label){const cursor=agendaState.cursor;label.textContent=`${MONTHS_PT[cursor.getMonth()]} ${cursor.getFullYear()}`;const year=cursor.getFullYear();const month=cursor.getMonth();const firstDay=new Date(year,month,1);const startOffset=firstDay.getDay();let html='<div class="agenda-grid"><div class="agenda-grid-header">';WEEKDAYS_PT.forEach(w=>{html+=`<div class="cell">${w}</div>`;});html+='</div><div class="agenda-grid-body">';const startDate=new Date(firstDay);startDate.setDate(startDate.getDate()-startOffset);for(let i=0;i<42;i++){const cellDate=new Date(startDate);cellDate.setDate(startDate.getDate()+i);const iso=dateToIso(cellDate);const inMonth=cellDate.getMonth()===month;const today=isToday(cellDate);const events=eventsOnDate(iso);html+=`<div class="cell${today?' today':''}${!inMonth?' other-month':''}">`;html+=`<div class="day-num">${cellDate.getDate()}</div>`;events.slice(0,3).forEach(e=>{html+=`<div class="event-dot ${e.category}" onclick="openDoc('${e.docId}')">${escapeHtml(e.title)}</div>`;});if(events.length>3)html+=`<div style="font-size:8px;color:var(--slate-500);padding:0 4px;">+${events.length-3}</div>`;html+='</div>';}html+='</div></div>';container.innerHTML=html;}
+function agendaNav(dir){const c=agendaState.cursor;c.setMonth(c.getMonth()+dir);renderAgenda();}
+function agendaGoToday(){agendaState.cursor=new Date();renderAgenda();}
+document.querySelectorAll('.view-chip').forEach(chip=>{chip.addEventListener('click',()=>{document.querySelectorAll('.view-chip').forEach(c=>c.classList.remove('active'));chip.classList.add('active');agendaState.view=chip.dataset.view;renderAgenda();});});
+function connectGoogleCalendar(){openModal(`<h2>Conectar Google Agenda</h2><p style="color:var(--slate-500);font-size:13px;">Autorize o LifeSnap a acessar sua Google Agenda.</p><div style="background:var(--slate-50);border-radius:12px;padding:16px;margin:16px 0;"><div style="font-size:12px;font-weight:700;margin-bottom:8px;">Permissões solicitadas:</div><div style="font-size:12px;color:var(--slate-600);line-height:1.6;">✓ Ver, editar e criar eventos na sua agenda</div></div><div class="btn-row"><button class="btn btn-secondary" onclick="closeModal()">Cancelar</button><button class="btn btn-google" onclick="completeGcalAuth()">Autorizar acesso</button></div>`);}
+function completeGcalAuth(){closeModal();showProcessing('Conectando ao Google...');setTimeout(()=>{state.gcalIntegration.connected=true;state.gcalIntegration.accessToken='ya29.sim_'+Date.now();state.gcalIntegration.userEmail='ana.monteiro@gmail.com';saveState();hideProcessing();updateGcalUI();toast('Google Agenda conectado!');setTimeout(()=>syncToGoogleCalendar(),500);},1500);}
+function disconnectGoogleCalendar(){state.gcalIntegration.connected=false;state.gcalIntegration.accessToken=null;state.gcalIntegration.userEmail=null;state.gcalIntegration.syncedEvents=[];saveState();updateGcalUI();toast('Desconectado');}
+function toggleAutoSync(){state.gcalIntegration.autoSync=!state.gcalIntegration.autoSync;document.getElementById('toggleAutoSync').classList.toggle('active',state.gcalIntegration.autoSync);saveState();}
+function toggleConfirmedOnly(){state.gcalIntegration.confirmedOnly=!state.gcalIntegration.confirmedOnly;document.getElementById('toggleConfirmedOnly').classList.toggle('active',state.gcalIntegration.confirmedOnly);saveState();}
+function syncToGoogleCalendar(){if(!state.gcalIntegration.connected){toast('Conecte o Google Agenda primeiro');return;}const statusEl=document.getElementById('gcalStatus');const statusText=document.getElementById('gcalStatusText');statusEl.className='gcal-status syncing';statusText.textContent='Sincronizando...';const confirmedDocs=state.documents.filter(d=>d.status==='confirmed'&&d.extraction.dueDate.value);let syncedCount=0;confirmedDocs.forEach((doc,idx)=>{setTimeout(()=>{const existing=state.gcalIntegration.syncedEvents.find(s=>s.docId===doc.id);if(!existing){state.gcalIntegration.syncedEvents.push({docId:doc.id,gcalEventId:'gcal_'+Math.random().toString(36).slice(2,10),syncedAt:new Date().toISOString(),status:'ok',eventTitle:doc.extraction.title.value,eventDate:doc.extraction.dueDate.value});}else{existing.syncedAt=new Date().toISOString();existing.status='ok';}syncedCount++;saveState();renderSyncedList();if(idx===confirmedDocs.length-1){setTimeout(()=>{statusEl.className='gcal-status connected';statusText.textContent=`Conectado · ${state.gcalIntegration.userEmail}`;toast(`${syncedCount} evento(s) sincronizado(s)`);},500);}},idx*300);});}
+function updateGcalUI(){const statusEl=document.getElementById('gcalStatus');const statusText=document.getElementById('gcalStatusText');const btnConnect=document.getElementById('btnConnectGcal');const options=document.getElementById('gcalOptions');if(state.gcalIntegration.connected){statusEl.className='gcal-status connected';statusText.textContent=`Conectado · ${state.gcalIntegration.userEmail}`;btnConnect.innerHTML='Desconectar';btnConnect.className='btn btn-danger';btnConnect.onclick=disconnectGoogleCalendar;options.style.display='block';document.getElementById('toggleAutoSync').classList.toggle('active',state.gcalIntegration.autoSync);document.getElementById('toggleConfirmedOnly').classList.toggle('active',state.gcalIntegration.confirmedOnly);renderSyncedList();}else{statusEl.className='gcal-status disconnected';statusText.textContent='Não conectado';btnConnect.innerHTML='Conectar com Google';btnConnect.className='btn btn-google';btnConnect.onclick=connectGoogleCalendar;options.style.display='none';}}
+function renderSyncedList(){const container=document.getElementById('syncedItems');const synced=state.gcalIntegration.syncedEvents.slice(0,5);if(synced.length===0){container.innerHTML='<div style="font-size:11px;color:var(--slate-500);text-align:center;padding:12px;">Nenhum evento sincronizado ainda</div>';return;}container.innerHTML=synced.map(s=>{const doc=state.documents.find(d=>d.id===s.docId);if(!doc)return'';const dateStr=s.eventDate?formatDate(s.eventDate):'—';return `<div class="synced-item"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg></div><div class="info"><div class="t">${escapeHtml(s.eventTitle||doc.extraction.title.value)}</div><div class="d">${dateStr} · ${categoryLabel(doc.extraction.category.value)}</div></div><div class="status ${s.status}">${s.status==='ok'?'OK':'Pend'}</div></div>`;}).join('');}
+renderRecentDocs();
+updateGcalUI();
+</script>
 </body>
 </html>
