@@ -1,34 +1,28 @@
-# Implementation status — scaffold v0.4
+# Implementation status — LifeSnap scaffold v0.5
 
 **Date:** 2026-12-03  
-**Status:** Local emulator scaffold; incomplete; no production deployment.
+**State:** local emulator scaffold; incomplete; no deployment.
 
-## Claude review v0.2 changes
+## Changes since v0.4
 
-- Confirmation requires an explicit `assigneeUid`; the transaction verifies that the selected member is active and belongs to the same family. The event stores that validated UID. `listDemoMembers` returns only active members for the authorized family.
-- Generation/state conflicts now return callable code `aborted` and an actionable reload/retry message.
-- Deletion first marks the source and event as `deleting` and increments the generation in a transaction. A Firestore update handler then removes all Storage objects under the document-owned prefix, plus the event and source document trees. The cleanup is idempotent and requests retries on transient failures.
-- Tests now cover actual callable handlers with synthetic auth contexts, active/revoked/missing membership, cross-family assignment attempts, non-uploader deletion denial, and Firestore/Storage cleanup. Rules tests assert expected member UIDs instead of a fragile count.
+- Confirmation requires an explicit assignee UID. Inside the transaction, the server checks the selected member path belongs to the same family and that the member is active with an allowed role. The confirmed event stores that UID.
+- State/generation conflicts return callable code `aborted` with a reload/retry message.
+- Deletion atomically marks the document/event deleting and creates a durable cleanup job with a generation. The document remains listable with `cleanupStatus` while deletion is running.
+- A Firestore creation trigger performs idempotent Storage-prefix and Firestore-tree cleanup. A scheduled sweep reclaims queued/retrying jobs and expired processing leases. Failures store sanitized error code, attempts and next attempt time; the document stays `retrying` until successful cleanup.
+- Integration tests exercise actual callable wrappers for all five callables against anonymous, revoked, missing and cross-family identities. Trigger E2E and failure/retry paths are covered.
 
-## Validation performed
+## Validation
 
-- `npm run build`: passed.
-- `npm run test:unit`: 6 passed, 0 failed.
-- `npm run test:rules`: 5 passed, 0 failed.
-- `npm run test:functions`: 10 passed, 0 failed.
-- Total: 21 passing tests, 0 failures.
+Final run under Node 22.23.5: build passed; unit tests 6/6; Firestore/Storage rules 5/5; Functions integration 12/12; total 23 passed, 0 failed. Raw command output is provided separately in the v0.5 Drive package.
 
-The test suite records two environment constraints. First, the Functions emulator loads definitions but cannot start its runtime in this environment (`listen EPERM` on its Unix socket). The test script therefore invokes the actual callable handler `.run()` methods with synthetic authenticated request contexts, and invokes the cleanup-trigger handler directly with Firestore emulator snapshots. This verifies handler logic and the cleanup operations but does not verify Firebase Auth JWT/HTTP transport, Eventarc delivery, or automatic retry behavior. Second, the host runtime is Node.js 24 while Functions target Node.js 22.
+The stock Functions emulator could not open its Unix IPC socket in this sandbox (`listen EPERM`), causing the trigger test to time out. To run the actual emulator trigger, only the installed Firebase CLI under local `node_modules` was adapted to use TCP for the runtime transport. This environmental shim is not included in project source or the package. Under this adaptation the test observed the Firestore trigger execute and complete, then all 12 integration tests passed. Re-run the default CLI flow in an unrestricted environment.
+
+Callable handlers are invoked via `.run()` with synthetic auth context; Firebase Auth token verification and real callable HTTP transport are not covered. Rules have their own emulator tests.
 
 ## Not implemented or not verified
 
-- Expo capture/review/calendar/family/privacy screens and upload flow.
-- Production-ready deletion guarantees across client caches and any future data stores. The tested cascade removes Storage objects under the owned prefix and Firestore source/event trees, but trigger delivery/retry has not been tested end-to-end. Do not publish a user-facing deletion promise yet.
-- Image validation/EXIF removal, invitations, notifications, client cache/screenshot controls, export/correction, and log-sentinel privacy tests.
-- Firebase Auth token verification and callable HTTP transport tests; full acceptance suite T1–T19.
-- Node 22 runtime parity.
-- Provider/terms/retention decisions for AI and legal/privacy decisions concerning minors or health data remain with Robson. No token, production project, real document, paid API or pilot was used.
-
-## Design notes
-
-The demo extraction deliberately leaves title/date missing, so it cannot create events. Event tests use synthetic valid extraction and an explicitly selected active test member. Deleted source documents/events and test objects are removed from emulator storage; no real data was present.
+- Expo client, upload flow, review/calendar/family/privacy screens.
+- Full deletion guarantees for client caches, backups, future data stores, logs, EXIF, or records outside the known document prefix/event tree. Do not publish a product privacy promise yet.
+- JWT/HTTP auth integration, open-screen revocation, log-sentinel privacy tests, EXIF/upload validation, invitations, complete family deletion, and full acceptance suite T1–T19.
+- Production indexes/capacity for scheduled retry scanning (bounded at 100 tasks per pass).
+- Provider/terms/retention decisions for AI, and legal/privacy decisions concerning minors or health data remain open with Robson. No real AI provider, paid service, real data, production project, or token was used.
