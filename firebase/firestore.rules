@@ -1,0 +1,29 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function familyActive(fid) {
+      return signedIn() &&
+        get(/databases/$(database)/documents/families/$(fid)).data.status == 'active';
+    }
+    function activeMember(fid) {
+      return familyActive(fid) &&
+        exists(/databases/$(database)/documents/families/$(fid)/members/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/families/$(fid)/members/$(request.auth.uid)).data.status == 'active';
+    }
+    match /families/{fid} {
+      allow get: if activeMember(fid);
+      allow list, create, update, delete: if false;
+      match /members/{uid} {
+        allow get, list: if activeMember(fid) && resource.data.status == 'active';
+        allow create, update, delete: if false;
+      }
+      // Sensitive document/event content and invites are backend-only.
+      match /{collection}/{docId} {
+        allow read, write: if false;
+      }
+      match /{path=**} { allow read, write: if false; }
+    }
+    match /{path=**} { allow read, write: if false; }
+  }
+}

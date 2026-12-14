@@ -1,0 +1,7 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // No direct client reads or writes; all access must go through authorized backend functions.
+    match /{path=**} { allow read, write: if false; }
+  }
+}
