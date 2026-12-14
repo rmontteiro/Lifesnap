@@ -1,0 +1,795 @@
+
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <title>Bob Esponja: Jornada às Profundezas — Protótipo WebGL</title>
+  <style>
+    html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#02111b; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; }
+    #ui { position: fixed; left: 0; right: 0; top: 0; padding: 8px 12px; display: flex; gap: 12px; align-items: center; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,.6); pointer-events: none; }
+    #hud { margin-left: auto; display: flex; gap: 16px; align-items: center; }
+    .chip { background: rgba(0,0,0,.35); padding: 6px 10px; border-radius: 999px; font-weight: 600; }
+    #hint { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; background: rgba(0,0,0,.45); color:#fff; padding:10px 14px; border-radius:12px; font-size:14px; display:none; }
+    #bigmsg { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(0,0,0,.6); color:#fff; padding:18px 24px; border-radius:16px; font-size:20px; display:none; text-align:center; max-width: 80vw; }
+    #touch { position: fixed; bottom: 16px; left: 16px; right: 16px; display: none; gap: 8px; align-items: center; justify-content: space-between; }
+    .btn { pointer-events: auto; user-select:none; background: rgba(0,0,0,.35); color:#fff; padding:12px 16px; border-radius:14px; font-weight:700; border:1px solid rgba(255,255,255,.2); }
+    .stick { width: 96px; height: 96px; border-radius: 50%; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.2); position: relative; }
+    .knob { position:absolute; left: 50%; top:50%; width: 42px; height:42px; transform: translate(-50%,-50%); background: rgba(255,255,255,.35); border-radius:50%; }
+    #voice { position: fixed; right: 12px; bottom: 12px; background: rgba(0,0,0,.35); color:#fff; padding:8px 12px; border-radius: 999px; font-size: 12px; }
+    #minimap { position: fixed; right: 8px; top: 56px; width: 120px; height: 120px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.2); border-radius: 8px; }
+    canvas#map { width:100%; height:100%; }
+    #settings { position: fixed; top: 44px; left: 8px; background: rgba(0,0,0,.45); color:#fff; padding:8px 10px; border-radius: 8px; display:none; }
+    #settings label { display:flex; gap:6px; align-items:center; font-size:12px; margin: 4px 0; }
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <div class="chip">🎮 WASD / Analógico • Espaço: Pular • E: Interagir • F: Lanterna</div>
+    <div id="hud">
+      <div class="chip" id="phase">Fase: 1/6</div>
+      <div class="chip" id="bubbles">Bolhas: 0</div>
+      <div class="chip" id="lantern">Lanterna: pronta</div>
+    </div>
+  </div>
+  <div id="hint">Dica: mova-se até as <b>bolhas brilhantes</b> para abrir o portão de algas!</div>
+  <div id="bigmsg"></div>
+
+  <div id="touch">
+    <div id="joy" class="stick"><div class="knob"></div></div>
+    <div style="display:flex; gap:8px;">
+      <div id="btnJump" class="btn">Pular</div>
+      <div id="btnInteract" class="btn">Interagir</div>
+      <div id="btnLantern" class="btn">Lanterna</div>
+    </div>
+  </div>
+
+  <div id="voice">🔊 Dicas por voz: Ativado</div>
+  <div id="minimap"><canvas id="map" width="120" height="120"></canvas></div>
+  <div id="settings">
+    <label><input type="checkbox" id="highContrast"> Alto contraste</label>
+    <label><input type="checkbox" id="assistJump"> Assistência de pulo</label>
+    <label><input type="checkbox" id="reduceCollect"> Reduzir colecionáveis</label>
+  </div>
+
+  <!-- Three.js & helpers from CDN -->
+  <script type="module">
+    import * as THREE from "https://unpkg.com/three@0.160.0/build/three.module.js";
+    import { OrbitControls } from "https://unpkg.com/three@0.160.0/examples/jsm/controls/OrbitControls.js";
+    import { GLTFLoader } from "https://unpkg.com/three@0.160.0/examples/jsm/loaders/GLTFLoader.js";
+
+    // ---------- Basic setup ----------
+    const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x02111b);
+
+    const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.set(0, 2.2, 6);
+
+    // Soft ambient light, will adjust per phase
+    const hemi = new THREE.HemisphereLight(0x66ccff, 0x003355, 0.7);
+    scene.add(hemi);
+
+    const dir = new THREE.DirectionalLight(0xffffff, 0.6);
+    dir.position.set(3, 10, 5);
+    scene.add(dir);
+
+    // Fog for depth feeling
+    scene.fog = new THREE.FogExp2(0x02111b, 0.02);
+
+    // ---------- Player ----------
+    const player = new THREE.Group();
+    scene.add(player);
+
+    // Bob Esponja placeholder: a rounded box & eyes (friendly, no IP textures)
+    const bodyGeo = new THREE.BoxGeometry(0.8, 1.1, 0.4);
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffe66d, roughness: 0.6, metalness: 0.0 });
+    const body = new THREE.Mesh(bodyGeo, bodyMat);
+    body.position.y = 0.6;
+    body.castShadow = true;
+    player.add(body);
+
+    const eyeGeo = new THREE.SphereGeometry(0.1, 16, 16);
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+    const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
+    const eyeR = eyeL.clone();
+    eyeL.position.set(-0.15, 0.95, 0.22);
+    eyeR.position.set(+0.15, 0.95, 0.22);
+    const pupilGeo = new THREE.SphereGeometry(0.05, 12, 12);
+    const pupilMat = new THREE.MeshStandardMaterial({ color: 0x222255 });
+    const pupilL = new THREE.Mesh(pupilGeo, pupilMat);
+    const pupilR = pupilL.clone();
+    pupilL.position.set(-0.15, 0.95, 0.28);
+    pupilR.position.set(+0.15, 0.95, 0.28);
+    player.add(eyeL, eyeR, pupilL, pupilR);
+
+    // Feet (cute)
+    const feet = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.12, 0.35), new THREE.MeshStandardMaterial({ color:0x553311 }));
+    feet.position.set(0, 0.06, 0);
+    player.add(feet);
+
+    // Collider & movement
+    const collider = new THREE.Box3().setFromObject(body);
+    let vel = new THREE.Vector3();
+    let onGround = true;
+    let lastSafeY = 0;
+
+    // ---------- Camera follow (3rd person, over-the-shoulder) ----------
+    const camPivot = new THREE.Object3D();
+    scene.add(camPivot);
+
+    const lantern = new THREE.SpotLight(0xffffff, 0, 20, Math.PI/8, 0.45, 1.0);
+    lantern.castShadow = false;
+    camera.add(lantern);
+    scene.add(camera);
+    lantern.position.set(0,0,0);
+    lantern.target = player;
+
+    let lanternOn = false, lanternTimer = 0, lanternCooldown = 0;
+
+    function updateLantern(dt){
+      const uiLantern = document.getElementById('lantern');
+      if (lanternOn){
+        lantern.intensity = 3.0;
+        lanternTimer += dt;
+        if (lanternTimer >= 15){
+          lanternOn = false; lanternTimer = 0; lanternCooldown = 5;
+        }
+        uiLantern.textContent = "Lanterna: ligada " + (15 - lanternTimer).toFixed(0) + "s";
+      } else {
+        lantern.intensity = 0.0;
+        if (lanternCooldown > 0){
+          lanternCooldown -= dt;
+          uiLantern.textContent = "Lanterna: cooldown " + Math.max(0, lanternCooldown).toFixed(0) + "s";
+        } else {
+          uiLantern.textContent = "Lanterna: pronta";
+        }
+      }
+    }
+
+    function toggleLantern(){
+      if (currentPhase < 3) return; // only from Phase 3
+      if (lanternCooldown <= 0){
+        lanternOn = !lanternOn;
+      }
+    }
+
+    // ---------- Input ----------
+    const keys = {};
+    window.addEventListener('keydown', (e)=>{
+      keys[e.code] = true;
+      if (e.code === 'KeyF') toggleLantern();
+      if (e.code === 'KeyE') interact();
+      if (e.code === 'Escape') showSettings();
+    });
+    window.addEventListener('keyup', (e)=>{ keys[e.code] = false; });
+
+    // Touch controls
+    const touchPanel = document.getElementById('touch');
+    const btnJump = document.getElementById('btnJump');
+    const btnInteract = document.getElementById('btnInteract');
+    const btnLantern = document.getElementById('btnLantern');
+    const joy = document.getElementById('joy');
+    const knob = document.querySelector('.knob');
+    if (IS_MOBILE){
+      touchPanel.style.display = 'flex';
+    }
+
+    let joyActive = false, joyVec = {x:0, y:0};
+    joy.addEventListener('touchstart', (e)=>{ e.preventDefault(); joyActive = true; }, {passive:false});
+    joy.addEventListener('touchend',   (e)=>{ e.preventDefault(); joyActive = false; joyVec={x:0,y:0}; knob.style.left="50%"; knob.style.top="50%";}, {passive:false});
+    joy.addEventListener('touchmove',  (e)=>{
+      e.preventDefault();
+      const rect = joy.getBoundingClientRect();
+      const t = e.touches[0];
+      const dx = (t.clientX - rect.left) - rect.width/2;
+      const dy = (t.clientY - rect.top) - rect.height/2;
+      const mx = Math.max(-1, Math.min(1, dx/(rect.width/2)));
+      const my = Math.max(-1, Math.min(1, dy/(rect.height/2)));
+      joyVec = {x: mx, y: my};
+      knob.style.left = (50 + mx*40) + "%";
+      knob.style.top  = (50 + my*40) + "%";
+    }, {passive:false});
+
+    btnJump.addEventListener('touchstart', ()=> jump());
+    btnInteract.addEventListener('touchstart', ()=> interact());
+    btnLantern.addEventListener('touchstart', ()=> toggleLantern());
+
+    // ---------- World (6 phases stacked vertically downward) ----------
+    const phases = [];
+    const phaseInfo = [
+      { name:"Epipelágica",   color:0x2bbcff, light:1.0, fog:0.010, y: 0,    size: 50, needBubbles: 20 },
+      { name:"Mesopelágica",  color:0x0f6bbd, light:0.7, fog:0.015, y:-25,   size: 50, needBubbles: 0, puzzle:"corais"},
+      { name:"Batipelágica",  color:0x083e7a, light:0.45,fog:0.020, y:-50,   size: 50, lantern:true, puzzle:"cristais"},
+      { name:"Abissal",       color:0x042b4a, light:0.30,fog:0.025, y:-75,   size: 50, puzzle:"medusa"},
+      { name:"Hadal",         color:0x031b31, light:0.22,fog:0.030, y:-100,  size: 50, puzzle:"runas"},
+      { name:"Hidrotermais",  color:0x040f1e, light:0.20,fog:0.032, y:-125,  size: 50, puzzle:"pulsos", final:true }
+    ];
+
+    const bubbleMat = new THREE.MeshStandardMaterial({ color: 0x9ad8ff, emissive: 0x1a9fff, emissiveIntensity: 0.6, transparent:true, opacity:0.85 });
+    const checkpointMat = new THREE.MeshStandardMaterial({ color: 0xffff9a, emissive:0xfff07a, emissiveIntensity:0.8 });
+
+    function makePlane(size, color){
+      const g = new THREE.PlaneGeometry(size, size, 20, 20);
+      const m = new THREE.MeshStandardMaterial({ color, roughness: 1.0, metalness: 0.0, side:THREE.DoubleSide });
+      const mesh = new THREE.Mesh(g, m);
+      mesh.rotation.x = -Math.PI/2;
+      mesh.receiveShadow = true;
+      return mesh;
+    }
+
+    function addBubbles(group, count, y){
+      for (let i=0; i<count; i++){
+        const s = 0.15 + Math.random()*0.15;
+        const bubble = new THREE.Mesh(new THREE.SphereGeometry(s, 16, 16), bubbleMat.clone());
+        bubble.position.set((Math.random()-0.5)*20, (y+1)+Math.random()*2, (Math.random()-0.5)*20);
+        bubble.userData.type = "bubble";
+        group.add(bubble);
+      }
+    }
+
+    function addCheckpoint(group, pos){
+      const geo = new THREE.CylinderGeometry(0.2, 0.2, 1.2, 12);
+      const buoy = new THREE.Mesh(geo, checkpointMat);
+      buoy.position.copy(pos);
+      buoy.userData.type = "checkpoint";
+      group.add(buoy);
+    }
+
+    // Simple coral puzzle (Phase 2): guide 3 light-fish to color targets
+    function buildCoralPuzzle(group, centerY){
+      const targets = [];
+      const colors = [0xff4444, 0x44ff44, 0x4488ff];
+      for (let i=0;i<3;i++){
+        const t = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.15, 12, 24), new THREE.MeshStandardMaterial({ color: colors[i], emissive: colors[i], emissiveIntensity: 0.25 }));
+        t.position.set(-6 + i*6, centerY+0.8, -8);
+        t.rotation.x = Math.PI/2;
+        t.userData.match = i;
+        group.add(t);
+        targets.push(t);
+      }
+      // fish-lights
+      const fishes = [];
+      for (let i=0;i<3;i++){
+        const f = new THREE.Mesh(new THREE.IcosahedronGeometry(0.25, 0), new THREE.MeshStandardMaterial({ color: 0xffffaa, emissive: 0xffffaa, emissiveIntensity: 0.5 }));
+        f.position.set(-10 + i*10, centerY+0.8, 5 + Math.random()*6);
+        f.userData.type = "fishlight";
+        f.userData.match = i;
+        group.add(f);
+        fishes.push(f);
+      }
+      group.userData.coralPuzzle = { fishes, targets, done: false };
+    }
+
+    // Crystal reflection (Phase 3): align two crystals to hit a receiver
+    function buildCrystalPuzzle(group, centerY){
+      const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.6,0.6,0.6), new THREE.MeshStandardMaterial({ color:0x66ffcc, emissive:0x66ffcc, emissiveIntensity:0.2 }));
+      receiver.position.set(0, centerY+1.2, -8);
+      receiver.userData.type = "receiver";
+      group.add(receiver);
+
+      const crystalGeo = new THREE.ConeGeometry(0.5, 1.0, 4);
+      const crystalMat = new THREE.MeshStandardMaterial({ color:0xaaffff, metalness:0.1, roughness:0.2, emissive:0x227777, emissiveIntensity:0.25 });
+      const c1 = new THREE.Mesh(crystalGeo, crystalMat);
+      const c2 = c1.clone();
+      c1.position.set(-3, centerY+1, -2);
+      c2.position.set(+3, centerY+1, -2);
+      c1.userData.rot = 0; c2.userData.rot = 0;
+      c1.userData.type = "crystal"; c2.userData.type = "crystal";
+      group.add(c1,c2);
+
+      const door = new THREE.Mesh(new THREE.BoxGeometry(2.5,1.6,0.2), new THREE.MeshStandardMaterial({ color:0x0ff0ff }));
+      door.position.set(0, centerY+0.8, -12);
+      door.userData.type = "door";
+      group.add(door);
+
+      group.userData.crystalPuzzle = { receiver, crystals:[c1,c2], door, solved:false };
+    }
+
+    // Medusa rhythm (Phase 4): follow guide through three waypoints
+    function buildMedusaPuzzle(group, centerY){
+      const waypoints = [];
+      for (let i=0;i<3;i++){
+        const w = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.1, 8, 16), new THREE.MeshStandardMaterial({ color:0xbb88ff, emissive:0x8855ff, emissiveIntensity:0.3 }));
+        w.position.set(-4 + i*4, centerY+1.2, -3 - i*3);
+        w.rotation.x = Math.PI/2;
+        group.add(w);
+        waypoints.push(w);
+      }
+      const medusa = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 16), new THREE.MeshStandardMaterial({ color:0xffe0ff, emissive:0xffc0ff, emissiveIntensity:0.4 }));
+      medusa.position.set(-6, centerY+1.2, 4);
+      group.add(medusa);
+      group.userData.medusaPuzzle = { medusa, waypoints, idx:0, solved:false, timer:0 };
+    }
+
+    // Runes (Phase 5): push/pull stones into sockets
+    function buildRunesPuzzle(group, centerY){
+      const shapes = ["circle","triangle","square"];
+      const sockets = [];
+      for (let i=0;i<3;i++){
+        const s = new THREE.Mesh(new THREE.BoxGeometry(0.8,0.2,0.8), new THREE.MeshStandardMaterial({ color:0x224466 }));
+        s.position.set(-4 + i*4, centerY+0.1, -6);
+        group.add(s);
+        sockets.push(s);
+      }
+      const stones = [];
+      for (let i=0;i<3;i++){
+        const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5), new THREE.MeshStandardMaterial({ color:0x88bbff }));
+        st.position.set(-6 + i*6, centerY+0.6, 3);
+        st.userData.type = "stone";
+        group.add(st);
+        stones.push(st);
+      }
+      group.userData.runesPuzzle = { sockets, stones, solved:false };
+    }
+
+    // Pulses (Phase 6): A-B-A timing gate
+    function buildPulsePuzzle(group, centerY){
+      const gate = new THREE.Mesh(new THREE.BoxGeometry(3,2,0.4), new THREE.MeshStandardMaterial({ color:0x66ff88 }));
+      gate.position.set(0, centerY+1, -10);
+      group.add(gate);
+      group.userData.pulsePuzzle = { gate, state:0, timer:0, solved:false };
+    }
+
+    // Build phases
+    for (let i=0;i<6;i++){
+      const p = phaseInfo[i];
+      const g = new THREE.Group();
+      g.position.y = p.y;
+      // ground
+      const ground = makePlane(p.size, p.color);
+      g.add(ground);
+      // decor simple: pillars
+      for (let j=0;j<24;j++){
+        const h = 0.6 + Math.random()*2.2;
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.25,h,8), new THREE.MeshStandardMaterial({ color: p.color, roughness:1.0, metalness:0.0 }));
+        cyl.position.set((Math.random()-0.5)*p.size*0.8, h/2, (Math.random()-0.5)*p.size*0.8);
+        g.add(cyl);
+      }
+      // bubbles collectibles
+      const targetBubbles = (i===0) ? p.needBubbles : 10;
+      addBubbles(g, targetBubbles, p.y);
+
+      // checkpoint & down elevator (portal algae)
+      const cp = new THREE.Vector3(0, p.y+0.6, 0);
+      addCheckpoint(g, cp);
+
+      // descent portal
+      const portal = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.2, 32), new THREE.MeshStandardMaterial({ color:0x99ffcc, emissive:0x66ffcc, emissiveIntensity:0.45, side:THREE.DoubleSide }));
+      portal.position.set(0, p.y+1.2, -12);
+      portal.rotation.x = Math.PI/2;
+      portal.userData.type = "portal";
+      portal.userData.phaseIndex = i;
+      g.add(portal);
+
+      // puzzles per phase
+      if (i===1) buildCoralPuzzle(g, p.y);
+      if (i===2) buildCrystalPuzzle(g, p.y);
+      if (i===3) buildMedusaPuzzle(g, p.y);
+      if (i===4) buildRunesPuzzle(g, p.y);
+      if (i===5) buildPulsePuzzle(g, p.y);
+
+      scene.add(g);
+      phases.push(g);
+    }
+
+    // NPCs (simple markers)
+    const npcKrabs = new THREE.Mesh(new THREE.BoxGeometry(0.6,0.6,0.6), new THREE.MeshStandardMaterial({ color:0xff5555, emissive:0xaa2222, emissiveIntensity:0.4 }));
+    npcKrabs.position.set(2, phaseInfo[2].y + 0.8, -5);
+    npcKrabs.userData.type = "npc_krabs";
+    scene.add(npcKrabs);
+
+    const npcSquid = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.9, 8), new THREE.MeshStandardMaterial({ color:0x99bbff, emissive:0x5577aa, emissiveIntensity:0.3 }));
+    npcSquid.position.set(-2, phaseInfo[4].y + 0.8, -5);
+    npcSquid.userData.type = "npc_squid";
+    scene.add(npcSquid);
+
+    // ---------- UI helpers ----------
+    const elPhase = document.getElementById('phase');
+    const elBubbles = document.getElementById('bubbles');
+    const elHint = document.getElementById('hint');
+    const elBig = document.getElementById('bigmsg');
+    let bubblesCount = 0;
+    let currentPhase = 1;
+    let idleTime = 0;
+    let haveKrabs = false, haveSquid = false;
+
+    function say(msg){
+      elBig.textContent = msg;
+      elBig.style.display = 'block';
+      setTimeout(()=> elBig.style.display='none', 1600);
+      // optional speech
+      try {
+        const u = new SpeechSynthesisUtterance(msg);
+        u.lang = 'pt-BR';
+        speechSynthesis.speak(u);
+      } catch(e){}
+    }
+
+    function setPhase(idx){
+      currentPhase = idx;
+      elPhase.textContent = `Fase: ${idx}/6`;
+      // adjust light & fog
+      const p = phaseInfo[idx-1];
+      hemi.intensity = p.light;
+      scene.fog.density = p.fog;
+      // hint visibility
+      elHint.style.display = 'block';
+      if (idx === 1) elHint.innerHTML = "Dica: mova-se até as <b>bolhas brilhantes</b> para abrir o portão de algas!";
+      if (idx === 2) elHint.innerHTML = "Dica: guie os <b>peixes-luz</b> até corais <b>vermelho, verde e azul</b>.";
+      if (idx === 3) elHint.innerHTML = "Dica: use a <b>lanterna (F)</b> e alinhe os <b>cristais</b> até o receptor!";
+      if (idx === 4) elHint.innerHTML = "Dica: siga a <b>Grande Medusa Guia</b> pelos anéis.";
+      if (idx === 5) elHint.innerHTML = "Dica: empurre/puxe as <b>pedras-runa</b> até as bases.";
+      if (idx === 6) elHint.innerHTML = "Dica: sincronize a <b>lanterna</b> com os <b>pulsos</b> A-B-A.";
+    }
+
+    setPhase(1);
+
+    // ---------- Interaction logic ----------
+    const tmpBox = new THREE.Box3();
+    const tmpVec = new THREE.Vector3();
+
+    function interact(){
+      // Rotate crystals (Phase 3)
+      for (const g of phases){
+        for (const m of g.children){
+          if (m.userData && m.userData.type === 'crystal'){
+            tmpBox.setFromObject(m);
+            if (tmpBox.distanceToPoint(player.position) < 1.2){
+              m.userData.rot = ((m.userData.rot + 1) % 4);
+              m.rotation.y = m.userData.rot * (Math.PI/4);
+              say("Cristal girado!");
+            }
+          }
+          if (m.userData && m.userData.type === 'stone'){
+            tmpBox.setFromObject(m);
+            if (tmpBox.distanceToPoint(player.position) < 1.2){
+              // simple push forward
+              const dir = new THREE.Vector3();
+              dir.subVectors(m.position, player.position).setY(0).normalize();
+              m.position.addScaledVector(dir, 1.2);
+              say("Pedra movida!");
+            }
+          }
+        }
+      }
+
+      // NPCs
+      const d1 = player.position.distanceTo(npcKrabs.position);
+      if (d1 < 1.5 && !haveKrabs){
+        haveKrabs = true;
+        say("Você encontrou o Sirigueijo! Chave de Tesouro obtida.");
+      }
+      const d2 = player.position.distanceTo(npcSquid.position);
+      if (d2 < 1.5 && !haveSquid){
+        haveSquid = true;
+        say("Você libertou o Lula Molusco!");
+      }
+    }
+
+    function jump(){
+      if (onGround){
+        vel.y = 5.0;
+        onGround = false;
+      } else if (document.getElementById('assistJump').checked){
+        // gentle extra jump boost when near edges
+        vel.y = Math.max(vel.y, 3.0);
+      }
+    }
+
+    // ---------- Movement & physics (very simple) ----------
+    let lastTime = performance.now();
+    const moveDir = new THREE.Vector3();
+    function step(){
+      const now = performance.now();
+      const dt = Math.min(0.033, (now - lastTime)/1000);
+      lastTime = now;
+
+      // Input to moveDir
+      moveDir.set(0,0,0);
+      const spd = 3.2 + (currentPhase>=4 ? 0.6:0);
+      const forward = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
+      forward.y = 0; forward.normalize();
+      const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0,1,0)).multiplyScalar(-1);
+
+      const K = (c)=> keys[c];
+      let ax=0, ay=0;
+      if (K('KeyW')||K('ArrowUp')) ay -= 1;
+      if (K('KeyS')||K('ArrowDown')) ay += 1;
+      if (K('KeyA')||K('ArrowLeft')) ax -= 1;
+      if (K('KeyD')||K('ArrowRight')) ax += 1;
+
+      if (IS_MOBILE && (joyActive || (joyVec.x||joyVec.y))){
+        ax += joyVec.x;
+        ay += joyVec.y;
+      }
+
+      if (K('Space')) { jump(); }
+
+      moveDir.addScaledVector(forward, ay).addScaledVector(right, ax);
+      if (moveDir.lengthSq() > 0){ moveDir.normalize().multiplyScalar(spd); idleTime = 0; } else { idleTime += dt; }
+
+      // gravity
+      vel.y += -9.8 * dt;
+      // integrate
+      player.position.addScaledVector(moveDir, dt);
+      player.position.y += vel.y * dt;
+
+      // ground clamp per phase (flat ground at each y)
+      const p = phaseInfo[currentPhase-1];
+      const gy = p.y + 0.55; // player feet
+      if (player.position.y <= gy){
+        player.position.y = gy;
+        vel.y = 0;
+        onGround = true;
+        lastSafeY = gy;
+      }
+
+      // gentle fall recovery (no harsh punishment)
+      if (player.position.y < gy - 4){
+        player.position.y = lastSafeY;
+        say("Tente por aqui!");
+      }
+
+      // Camera follow with slight offset above shoulder
+      const camTarget = new THREE.Vector3().copy(player.position).add(new THREE.Vector3(0, 1.4, 4.6));
+      camera.position.lerp(camTarget, 0.08);
+      camera.lookAt(player.position.x, player.position.y + 0.9, player.position.z);
+      lantern.target.position.copy(player.position);
+
+      // Lantern update
+      updateLantern(dt);
+
+      // Dica contextual se parado > 10s
+      if (idleTime > 10){
+        elHint.style.display = 'block';
+      } else {
+        elHint.style.display = (currentPhase<=6) ? 'block':'none';
+      }
+
+      // Collisions with bubbles / checkpoints / portals & puzzles update
+      updateWorld(dt);
+
+      // Minimap
+      drawMinimap();
+
+      renderer.render(scene, camera);
+      requestAnimationFrame(step);
+    }
+
+    function updateWorld(dt){
+      // Collectibles & checkpoints & portals
+      for (const g of phases){
+        for (const m of g.children){
+          if (!m.userData) continue;
+          if (m.userData.type === 'bubble'){
+            tmpBox.setFromObject(m);
+            if (tmpBox.distanceToPoint(player.position) < 0.8){
+              g.remove(m);
+              bubblesCount++;
+              elBubbles.textContent = "Bolhas: " + bubblesCount;
+              say("Brilho incrível!");
+            }
+          }
+          if (m.userData.type === 'checkpoint'){
+            tmpBox.setFromObject(m);
+            if (tmpBox.distanceToPoint(player.position) < 1.2){
+              // visual feedback only
+            }
+          }
+          if (m.userData.type === 'portal'){
+            tmpBox.setFromObject(m);
+            if (tmpBox.distanceToPoint(player.position) < 1.0){
+              const idx = m.userData.phaseIndex;
+              // gate rules
+              if (idx===0){
+                const need = phaseInfo[0].needBubbles || 20;
+                if (bubblesCount >= need){ descendTo(2); }
+                else { say(`Coletar ${need} bolhas para descer (faltam ${need - bubblesCount})`); }
+              } else if (idx===1){
+                const puz = phases[1].userData.coralPuzzle;
+                if (puz && puz.done) descendTo(3); else say("Complete o puzzle dos corais!");
+              } else if (idx===2){
+                const puz = phases[2].userData.crystalPuzzle;
+                if (puz && puz.solved) { haveKrabs = true; descendTo(4); }
+                else say("Alinhe os cristais com a lanterna no receptor!");
+              } else if (idx===3){
+                const puz = phases[3].userData.medusaPuzzle;
+                if (puz && puz.solved) descendTo(5); else say("Siga a Grande Medusa pelos anéis!");
+              } else if (idx===4){
+                const puz = phases[4].userData.runesPuzzle;
+                if (puz && puz.solved) { haveSquid = true; descendTo(6); }
+                else say("Ordene as pedras-runa nas bases!");
+              } else if (idx===5){
+                const puz = phases[5].userData.pulsePuzzle;
+                if (puz && puz.solved){
+                  if (haveKrabs && haveSquid){
+                    say("Amigos reunidos! Elevador de bolhas ativado!");
+                    // end
+                    setTimeout(()=> say("Parabéns! Modo Exploração Livre liberado."), 1800);
+                  } else {
+                    say("Encontre Sirigueijo (F3) e Lula Molusco (F5)!");
+                  }
+                } else {
+                  say("Sincronize A-B-A nos pulsos!");
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // Coral puzzle update (Phase 2)
+      {
+        const g = phases[1];
+        const puz = g.userData.coralPuzzle;
+        if (puz && !puz.done){
+          // fish follow player if close; check if near target ring
+          for (const f of puz.fishes){
+            const d = f.position.distanceTo(player.position);
+            if (d < 2.2){
+              // follow for short duration
+              tmpVec.copy(player.position).add(new THREE.Vector3(0,0.8,0));
+              f.position.lerp(tmpVec, 0.06);
+            } else {
+              // wander
+              f.position.x += (Math.random()-0.5)*0.04;
+              f.position.z += (Math.random()-0.5)*0.04;
+            }
+            // check target
+            for (const t of puz.targets){
+              if (t.userData.match === f.userData.match){
+                if (f.position.distanceTo(t.position) < 0.9){
+                  // lock to target
+                  f.position.copy(t.position).add(new THREE.Vector3(0,0.1,0));
+                  f.userData.match = -1; // marked placed
+                }
+              }
+            }
+          }
+          const placed = puz.fishes.filter(x => x.userData.match===-1).length;
+          if (placed === puz.fishes.length){
+            puz.done = true;
+            say("Cardume organizado! Portal aberto.");
+          }
+        }
+      }
+
+      // Crystal puzzle update (Phase 3)
+      {
+        const g = phases[2];
+        const puz = g.userData.crystalPuzzle;
+        if (puz && !puz.solved){
+          // If lantern on, and crystals roughly facing receiver, solve
+          const rec = puz.receiver.position.clone();
+          let ok = lanternOn;
+          for (const c of puz.crystals){
+            // simple check: rot 2 & 2 faces approximate receiver
+            ok = ok && (c.userData.rot === 2);
+          }
+          if (ok){
+            puz.solved = true;
+            g.remove(puz.door);
+            say("Portais de bolhas abertos! Você encontrou Sirigueijo.");
+          }
+        }
+      }
+
+      // Medusa puzzle update (Phase 4)
+      {
+        const g = phases[3];
+        const puz = g.userData.medusaPuzzle;
+        if (puz && !puz.solved){
+          puz.timer += dt;
+          // medusa gently moves to current waypoint
+          const target = puz.waypoints[puz.idx].position;
+          const m = puz.medusa.position;
+          tmpVec.copy(target).sub(m).multiplyScalar(0.02);
+          m.add(tmpVec);
+          // if close & lantern not scaring (simulate rhythm window: every 1.2s allow light for 0.4s)
+          const beat = (Math.floor(puz.timer / 1.2) % 2)===0; // open window when even
+          const scared = lanternOn && !beat;
+          if (!scared && m.distanceTo(target) < 0.7){
+            puz.idx++;
+            say("Bom ritmo!");
+            if (puz.idx >= puz.waypoints.length){
+              puz.solved = true;
+              say("Grande Medusa guiou o caminho!");
+            }
+          }
+        }
+      }
+
+      // Runes puzzle update (Phase 5)
+      {
+        const g = phases[4];
+        const puz = g.userData.runesPuzzle;
+        if (puz && !puz.solved){
+          let placed = 0;
+          for (let i=0;i<puz.stones.length;i++){
+            const st = puz.stones[i];
+            const sk = puz.sockets[i];
+            if (st.position.distanceTo(sk.position) < 1.0) placed++;
+          }
+          if (placed === puz.stones.length){
+            puz.solved = true;
+            say("Rochas com runas alinhadas! Lula Molusco livre.");
+          }
+        }
+      }
+
+      // Pulse puzzle update (Phase 6)
+      {
+        const g = phases[5];
+        const puz = g.userData.pulsePuzzle;
+        if (puz && !puz.solved){
+          puz.timer += dt;
+          // A pulse every 1.0s, B pulse every 1.6s -> player must toggle lantern A-B-A (~within window)
+          const A = Math.abs(Math.sin(puz.timer * Math.PI*2/2)) > 0.95; // peaks ~1.0s
+          const B = Math.abs(Math.sin(puz.timer * Math.PI*2/3.2)) > 0.95; // peaks ~1.6s
+          // detect player lantern within pulse window
+          if (lanternOn && A && puz.state===0){ puz.state=1; say("A!"); }
+          else if (lanternOn && B && puz.state===1){ puz.state=2; say("B!"); }
+          else if (lanternOn && A && puz.state===2){ puz.state=3; say("A!"); }
+          // complete
+          if (puz.state===3){
+            puz.solved = true;
+            g.remove(puz.gate);
+            say("Câmara do Coral Ancião aberta!");
+          }
+        }
+      }
+    }
+
+    function descendTo(idx){
+      setPhase(idx);
+      player.position.set(0, phaseInfo[idx-1].y + 0.55, 6);
+      say(`Descendo para a Zona ${phaseInfo[idx-1].name}.`);
+    }
+
+    // minimap
+    const mapCanvas = document.getElementById('map');
+    const mapCtx = mapCanvas.getContext('2d');
+    function drawMinimap(){
+      const w = mapCanvas.width, h = mapCanvas.height;
+      mapCtx.clearRect(0,0,w,h);
+      mapCtx.fillStyle = 'rgba(255,255,255,0.08)';
+      mapCtx.fillRect(0,0,w,h);
+      mapCtx.fillStyle = '#6cf';
+      const x = (player.position.x + 20) / 40 * w;
+      const y = (player.position.z + 20) / 40 * h;
+      mapCtx.beginPath(); mapCtx.arc(x, y, 4, 0, Math.PI*2); mapCtx.fill();
+      // goal indicator
+      mapCtx.fillStyle = '#9f9';
+      mapCtx.fillRect(w/2-3, 8, 6, 6);
+    }
+
+    function showSettings(){
+      const s = document.getElementById('settings');
+      s.style.display = (s.style.display==='none' || !s.style.display) ? 'block':'none';
+    }
+
+    // High contrast option
+    document.getElementById('highContrast').addEventListener('change', (e)=>{
+      const on = e.target.checked;
+      renderer.setClearColor(on ? 0x000000 : 0x02111b, 1);
+    });
+
+    // Resize
+    window.addEventListener('resize', ()=>{
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Start
+    say("Bob recebe a notícia: os amigos estão em expedição nas profundezas!");
+    requestAnimationFrame(step);
+  </script>
+</body>
+</html>
