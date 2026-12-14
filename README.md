@@ -95,9 +95,8 @@ emulator -avd LifeSnap_Pixel
 Copyright © 2026 LifeSnap. Todos os direitos reservados.
 ```
 
----
 
-# 🌿 LifeSnap - English Version
+🌿 LifeSnap - English Version
 
  **"AI suggests, humans decide."**
 
@@ -193,9 +192,9 @@ emulator -avd LifeSnap_Pixel
 Copyright © 2026 LifeSnap. All rights reserved.
 ```
 
----
 
-# 🌿 LifeSnap - Versión en español
+
+🌿 LifeSnap - Versión en español
 
 > **"La IA sugiere, la persona decide."**
 
