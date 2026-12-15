@@ -18,13 +18,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -33,7 +31,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,26 +43,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.lifesnap.data.local.PrivacySettings
 import com.example.lifesnap.data.model.FamilyMember
 
 @Composable
-fun FamilyPrivacyScreen(
+fun FamilyScreen(
     familyMembers: List<FamilyMember>,
     inviteLink: String,
-    privacySettings: PrivacySettings,
     onAddMember: (String, String) -> Unit,
     onRemoveMember: (FamilyMember) -> Unit,
     onRegenerateInviteLink: () -> Unit,
-    onToggleHumanConfirmation: (Boolean) -> Unit,
-    onToggleHighlightUncertainty: (Boolean) -> Unit,
-    onToggleLocalOnlyMode: (Boolean) -> Unit,
-    onClearAllData: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var showAddMemberDialog by remember { mutableStateOf(false) }
-    var showClearDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -73,24 +63,15 @@ fun FamilyPrivacyScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Text(
-                text = "Família & Privacidade",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        // Membros da Família
-        item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Membros da família",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                    text = "Família",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
                 )
                 OutlinedButton(
                     onClick = { showAddMemberDialog = true },
@@ -129,17 +110,13 @@ fun FamilyPrivacyScreen(
                     }
                     if (familyMembers.size > 1) {
                         IconButton(onClick = { onRemoveMember(member) }) {
-                            Icon(
-                                imageVector = Icons.Default.DeleteOutline,
-                                contentDescription = "Remover membro"
-                            )
+                            Icon(Icons.Default.DeleteOutline, contentDescription = "Remover membro")
                         }
                     }
                 }
             }
         }
 
-        // Convite de alta entropia
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -155,7 +132,7 @@ fun FamilyPrivacyScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Link de alta entropia para convidar alguém de confiança.",
+                        text = "Link de alta entropia para compartilhar a agenda com pessoas de confiança.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -209,68 +186,6 @@ fun FamilyPrivacyScreen(
                 }
             }
         }
-
-        // Controles de Privacidade e Soberania
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Soberania e Privacidade",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    PrivacyToggleRow(
-                        title = "Exigir confirmação humana (RF03)",
-                        subtitle = "Nenhum item entra na agenda sem revisão.",
-                        checked = privacySettings.requireHumanConfirmation,
-                        onCheckedChange = onToggleHumanConfirmation
-                    )
-
-                    PrivacyToggleRow(
-                        title = "Destacar incertezas em amarelo (RF02)",
-                        subtitle = "Exibe selo de alerta em campos incertos ou ausentes.",
-                        checked = privacySettings.highlightUncertainty,
-                        onCheckedChange = onToggleHighlightUncertainty
-                    )
-
-                    PrivacyToggleRow(
-                        title = "Modo 100% local (offline-first)",
-                        subtitle = "Mantém documentos e agenda apenas no aparelho.",
-                        checked = privacySettings.localOnlyMode,
-                        onCheckedChange = onToggleLocalOnlyMode
-                    )
-
-                    OutlinedButton(
-                        onClick = { showClearDialog = true },
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(46.dp)
-                    ) {
-                        Text("Limpar dados locais")
-                    }
-                }
-            }
-        }
     }
 
     if (showAddMemberDialog) {
@@ -312,57 +227,5 @@ fun FamilyPrivacyScreen(
                 }
             }
         )
-    }
-
-    if (showClearDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearDialog = false },
-            title = { Text("Limpar dados locais?") },
-            text = { Text("Isso apagará os compromissos salvos neste dispositivo.") },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onClearAllData()
-                        showClearDialog = false
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) {
-                    Text("Limpar")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) {
-                    Text("Cancelar")
-                }
-            }
-        )
-    }
-}
-
-@Composable
-private fun PrivacyToggleRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

@@ -5,6 +5,7 @@ import androidx.room.PrimaryKey
 
 enum class EntryMethod(val label: String) {
     PHOTO("Fotografia"),
+    DOCUMENT("Documento"),
     AUDIO("Áudio"),
     MANUAL("Digitação")
 }
@@ -34,6 +35,10 @@ data class SnapItem(
     val assigneeName: String = "Você",
     val entryMethod: EntryMethod,
     val photoUri: String? = null,
+    val audioUri: String? = null,
+    val documentName: String? = null,
+    val aiProcessingSource: String = "Celular (On-Device)",
+    val syncedToGcal: Boolean = false,
     val isConfirmed: Boolean = true,
     val isCompleted: Boolean = false,
     val titleUncertainty: UncertaintyLevel = UncertaintyLevel.LOW,
@@ -59,6 +64,9 @@ data class PendingSnapDraft(
     val assigneeName: String,
     val entryMethod: EntryMethod,
     val photoUri: String? = null,
+    val audioUri: String? = null,
+    val documentName: String? = null,
+    val aiProcessingSource: String = "Celular (On-Device)",
     val titleUncertainty: UncertaintyLevel = UncertaintyLevel.LOW,
     val dateUncertainty: UncertaintyLevel = UncertaintyLevel.LOW,
     val amountUncertainty: UncertaintyLevel = UncertaintyLevel.LOW
@@ -72,6 +80,9 @@ data class PendingSnapDraft(
         assigneeName = assigneeName.ifBlank { "Você" },
         entryMethod = entryMethod,
         photoUri = photoUri,
+        audioUri = audioUri,
+        documentName = documentName,
+        aiProcessingSource = aiProcessingSource,
         isConfirmed = true,
         isCompleted = false,
         titleUncertainty = UncertaintyLevel.LOW,

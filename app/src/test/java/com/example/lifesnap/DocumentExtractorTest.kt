@@ -52,4 +52,16 @@ class DocumentExtractorTest {
         assertTrue(link1.length > 40)
         assertNotEquals(link1, link2)
     }
+
+    @Test
+    fun importedDocumentCreatesDocumentDraft() {
+        val draft = com.example.lifesnap.domain.HybridAiProcessor.createDraftFromImportedDocument(
+            documentName = "boleto_condominio.pdf",
+            extractedPreview = "Pagar conta de condomínio R$ 450,00 amanhã"
+        )
+        assertEquals(EntryMethod.DOCUMENT, draft.entryMethod)
+        assertEquals("boleto_condominio.pdf", draft.documentName)
+        assertEquals(ItemCategory.BILL, draft.category)
+        assertEquals("R$ 450,00", draft.amountText)
+    }
 }

@@ -14,6 +14,8 @@ import com.example.lifesnap.data.model.SnapItem
 import com.example.lifesnap.data.model.UncertaintyLevel
 import com.example.lifesnap.domain.DocumentExtractor
 import com.example.lifesnap.domain.DocumentPreset
+import com.example.lifesnap.domain.GoogleCalendarSync
+import com.example.lifesnap.domain.HybridAiProcessor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +46,9 @@ class LifeSnapViewModel(application: Application) : AndroidViewModel(application
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
+    private val _processingMessage = MutableStateFlow<String?>(null)
+    val processingMessage: StateFlow<String?> = _processingMessage.asStateFlow()
+
     init {
         viewModelScope.launch {
             LifeSnapDatabase.seedDefaultsIfEmpty(dao)
@@ -51,19 +56,28 @@ class LifeSnapViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun startDraftFromPhoto(photoUri: String?) {
-        _pendingDraft.value = DocumentExtractor.createDraftFromPhoto(photoUri)
+        val local = DocumentExtractor.createDraftFromPhoto(photoUri)
+        processWithHybridAi(local, "Documento fotográfico capturado")
+    }
+
+    fun startDraftFromDocument(documentName: String, extractedPreview: String) {
+        val local = HybridAiProcessor.createDraftFromImportedDocument(documentName, extractedPreview)
+        processWithHybridAi(local, extractedPreview.ifBlank { documentName })
     }
 
     fun startDraftFromPreset(preset: DocumentPreset) {
-        _pendingDraft.value = DocumentExtractor.createDraftFromPreset(preset)
+        val local = DocumentExtractor.createDraftFromPreset(preset)
+        processWithHybridAi(local, "${local.title} ${local.amountText} ${local.notes}")
     }
 
-    fun startDraftFromTranscript(transcript: String, method: EntryMethod) {
-        if (transcript.isBlank()) {
-            _snackbarMessage.value = "Digite ou dite algo antes de continuar."
+    fun startDraftFromTranscript(transcript: String, method: EntryMethod, audioUri: String? = null) {
+        if (transcript.isBlank() && audioUri == null) {
+            _snackbarMessage.value = "Digite, dite ou grave um áudio antes de continuar."
             return
         }
-        _pendingDraft.value = DocumentExtractor.createDraftFromTranscript(transcript, method)
+        val text = transcript.ifBlank { "Nota de áudio gravada" }
+        val local = DocumentExtractor.createDraftFromTranscript(text, method).copy(audioUri = audioUri)
+        processWithHybridAi(local, text)
     }
 
     fun startManualDraft() {
@@ -75,10 +89,31 @@ class LifeSnapViewModel(application: Application) : AndroidViewModel(application
             notes = "",
             assigneeName = familyMembers.value.firstOrNull()?.name ?: "Você",
             entryMethod = EntryMethod.MANUAL,
+            aiProcessingSource = "Preenchimento Manual",
             titleUncertainty = UncertaintyLevel.LOW,
             dateUncertainty = UncertaintyLevel.LOW,
             amountUncertainty = UncertaintyLevel.LOW
         )
+    }
+
+    private fun processWithHybridAi(localDraft: PendingSnapDraft, rawText: String) {
+        val settings = privacySettings.value
+        if (!settings.useCloudAiAgents || settings.cloudAiApiKey.isBlank()) {
+            _pendingDraft.value = localDraft.copy(aiProcessingSource = "Celular (On-Device)")
+            return
+        }
+        viewModelScope.launch {
+            _processingMessage.value = "Processando no celular e consultando agente de IA em nuvem..."
+            val enhanced = HybridAiProcessor.enhanceDraftWithCloudAgent(
+                localDraft = localDraft,
+                rawText = rawText,
+                useCloudAi = settings.useCloudAiAgents,
+                apiKey = settings.cloudAiApiKey,
+                model = settings.cloudAiModel
+            )
+            _processingMessage.value = null
+            _pendingDraft.value = enhanced
+        }
     }
 
     fun updatePendingDraft(transform: (PendingSnapDraft) -> PendingSnapDraft) {
@@ -92,9 +127,21 @@ class LifeSnapViewModel(application: Application) : AndroidViewModel(application
             return
         }
         viewModelScope.launch {
-            dao.insertItem(draft.toConfirmedSnapItem())
+            var item = draft.toConfirmedSnapItem()
+            val settings = privacySettings.value
+            if (settings.gcalConnected && settings.gcalAutoSync) {
+                val synced = GoogleCalendarSync.syncItemsToDeviceCalendar(getApplication(), listOf(item))
+                if (synced > 0) {
+                    item = item.copy(syncedToGcal = true)
+                }
+            }
+            dao.insertItem(item)
             _pendingDraft.value = null
-            _snackbarMessage.value = "Confirmado na Agenda da família!"
+            _snackbarMessage.value = if (item.syncedToGcal) {
+                "Confirmado na Agenda e sincronizado com Google Agenda!"
+            } else {
+                "Confirmado na Agenda da família!"
+            }
         }
     }
 
@@ -145,20 +192,87 @@ class LifeSnapViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setRequireHumanConfirmation(enabled: Boolean) {
-        viewModelScope.launch {
-            privacyPrefs.setRequireHumanConfirmation(enabled)
-        }
+        viewModelScope.launch { privacyPrefs.setRequireHumanConfirmation(enabled) }
     }
 
     fun setHighlightUncertainty(enabled: Boolean) {
+        viewModelScope.launch { privacyPrefs.setHighlightUncertainty(enabled) }
+    }
+
+    fun setUseCloudAiAgents(enabled: Boolean) {
+        viewModelScope.launch { privacyPrefs.setUseCloudAiAgents(enabled) }
+    }
+
+    fun saveCloudAiConfig(apiKey: String, model: String) {
         viewModelScope.launch {
-            privacyPrefs.setHighlightUncertainty(enabled)
+            privacyPrefs.setCloudAiConfig(apiKey, model)
+            _snackbarMessage.value = "Configuração do Agente de IA em nuvem salva."
         }
     }
 
-    fun setLocalOnlyMode(enabled: Boolean) {
+    fun connectGoogleCalendar(email: String) {
         viewModelScope.launch {
-            privacyPrefs.setLocalOnlyMode(enabled)
+            privacyPrefs.setGcalConnection(true, email.ifBlank { "Conta Google conectada" })
+            _snackbarMessage.value = "Google Agenda conectado!"
+        }
+    }
+
+    fun disconnectGoogleCalendar() {
+        viewModelScope.launch {
+            privacyPrefs.setGcalConnection(false, "")
+            _snackbarMessage.value = "Google Agenda desconectado."
+        }
+    }
+
+    fun setGcalAutoSync(enabled: Boolean) {
+        viewModelScope.launch { privacyPrefs.setGcalAutoSync(enabled) }
+    }
+
+    fun setGcalConfirmedOnly(enabled: Boolean) {
+        viewModelScope.launch { privacyPrefs.setGcalConfirmedOnly(enabled) }
+    }
+
+    fun syncAllToGoogleCalendar() {
+        viewModelScope.launch {
+            val unsynced = items.value.filter { !it.syncedToGcal }
+            if (unsynced.isEmpty()) {
+                _snackbarMessage.value = "Todos os eventos já estão sincronizados."
+                return@launch
+            }
+            val count = GoogleCalendarSync.syncItemsToDeviceCalendar(getApplication(), unsynced)
+            if (count > 0) {
+                unsynced.forEach { dao.updateItem(it.copy(syncedToGcal = true)) }
+                _snackbarMessage.value = "$count evento(s) sincronizado(s) com o Google Agenda!"
+            } else {
+                _snackbarMessage.value = "Nenhum calendário gravável encontrado ou permissão negada."
+            }
+        }
+    }
+
+    fun buildDriveBackupJson(): String {
+        return HybridAiProcessor.exportBackupJson(items.value, familyMembers.value)
+    }
+
+    fun markDriveBackupCompleted() {
+        viewModelScope.launch {
+            privacyPrefs.setGdriveBackupState(true, System.currentTimeMillis())
+            _snackbarMessage.value = "Backup salvo no Google Drive!"
+        }
+    }
+
+    fun restoreFromDriveBackupJson(jsonText: String) {
+        viewModelScope.launch {
+            runCatching {
+                val restored = HybridAiProcessor.importBackupJson(jsonText)
+                restored.items.forEach { dao.insertItem(it) }
+                if (restored.members.isNotEmpty()) {
+                    restored.members.forEach { dao.insertFamilyMember(it) }
+                }
+                privacyPrefs.setGdriveBackupState(true, System.currentTimeMillis())
+                _snackbarMessage.value = "${restored.items.size} compromisso(s) restaurado(s) do Google Drive!"
+            }.onFailure {
+                _snackbarMessage.value = "Arquivo de backup inválido."
+            }
         }
     }
 

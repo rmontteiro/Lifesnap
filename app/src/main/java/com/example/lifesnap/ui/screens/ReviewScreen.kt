@@ -80,10 +80,17 @@ fun ReviewScreen(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Origem: ${draft.entryMethod.label} • Revise e confirme para enviar à Agenda.",
+                    text = "Origem: ${draft.entryMethod.label} • ${draft.aiProcessingSource}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (!draft.documentName.isNullOrBlank()) {
+                    Text(
+                        text = "Arquivo: ${draft.documentName}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
 
