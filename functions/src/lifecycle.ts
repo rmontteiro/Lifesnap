@@ -1,4 +1,7 @@
-import { FieldValue, Timestamp, type DocumentReference } from 'firebase-admin/firestore';
+import { FieldValue, Timestamp, type DocumentReference, type DocumentSnapshot, type QueryDocumentSnapshot, type Transaction } from 'firebase-admin/firestore';
+declare namespace FirebaseFirestore {
+  export type { DocumentSnapshot, Transaction };
+}
 import { HttpsError } from 'firebase-functions/v2/https';
 import { buildConfirmedEvent, canConfirm, isExtractionV1, type ExtractionV1 } from '@lifesnap/shared';
 import { getApp, getApps, initializeApp } from 'firebase-admin/app';
@@ -32,7 +35,7 @@ export async function commitExtractionIfCurrent(args: {
   expectedGeneration: number;
   extraction: ExtractionV1;
 }): Promise<void> {
-  await db.runTransaction(async tx => {
+  await db.runTransaction(async (tx: Transaction) => {
     const [family, member, doc] = await Promise.all([
       tx.get(args.familyRef), tx.get(args.memberRef), tx.get(args.documentRef)
     ]);
@@ -60,7 +63,7 @@ export async function confirmIfCurrent(args: {
   reviewedUncertainFields: string[];
   uid: string;
 }): Promise<{ status: 'confirmed' | 'already-confirmed'; eventId: string }> {
-  return db.runTransaction(async tx => {
+  return db.runTransaction(async (tx: Transaction) => {
     const [family, member, doc, existing, assignee] = await Promise.all([
       tx.get(args.familyRef), tx.get(args.memberRef), tx.get(args.documentRef), tx.get(args.eventRef), tx.get(args.assigneeMemberRef)
     ]);
@@ -99,7 +102,7 @@ export async function markDeletingIfCurrent(args: {
   expectedGeneration: number;
   uid: string;
 }): Promise<number> {
-  return db.runTransaction(async tx => {
+  return db.runTransaction(async (tx: Transaction) => {
     const [family, member, doc] = await Promise.all([
       tx.get(args.familyRef), tx.get(args.memberRef), tx.get(args.documentRef)
     ]);
@@ -134,7 +137,7 @@ const errorCodeOf = (error: unknown): string => {
 
 async function deleteStoragePrefix(bucketName: string, prefix: string): Promise<void> {
   const [files] = await getStorage().bucket(bucketName).getFiles({ prefix });
-  await Promise.all(files.map(file => file.delete({ ignoreNotFound: true })));
+  await Promise.all(files.map((file: { delete: (o: unknown) => Promise<unknown> }) => file.delete({ ignoreNotFound: true })));
 }
 
 /** Claims and idempotently cleans one durable deletion job. Failures remain queued for the scheduled retry sweep. */
@@ -148,7 +151,7 @@ export async function cleanupDeletionCascade(args: {
   const documentRef = familyRef.collection('documents').doc(args.documentId);
   const jobRef = familyRef.collection('deletionJobs').doc(args.documentId);
   const leaseUntilMs = Date.now() + 60_000;
-  const claim = await db.runTransaction(async tx => {
+  const claim = await db.runTransaction(async (tx: Transaction) => {
     const [job, doc] = await Promise.all([tx.get(jobRef), tx.get(documentRef)]);
     if (!job.exists) return 'missing' as const;
     if (!doc.exists) {
@@ -202,14 +205,14 @@ export async function cleanupDeletionCascade(args: {
 /** Scans a bounded set of persistent jobs so transient trigger failures are recovered without losing deletion intent. */
 export async function retryPendingDeletionCleanup(): Promise<{ inspected: number; completed: number }> {
   const jobs = await db.collectionGroup('deletionJobs').where('state', 'in', ['queued', 'retrying', 'processing']).limit(100).get();
-  const due = jobs.docs.filter(job => {
+  const due = jobs.docs.filter((job: QueryDocumentSnapshot) => {
     const next = job.get('nextAttemptAt');
     const lease = job.get('leaseUntil');
     return (job.get('state') !== 'processing' || !(lease instanceof Timestamp) || lease.toMillis() <= Date.now()) &&
       (!(next instanceof Timestamp) || next.toMillis() <= Date.now());
   });
   let completed = 0;
-  for (const job of due) {
+  for (const job of due as QueryDocumentSnapshot[]) {
     const family = job.ref.parent.parent;
     if (!family) continue;
     const ok = await cleanupDeletionCascade({ familyId: family.id, documentId: job.id, generation: Number(job.get('generation')) });

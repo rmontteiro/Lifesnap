@@ -1,0 +1,40 @@
+import React from 'react';
+import { NavigationContainer, DarkTheme } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import HomeScreen from './src/screens/HomeScreen';
+import ReviewScreen from './src/screens/ReviewScreen';
+import SummaryScreen from './src/screens/SummaryScreen';
+import FamilyScreen from './src/screens/FamilyScreen';
+
+const Stack = createNativeStackNavigator();
+
+const theme = {
+  ...DarkTheme,
+  colors: {
+    ...DarkTheme.colors,
+    background: '#0f1220',
+    card: '#151930',
+    primary: '#5b6cff',
+    border: '#2d355c',
+  },
+};
+
+export default function App() {
+  return (
+    <NavigationContainer theme={theme}>
+      <Stack.Navigator
+        initialRouteName="Home"
+        screenOptions={{
+          headerStyle: { backgroundColor: '#0f1220' },
+          headerTintColor: '#fff',
+          contentStyle: { backgroundColor: '#0f1220' },
+        }}
+      >
+        <Stack.Screen name="Home" component={HomeScreen} options={{ headerShown: false }} />
+        <Stack.Screen name="Review" component={ReviewScreen} options={{ title: 'Revisão' }} />
+        <Stack.Screen name="Summary" component={SummaryScreen} options={{ title: 'Resumo' }} />
+        <Stack.Screen name="Family" component={FamilyScreen} options={{ title: 'Família' }} />
+      </Stack.Navigator>
+    </NavigationContainer>
+  );
+}

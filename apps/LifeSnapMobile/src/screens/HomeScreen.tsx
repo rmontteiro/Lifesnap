@@ -1,0 +1,215 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { CameraRoll } from '@react-native-camera-roll/camera-roll';
+import { api, type DemoDocument, type DemoMember } from '../api';
+import { ensureSignedIn } from '../firebase';
+
+const STATUS_LABELS: Record<string, string> = {
+  uploading: 'Enviando…',
+  extracting: 'Extraindo dados…',
+  pending: 'Aguardando revisão',
+  confirmed: 'Confirmado ✓',
+  deleting: 'Excluindo…',
+};
+
+export default function HomeScreen({ navigation }: { navigation: any }) {
+  const [documents, setDocuments] = useState<DemoDocument[]>([]);
+  const [members, setMembers] = useState<DemoMember[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [uid, setUid] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [docs, mems] = await Promise.all([api.listDocuments(), api.listMembers()]);
+      setDocuments(docs.documents);
+      setMembers(mems.members);
+    } catch (e: any) {
+      Alert.alert('Erro ao carregar', e?.message ?? 'Verifique os emuladores (firebase emulators:start).');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    ensureSignedIn().then(setUid).catch(() => setLoading(false));
+    load();
+  }, [load]);
+
+  const onCapture = useCallback(async () => {
+    try {
+      const saved = await CameraRoll.save('lifesnap://demo-capture', { type: 'photo' });
+      // In the demo scaffold the capture path only registers a synthetic document id.
+      const did = `doc-${Date.now()}`;
+      void saved;
+      navigation.navigate('Review', { did });
+    } catch (e: any) {
+      // Permission denied or unavailable — fall back to a manual demo document.
+      navigation.navigate('Review', { did: `doc-manual-${Date.now()}` });
+    }
+  }, [navigation]);
+
+  const onDelete = useCallback((did: string) => {
+    Alert.alert('Excluir documento', 'Os dados extraídos serão removidos permanentemente.', [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Excluir',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await api.deleteDemo(did);
+            load();
+          } catch (e: any) {
+            Alert.alert('Falha ao excluir', e?.message ?? 'Tente novamente.');
+          }
+        },
+      },
+    ]);
+  }, [load]);
+
+  const renderItem = useCallback(
+    ({ item }: { item: DemoDocument }) => (
+      <View style={styles.card}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.cardTitle}>{item.id}</Text>
+          <Text style={styles.cardStatus}>
+            {STATUS_LABELS[item.status] ?? item.status}
+            {item.cleanupStatus ? ` · limpeza: ${item.cleanupStatus}` : ''}
+          </Text>
+        </View>
+        {item.status === 'pending' && (
+          <Pressable
+            style={styles.smallBtn}
+            onPress={() => navigation.navigate('Review', { did: item.id })}
+          >
+            <Text style={styles.smallBtnText}>Revisar</Text>
+          </Pressable>
+        )}
+        {item.status !== 'deleting' && (
+          <Pressable style={styles.smallBtnDanger} onPress={() => onDelete(item.id)}>
+            <Text style={styles.smallBtnText}>Excluir</Text>
+          </Pressable>
+        )}
+      </View>
+    ),
+    [navigation, onDelete]
+  );
+
+  const summaryCount = useMemo(
+    () => documents.filter((d) => d.status === 'confirmed').length,
+    [documents]
+  );
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <View style={styles.header}>
+        <Text style={styles.title}>LifeSnap</Text>
+        <Text style={styles.subtitle}>
+          {uid ? `Sessão ativa (${uid.slice(0, 6)}…)` : 'Entrando…'} ·{' '}
+          {members.length} membro(s) · {summaryCount} confirmado(s)
+        </Text>
+      </View>
+
+      <FlatList
+        data={documents}
+        keyExtractor={(d) => d.id}
+        renderItem={renderItem}
+        ListEmptyComponent={
+          loading ? (
+            <ActivityIndicator style={{ marginTop: 32 }} />
+          ) : (
+            <Text style={styles.empty}>
+              Nenhum documento ainda. Toque em “Capturar” para começar.
+            </Text>
+          )
+        }
+        contentContainerStyle={{ paddingBottom: 140 }}
+      />
+
+      <View style={styles.bottomBar}>
+        <Pressable style={styles.captureBtn} onPress={onCapture}>
+          <Text style={styles.captureBtnText}>📷 Capturar</Text>
+        </Pressable>
+        <Pressable
+          style={styles.secondaryBtn}
+          onPress={() => navigation.navigate('Summary')}
+        >
+          <Text style={styles.secondaryBtnText}>Resumo da manhã</Text>
+        </Pressable>
+        <Pressable
+          style={styles.secondaryBtn}
+          onPress={() => navigation.navigate('Family', { members })}
+        >
+          <Text style={styles.secondaryBtnText}>Família</Text>
+        </Pressable>
+      </View>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: '#0f1220' },
+  header: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
+  title: { color: '#fff', fontSize: 28, fontWeight: '800' },
+  subtitle: { color: '#9aa0b4', marginTop: 4, fontSize: 13 },
+  card: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#1a1f33',
+    marginHorizontal: 16,
+    marginTop: 10,
+    borderRadius: 14,
+    padding: 14,
+  },
+  cardTitle: { color: '#fff', fontWeight: '700' },
+  cardStatus: { color: '#9aa0b4', marginTop: 2, fontSize: 12 },
+  smallBtn: {
+    backgroundColor: '#2d355c',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginLeft: 8,
+  },
+  smallBtnDanger: {
+    backgroundColor: '#5c2d35',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginLeft: 8,
+  },
+  smallBtnText: { color: '#fff', fontWeight: '600', fontSize: 13 },
+  empty: { color: '#9aa0b4', textAlign: 'center', marginTop: 48, paddingHorizontal: 32 },
+  bottomBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: '#151930',
+    padding: 12,
+    gap: 8,
+    borderTopColor: '#2d355c',
+    borderTopWidth: 1,
+  },
+  captureBtn: {
+    backgroundColor: '#5b6cff',
+    borderRadius: 14,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  captureBtnText: { color: '#fff', fontSize: 17, fontWeight: '800' },
+  secondaryBtn: {
+    backgroundColor: '#2d355c',
+    borderRadius: 12,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  secondaryBtnText: { color: '#cdd3ea', fontWeight: '600' },
+});

@@ -1,5 +1,8 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
+import { getFirestore, type DocumentSnapshot } from 'firebase-admin/firestore';
+declare namespace FirebaseFirestore {
+  export type { DocumentSnapshot };
+}
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
@@ -101,7 +104,7 @@ export const deleteDemo = onCall(async request => {
 export const listDemoDocuments = onCall(async request => {
   const { fid } = await authorize(request.auth?.uid, request.data?.fid);
   const snap = await db.collection(`families/${fid}/documents`).orderBy('createdAt', 'desc').limit(50).get();
-  const docs = snap.docs.map(d => ({
+  const docs = snap.docs.map((d: DocumentSnapshot) => ({
     id: d.id, status: d.get('status'), cleanupStatus: d.get('cleanupStatus') ?? null,
     createdAt: d.get('createdAt') ?? null
   }));
@@ -113,9 +116,9 @@ export const listDemoMembers = onCall(async request => {
   const { fid } = await authorize(request.auth?.uid, request.data?.fid);
   const snap = await db.collection(`families/${fid}/members`).where('status', '==', 'active').get();
   return { members: snap.docs
-    .filter(member => ['owner', 'member'].includes(String(member.get('role'))))
-    .map(member => ({ uid: member.id, role: member.get('role'), displayName: typeof member.get('displayName') === 'string' ? member.get('displayName') : null }))
-    .sort((a, b) => a.uid.localeCompare(b.uid)) };
+    .filter((member: DocumentSnapshot) => ['owner', 'member'].includes(String(member.get('role'))))
+    .map((member: DocumentSnapshot) => ({ uid: member.id, role: member.get('role'), displayName: typeof member.get('displayName') === 'string' ? member.get('displayName') : null }))
+    .sort((a: { uid: string }, b: { uid: string }) => a.uid.localeCompare(b.uid)) };
 });
 
 // The job is committed in the same transaction as the deleting state; this trigger starts the cascade.

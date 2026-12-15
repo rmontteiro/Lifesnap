@@ -11,3 +11,6 @@ Thumbs.db
 .idea/
 logs/
 coverage/
+
+# Compiled Cloud Functions output
+functions/lib/
