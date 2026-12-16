@@ -6,7 +6,7 @@
 
 Household management app that turns photos of physical documents (bills, medical prescriptions, school notices) into confirmed actions, shared family calendars, and morning summaries. Available as a web MVP (HTML) and a native Android app (React Native).
 
-**Version:** 0.5-scaffold (Android) · 0.5 (Web MVP)
+**Version:** 0.6 (Android) · 0.5 (Web MVP)
 **Status:** Technical Validation Complete · Android app in development · Awaiting Legal Validation for Pilot
 **Repository:** https://github.com/rmontteiro/Lifesnap
 
@@ -66,7 +66,7 @@ npm install
 npm start              # Metro bundler
 npm run android        # Build + install on emulator/device
 ```
-- **Minimum SDK:** Android API 24 (Android 7.0) · **Target:** API 35
+- **Minimum SDK:** Android API 24 (Android 7.0) · **Compile/Target:** API 37
 - Emulator: use `http://10.0.2.2:<port>` to reach local APIs on your laptop
 - Tests: `npx jest`
 
@@ -90,8 +90,9 @@ npm run android        # Build + install on emulator/device
 
 ### 🗓️ Agenda with Adjustable Time Lapse (Android)
 - Views: **Day · Week · Two weeks · Month**, with cursor navigation (previous/next/today)
-- Pure, testable logic in `src/agenda/agendaLogic.ts`
+- Pure, testable logic in `src/agenda/agendaLogic.ts` (covered by unit tests)
 - **Complete aggregation**: confirmed local documents **and** events imported from Google Calendar show up together in the grid, with no losses across lapses
+- ⚠️ *Roadmap:* the visual `AgendaScreen` is not yet registered in the app navigator; the aggregation logic is already integrated into the API and tests
 
 ### 🔒 Google Calendar Integration (Android)
 - OAuth 2.0 with PKCE (`src/drive/googleAuth.ts`)

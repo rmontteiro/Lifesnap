@@ -6,7 +6,7 @@
 
 Aplicación de gestión doméstica que convierte fotos de documentos físicos (facturas, recetas médicas, comunicados escolares) en acciones confirmadas, calendarios familiares compartidos y resúmenes matutinos. Disponible como MVP web (HTML) y aplicación nativa Android (React Native).
 
-**Versión:** 0.5-scaffold (Android) · 0.5 (MVP Web)
+**Versión:** 0.6 (Android) · 0.5 (MVP Web)
 **Estado:** Validación Técnica Concluida · App Android en desarrollo · Esperando Validación Jurídica para Piloto
 **Repositorio:** https://github.com/rmontteiro/Lifesnap
 
@@ -66,7 +66,7 @@ npm install
 npm start              # Metro bundler
 npm run android        # Build + instalación en emulador/dispositivo
 ```
-- **SDK mínimo:** Android API 24 (Android 7.0) · **Target:** API 35
+- **SDK mínimo:** Android API 24 (Android 7.0) · **Compile/Target:** API 37
 - Emulador: usá `http://10.0.2.2:<puerto>` para acceder a APIs locales de tu laptop
 - Pruebas: `npx jest`
 
@@ -90,8 +90,9 @@ npm run android        # Build + instalación en emulador/dispositivo
 
 ### 🗓️ Agenda con Lapso Temporal Ajustable (Android)
 - Vistas: **Día · Semana · 15 días · Mes**, con navegación por cursor (anterior/siguiente/hoy)
-- Lógica pura y testeable en `src/agenda/agendaLogic.ts`
+- Lógica pura y testeable en `src/agenda/agendaLogic.ts` (cubierta por pruebas unitarias)
 - **Agregación completa**: los documentos locales confirmados **y** los eventos importados de Google Calendar aparecen juntos en la grilla, sin pérdidas entre lapsos
+- ⚠️ *Roadmap:* la pantalla visual `AgendaScreen` aún no está registrada en el navegador de la app; la lógica de agregación ya está integrada a la API y a las pruebas
 
 ### 🔒 Integración con Google Calendar (Android)
 - OAuth 2.0 con PKCE (`src/drive/googleAuth.ts`)
