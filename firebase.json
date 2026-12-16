@@ -6,6 +6,14 @@
     "auth": { "port": 9099 }, "functions": { "port": 5001 }, "pubsub": { "port": 8085 },
     "firestore": { "port": 8080 }, "storage": { "port": 9199 },
     "ui": { "enabled": true, "port": 4000 }, "singleProjectMode": true
-  }
+  },
+  "functionsIgnore": [
+    "**/node_modules/**",
+    "**/.git/**",
+    "**/lib.test*",
+    "apps/**",
+    "shared/**",
+    "web/**"
+  ]
 }
 

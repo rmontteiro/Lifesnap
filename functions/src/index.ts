@@ -1,5 +1,5 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
-import { getFirestore, type DocumentSnapshot } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore, type DocumentSnapshot } from 'firebase-admin/firestore';
 declare namespace FirebaseFirestore {
   export type { DocumentSnapshot };
 }
@@ -109,6 +109,71 @@ export const listDemoDocuments = onCall(async request => {
     createdAt: d.get('createdAt') ?? null
   }));
   return { documents: docs };
+});
+
+// Confirmed events for the agenda view. Includes the extraction payload so the
+// client can render title/date/category without N+1 document fetches.
+export const listDemoEvents = onCall(async request => {
+  const { fid } = await authorize(request.auth?.uid, request.data?.fid);
+  const snap = await db.collection(`families/${fid}/events`).limit(200).get();
+  const events = snap.docs
+    .filter((d: DocumentSnapshot) => d.get('status') === 'confirmed')
+    .map((d: DocumentSnapshot) => ({
+      id: d.id,
+      title: d.get('title') ?? '',
+      dueDate: d.get('dueDate') ?? '',
+      category: d.get('category') ?? null,
+      amountMinor: d.get('amountMinor') ?? null,
+      currency: d.get('currency') ?? null,
+      assigneeHint: d.get('assigneeHint') ?? null,
+      sourceDocumentId: d.get('sourceDocumentId') ?? d.id,
+    }));
+  return { events };
+});
+
+// Google Calendar integration (mirrors the HTML prototype's gcalImport):
+// stores imported events under families/{fid}/gcalEvents so they show up in
+// every member's agenda alongside locally confirmed events.
+export const importGoogleCalendarEvents = onCall(async request => {
+  const { fid } = await authorize(request.auth?.uid, request.data?.fid);
+  const raw = request.data?.events;
+  if (!Array.isArray(raw)) throw new HttpsError('invalid-argument', 'events must be an array.');
+  const dateRe = /^\d{4}-\d{2}-\d{2}$/;
+  const incoming = raw
+    .filter((e: unknown) => {
+      const ev = e as Record<string, unknown>;
+      return typeof ev.gcalId === 'string' && ev.gcalId.length <= 128 &&
+        typeof ev.summary === 'string' && dateRe.test(String(ev.date));
+    })
+    .slice(0, 200);
+  const col = db.collection(`families/${fid}/gcalEvents`);
+  let imported = 0;
+  for (const ev of incoming) {
+    await col.doc(String(ev.gcalId)).set({
+      gcalId: String(ev.gcalId),
+      summary: String(ev.summary).slice(0, 300),
+      date: String(ev.date),
+      startTz: typeof ev.startTz === 'string' ? ev.startTz : null,
+      htmlLink: typeof ev.htmlLink === 'string' ? ev.htmlLink : null,
+      source: 'gcal',
+      importedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    imported++;
+  }
+  return { imported };
+});
+
+export const listGcalEvents = onCall(async request => {
+  const { fid } = await authorize(request.auth?.uid, request.data?.fid);
+  const snap = await db.collection(`families/${fid}/gcalEvents`).limit(200).get();
+  return {
+    events: snap.docs.map((d: DocumentSnapshot) => ({
+      id: d.id,
+      summary: d.get('summary') ?? '',
+      date: d.get('date') ?? '',
+      source: d.get('source') ?? 'gcal',
+    })),
+  };
 });
 
 
