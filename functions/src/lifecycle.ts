@@ -137,7 +137,7 @@ const errorCodeOf = (error: unknown): string => {
 
 async function deleteStoragePrefix(bucketName: string, prefix: string): Promise<void> {
   const [files] = await getStorage().bucket(bucketName).getFiles({ prefix });
-  await Promise.all(files.map((file: { delete: (o: unknown) => Promise<unknown> }) => file.delete({ ignoreNotFound: true })));
+  await Promise.all(files.map(file => file.delete({ ignoreNotFound: true })));
 }
 
 /** Claims and idempotently cleans one durable deletion job. Failures remain queued for the scheduled retry sweep. */
