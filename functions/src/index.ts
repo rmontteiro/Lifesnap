@@ -6,6 +6,11 @@ declare namespace FirebaseFirestore {
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { defineSecret, defineString } from 'firebase-functions/params';
+import * as logger from 'firebase-functions/logger';
+import { getStorage } from 'firebase-admin/storage';
+import { GoogleGenAI } from '@google/genai';
+import { DEFAULT_GEMINI_MODEL, MAX_INLINE_BYTES, MAX_TEXT_CHARS, SUPPORTED_MIME_TYPES, emptyExtraction, extractWithGemini, type ExtractionInput, type GenerateContentClient } from './extractor';
 import { isExtractionV1, type ExtractionV1 } from '@lifesnap/shared';
 import { cleanupDeletionCascade, commitExtractionIfCurrent, confirmIfCurrent, markDeletingIfCurrent, retryPendingDeletionCleanup } from './lifecycle';
 
@@ -38,21 +43,59 @@ function currentGeneration(snapshot: FirebaseFirestore.DocumentSnapshot): number
   if (!Number.isSafeInteger(generation) || generation < 0) throw new HttpsError('failed-precondition', 'Invalid document generation.');
   return generation;
 }
-function extractionForDemo(): ExtractionV1 {
-  return {
-    schemaVersion: 1,
-    category: { value: 'other', uncertainty: 'high' },
-    title: { value: null, uncertainty: 'missing' },
-    dueDate: { value: null, uncertainty: 'missing' },
-    amountMinor: { value: null, uncertainty: 'missing' },
-    currency: { value: null, uncertainty: 'missing' },
-    assigneeHint: { value: null, uncertainty: 'missing' },
-    action: { value: null, uncertainty: 'missing' }
-  };
+const geminiApiKey = defineSecret('GEMINI_API_KEY');
+const geminiModel = defineString('GEMINI_MODEL', { default: DEFAULT_GEMINI_MODEL });
+let geminiClient: { key: string; client: GoogleGenAI } | null = null;
+
+function configuredGeminiKey(): string | null {
+  try {
+    const key = geminiApiKey.value();
+    return typeof key === 'string' && key.trim() ? key.trim() : null;
+  } catch {
+    return null;
+  }
 }
 
-// Deterministic fake extractor only. No external AI, network calls, or real document data.
-export const extractDemo = onCall(async request => {
+async function resolveInput(fid: string, did: string, text: unknown): Promise<ExtractionInput | null> {
+  if (text !== undefined && text !== null) {
+    if (typeof text !== 'string' || !text.trim()) throw new HttpsError('invalid-argument', 'Text must be a non-empty string.');
+    if (text.length > MAX_TEXT_CHARS) throw new HttpsError('invalid-argument', `Text is limited to ${MAX_TEXT_CHARS} characters.`);
+    return { kind: 'text', text };
+  }
+  const file = getStorage().bucket().file(`families/${fid}/documents/${did}/original`);
+  const [exists] = await file.exists();
+  if (!exists) return null;
+  const [metadata] = await file.getMetadata();
+  const mimeType = String(metadata.contentType ?? '').toLowerCase();
+  const size = Number(metadata.size ?? 0);
+  if (!SUPPORTED_MIME_TYPES.has(mimeType)) throw new HttpsError('failed-precondition', 'Unsupported file type.');
+  if (!Number.isFinite(size) || size <= 0 || size > MAX_INLINE_BYTES) throw new HttpsError('failed-precondition', 'File is empty or too large.');
+  const [bytes] = await file.download();
+  return { kind: 'file', bytes, mimeType };
+}
+
+async function extract(fid: string, did: string, text: unknown): Promise<ExtractionV1> {
+  const key = configuredGeminiKey();
+  // Without a configured key (emulators, tests) the deterministic empty extraction is used,
+  // so the person fills the fields by hand. No external call is made in that case.
+  if (!key) return emptyExtraction();
+  const input = await resolveInput(fid, did, text);
+  if (!input) return emptyExtraction();
+  if (!geminiClient || geminiClient.key !== key) geminiClient = { key, client: new GoogleGenAI({ apiKey: key }) };
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+  try {
+    return await extractWithGemini(geminiClient.client as unknown as GenerateContentClient, geminiModel.value(), input, today);
+  } catch (error) {
+    // Never log document content; only the error class/status.
+    const status = (error as { status?: unknown })?.status;
+    logger.warn('gemini extraction failed', { status: typeof status === 'number' ? status : 'unknown' });
+    throw new HttpsError('unavailable', 'Could not read the document right now. Try again or fill it in manually.');
+  }
+}
+
+// Extracts with Gemini when GEMINI_API_KEY is configured; otherwise returns an empty extraction.
+// Input: optional `text` (typed document) or the Storage object families/{fid}/documents/{did}/original.
+export const extractDemo = onCall({ secrets: [geminiApiKey] }, async request => {
   const { uid, fid } = await authorize(request.auth?.uid, request.data?.fid);
   checkDocumentId(request.data?.did);
   const familyRef = db.doc(`families/${fid}`);
@@ -61,8 +104,8 @@ export const extractDemo = onCall(async request => {
   const initial = await documentRef.get();
   const expectedGeneration = currentGeneration(initial);
   if (!['uploading', 'extracting', 'pending'].includes(initial.get('status'))) throw new HttpsError('failed-precondition', 'Document cannot be processed.');
-  const extraction = extractionForDemo();
-  if (!isExtractionV1(extraction)) throw new HttpsError('internal', 'Invalid demo extraction.');
+  const extraction = await extract(fid, documentRef.id, request.data?.text);
+  if (!isExtractionV1(extraction)) throw new HttpsError('internal', 'Invalid extraction.');
   await commitExtractionIfCurrent({ familyRef, memberRef, documentRef, expectedGeneration, extraction });
   return { did: documentRef.id, status: 'pending', generation: expectedGeneration, extraction };
 });

@@ -27,10 +27,12 @@ async function call<T>(name: string, data: Record<string, unknown>): Promise<T> 
 }
 
 export const api = {
-  extractDemo: (did: string) =>
+  // With `text`, Gemini reads the typed document; without it, the backend reads the uploaded
+  // file at families/{fid}/documents/{did}/original (or returns empty fields to fill by hand).
+  extractDemo: (did: string, text?: string) =>
     call<{ did: string; status: string; generation: number; extraction: ExtractionV1 }>(
       'extractDemo',
-      { fid: DEMO_FAMILY_ID, did }
+      text ? { fid: DEMO_FAMILY_ID, did, text } : { fid: DEMO_FAMILY_ID, did }
     ),
   confirmDemo: (did: string, reviewedUncertainFields: string[], assigneeUid: string) =>
     call<ConfirmedEventV1 & { generation?: number }>('confirmDemo', {

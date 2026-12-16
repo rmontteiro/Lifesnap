@@ -2,14 +2,14 @@ Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cace
 Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
 This is the Google Pub/Sub fake.
 Implementation may be incomplete or differ from the real system.
-Dec 16, 2026 6:45:14 PM com.google.cloud.pubsub.testing.v1.Main main
+Dec 16, 2026 6:48:28 PM com.google.cloud.pubsub.testing.v1.Main main
 INFO: IAM integration is disabled. IAM policy methods and ACL checks are not supported
 SLF4J(W): No SLF4J providers were found.
 SLF4J(W): Defaulting to no-operation (NOP) logger implementation
 SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
-Dec 16, 2026 6:45:15 PM com.google.cloud.pubsub.testing.v1.Main main
+Dec 16, 2026 6:48:29 PM com.google.cloud.pubsub.testing.v1.Main main
 INFO: Server started, listening on 8085
-Dec 16, 2026 6:45:21 PM io.gapi.emulators.netty.HttpVersionRoutingHandler channelRead
+Dec 16, 2026 6:48:35 PM io.gapi.emulators.netty.HttpVersionRoutingHandler channelRead
 INFO: Detected HTTP/2 connection.
 *** shutting down gRPC server since JVM is shutting down
 *** server shut down

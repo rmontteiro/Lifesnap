@@ -14,3 +14,7 @@ coverage/
 
 # Compiled Cloud Functions output
 functions/lib/
+
+# Firebase local secrets (GEMINI_API_KEY etc.)
+.secret.local
+functions/.secret.local
