@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { canConfirm, highUncertaintyFields, type Category, type ExtractionV1 } from '@lifesnap/shared';
-import { api, type DemoMember } from '../api';
+import { api, isSubscriptionRequired, type DemoMember, type RecordForAnalysis } from '../api';
 
 const CATEGORIES: { value: Category; label: string }[] = [
   { value: 'bill', label: 'Conta' },
@@ -32,6 +32,7 @@ const FIELD_LABELS: Record<string, string> = {
 
 export default function ReviewScreen({ route, navigation }: any) {
   const did: string = route?.params?.did ?? `doc-${Date.now()}`;
+  const record: RecordForAnalysis | undefined = route?.params?.record;
   const [extraction, setExtraction] = useState<ExtractionV1 | null>(null);
   const [members, setMembers] = useState<DemoMember[]>([]);
   const [assigneeUid, setAssigneeUid] = useState<string | null>(null);
@@ -43,12 +44,17 @@ export default function ReviewScreen({ route, navigation }: any) {
     let cancelled = false;
     (async () => {
       try {
-        const [res, mems] = await Promise.all([api.extractDemo(did), api.listMembers()]);
+        const analysis = record ? api.analyzeRecord(record) : api.extractDemo(did);
+        const [res, mems] = await Promise.all([analysis, api.listMembers()]);
         if (cancelled) return;
         setExtraction(res.extraction);
         setMembers(mems.members);
         if (mems.members.length === 1) setAssigneeUid(mems.members[0].uid);
       } catch (e: any) {
+        if (isSubscriptionRequired(e)) {
+          if (!cancelled) navigation.replace('Subscription');
+          return;
+        }
         Alert.alert('Não foi possível extrair', e?.message ?? 'Rode os emuladores do Firebase.');
       } finally {
         if (!cancelled) setLoading(false);
@@ -57,7 +63,7 @@ export default function ReviewScreen({ route, navigation }: any) {
     return () => {
       cancelled = true;
     };
-  }, [did]);
+  }, [did, record, navigation]);
 
   const uncertainFields = useMemo(
     () => (extraction ? highUncertaintyFields(extraction) : []),
