@@ -150,6 +150,12 @@ export default function HomeScreen({ navigation }: { navigation: any }) {
         >
           <Text style={styles.secondaryBtnText}>Família</Text>
         </Pressable>
+        <Pressable
+          style={styles.secondaryBtn}
+          onPress={() => navigation.navigate('Backup')}
+        >
+          <Text style={styles.secondaryBtnText}>Drive</Text>
+        </Pressable>
       </View>
     </SafeAreaView>
   );
