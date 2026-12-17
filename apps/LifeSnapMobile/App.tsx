@@ -11,7 +11,7 @@ import SubscriptionScreen from './src/screens/SubscriptionScreen';
 import CaptureScreen from './src/screens/CaptureScreen';
 import SignInScreen from './src/screens/SignInScreen';
 import { useAuthUser } from './src/auth/useAuthUser';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 
 const Stack = createNativeStackNavigator();
 
@@ -27,7 +27,18 @@ const theme = {
 };
 
 export default function App() {
-  const { loading, user } = useAuthUser();
+  const { loading, user, error } = useAuthUser();
+  if (error) {
+    return (
+      <View style={{ flex: 1, backgroundColor: '#0f1220', justifyContent: 'center', padding: 28 }}>
+        <Text style={{ color: '#fff', fontSize: 22, fontWeight: '700' }}>LifeSnap</Text>
+        <Text style={{ color: '#d6d9e6', fontSize: 15, lineHeight: 22, marginTop: 16 }}>
+          Esta versão de teste ainda não está ligada ao servidor do LifeSnap. Instale a próxima versão de teste.
+        </Text>
+        <Text style={{ color: '#9aa0b4', fontSize: 12, marginTop: 16 }}>Código: {error}</Text>
+      </View>
+    );
+  }
   if (loading) {
     return (
       <View style={{ flex: 1, backgroundColor: '#0f1220', justifyContent: 'center' }}>

@@ -54,8 +54,10 @@ function createAuth(firebaseApp: FirebaseApp): Auth {
     if (rn.getReactNativePersistence) {
       return initializeAuth(firebaseApp, { persistence: rn.getReactNativePersistence(AsyncStorage) });
     }
-  } catch {
-    // Already initialized (fast refresh): fall back to the existing instance.
+  } catch (e: any) {
+    // Only "already initialized" (fast refresh) falls back to the existing
+    // instance; a bad config (e.g. auth/invalid-api-key) must surface.
+    if (e?.code !== 'auth/already-initialized') throw e;
   }
   return getAuth(firebaseApp);
 }
