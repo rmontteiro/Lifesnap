@@ -2,6 +2,7 @@ import React from 'react';
 import { NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import HomeScreen from './src/screens/HomeScreen';
+import AgendaScreen from './src/screens/AgendaScreen';
 import ReviewScreen from './src/screens/ReviewScreen';
 import SummaryScreen from './src/screens/SummaryScreen';
 import FamilyScreen from './src/screens/FamilyScreen';
@@ -48,6 +49,7 @@ export default function App() {
         <Stack.Screen name="Home" component={HomeScreen} options={{ headerShown: false }} />
         <Stack.Screen name="Capture" component={CaptureScreen} options={{ title: 'Registrar' }} />
         <Stack.Screen name="Review" component={ReviewScreen} options={{ title: 'Revisão' }} />
+        <Stack.Screen name="Agenda" component={AgendaScreen} options={{ title: 'Agenda' }} />
         <Stack.Screen name="Summary" component={SummaryScreen} options={{ title: 'Resumo' }} />
         <Stack.Screen name="Family" component={FamilyScreen} options={{ title: 'Família' }} />
         <Stack.Screen name="Backup" component={BackupScreen} options={{ title: 'Google Drive' }} />

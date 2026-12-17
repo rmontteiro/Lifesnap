@@ -16,6 +16,8 @@ export interface AgendaEvent {
   amountMinor?: number | null;
   currency?: string | null;
   assigneeHint?: string | null;
+  /** What the person has to do (e.g. "Pagar", "Levar documento"). */
+  action?: string | null;
   /** Where the event came from: local document or Google Calendar import. */
   source?: 'document' | 'gcal' | string;
 }
@@ -201,4 +203,75 @@ export function collectAgendaEvents(input: {
   }
 
   return { dated, undated };
+}
+
+/** Confirmed records stored on the phone (see records/localRecords.ts). */
+export interface AgendaRecordInput {
+  id: string;
+  title: string;
+  dueDate: string;
+  category?: string | null;
+  amountMinor?: number | null;
+  currency?: string | null;
+  assigneeHint?: string | null;
+  action?: string | null;
+}
+
+/** Turns the confirmed records saved on the phone into agenda events. */
+export function recordsToAgendaEvents(records: AgendaRecordInput[]): { dated: AgendaEvent[]; undated: AgendaEvent[] } {
+  const dated: AgendaEvent[] = [];
+  const undated: AgendaEvent[] = [];
+  for (const r of records) {
+    const ev: AgendaEvent = {
+      id: r.id,
+      title: r.title || 'Registro',
+      date: r.dueDate ?? '',
+      category: r.category ?? null,
+      amountMinor: r.amountMinor ?? null,
+      currency: r.currency ?? null,
+      assigneeHint: r.assigneeHint ?? null,
+      action: r.action ?? null,
+      source: 'record',
+    };
+    if (/^\d{4}-\d{2}-\d{2}$/.test(ev.date) && !Number.isNaN(fromDateIso(ev.date).getTime())) dated.push(ev);
+    else undated.push(ev);
+  }
+  return { dated, undated };
+}
+
+/** Dated events before today, oldest first (things that may have been missed). */
+export function overdueEvents(events: AgendaEvent[], today: Date): AgendaEvent[] {
+  const todayIso = toDateIso(today);
+  return events.filter(e => e.date && e.date < todayIso).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+const CATEGORY_LABELS: Record<string, string> = {
+  bill: 'Conta',
+  prescription: 'Receita',
+  school: 'Escola',
+  other: 'Outro',
+};
+
+export function categoryLabel(category?: string | null): string | null {
+  if (!category) return null;
+  return CATEGORY_LABELS[category] ?? category;
+}
+
+/** "R$ 120,50" from an amount in cents. */
+export function formatAmount(amountMinor?: number | null, currency?: string | null): string | null {
+  if (amountMinor === null || amountMinor === undefined) return null;
+  const value = (amountMinor / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const symbol = !currency || currency === 'BRL' ? 'R$' : currency;
+  return `${symbol} ${value}`;
+}
+
+const WEEKDAYS_PT = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+
+/** "Hoje", "Amanhã" or "Quarta, 18/12". */
+export function dayLabel(iso: string, today: Date): string {
+  const todayIso = toDateIso(today);
+  if (iso === todayIso) return 'Hoje';
+  if (iso === toDateIso(addDays(today, 1))) return 'Amanhã';
+  const d = fromDateIso(iso);
+  return `${WEEKDAYS_PT[d.getDay()]}, ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
