@@ -109,7 +109,7 @@ async function extract(uid: string, fid: string, did: string, text: unknown): Pr
 // Only the AI request reaches the server; the rest of each record stays on the phone.
 // ---------------------------------------------------------------------------
 const billingMode = defineString('BILLING_MODE', { default: 'play' });
-const playPackageName = defineString('PLAY_PACKAGE_NAME', { default: 'com.lifesnapmobile' });
+const playPackageName = defineString('PLAY_PACKAGE_NAME', { default: 'lifesnap.apt' });
 const playProducts = defineString('PLAY_SUBSCRIPTION_PRODUCTS', { default: SUBSCRIPTION_PRODUCT_IDS.join(',') });
 // Safety ceiling per person per day, above every plan's normal use (Gold = 750/month ≈ 25/day).
 const aiDailyLimit = defineInt('AI_DAILY_LIMIT', { default: 100 });

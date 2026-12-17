@@ -79,7 +79,7 @@ android {
 
     namespace "com.lifesnapmobile"
     defaultConfig {
-        applicationId "com.lifesnapmobile"
+        applicationId "lifesnap.apt"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // CI passes -PLIFESNAP_VERSION_CODE=<n>; every upload to Play needs a higher number.
