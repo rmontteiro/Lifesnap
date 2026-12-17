@@ -68,15 +68,23 @@ jobs:
       - name: Write upload keystore
         env:
           KS: ${{ secrets.LIFESNAP_UPLOAD_KEYSTORE_BASE64 }}
-        run: echo "$KS" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          STORE_PW: ${{ secrets.LIFESNAP_UPLOAD_STORE_PASSWORD }}
+          KEY_PW: ${{ secrets.LIFESNAP_UPLOAD_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.LIFESNAP_UPLOAD_KEY_ALIAS }}
+        run: |
+          echo "$KS" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/upload.jks"
+          # Secrets pasted from a text editor often end with a line break: drop it.
+          trim() { printf '%s' "$1" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'; }
+          {
+            echo "ORG_GRADLE_PROJECT_LIFESNAP_UPLOAD_STORE_PASSWORD=$(trim "$STORE_PW")"
+            echo "ORG_GRADLE_PROJECT_LIFESNAP_UPLOAD_KEY_PASSWORD=$(trim "$KEY_PW")"
+            echo "ORG_GRADLE_PROJECT_LIFESNAP_UPLOAD_KEY_ALIAS=$(trim "$KEY_ALIAS")"
+          } >> "$GITHUB_ENV"
 
       - name: Build signed bundle
         working-directory: apps/LifeSnapMobile/android
         env:
           ORG_GRADLE_PROJECT_LIFESNAP_UPLOAD_STORE_FILE: ${{ runner.temp }}/upload.jks
-          ORG_GRADLE_PROJECT_LIFESNAP_UPLOAD_STORE_PASSWORD: ${{ secrets.LIFESNAP_UPLOAD_STORE_PASSWORD }}
-          ORG_GRADLE_PROJECT_LIFESNAP_UPLOAD_KEY_ALIAS: ${{ secrets.LIFESNAP_UPLOAD_KEY_ALIAS }}
-          ORG_GRADLE_PROJECT_LIFESNAP_UPLOAD_KEY_PASSWORD: ${{ secrets.LIFESNAP_UPLOAD_KEY_PASSWORD }}
           ORG_GRADLE_PROJECT_LIFESNAP_VERSION_CODE: ${{ github.run_number }}
           ORG_GRADLE_PROJECT_LIFESNAP_VERSION_NAME: ${{ inputs.version_name }}
         run: ./gradlew --no-daemon bundleRelease
