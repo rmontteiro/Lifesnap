@@ -73,7 +73,7 @@ Play Console; o servidor conhece apenas as cotas (`functions/src/plans.ts`).
 
 | Parâmetro | Padrão | O que é |
 |---|---|---|
-| `PLAY_PACKAGE_NAME` | `com.lifesnapmobile` | nome do pacote Android |
+| `PLAY_PACKAGE_NAME` | `lifesnap.apt` | nome do pacote Android |
 | `PLAY_SUBSCRIPTION_PRODUCTS` | os 4 planos + `lifesnap_familia_membro` | IDs de assinatura aceitos, separados por vírgula |
 | `PLAY_RTDN_TOPIC` | `play-billing` | tópico Pub/Sub das notificações da Play |
 | `AI_DAILY_LIMIT` | `100` | teto de segurança por pessoa por dia, acima do uso normal de qualquer plano |

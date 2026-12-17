@@ -28,7 +28,7 @@ Google para continuar."
 2. Google Cloud Console (mesmo projeto) → Credenciais:
    - copiar o **ID do cliente da Web** criado pelo Firebase e definir
      `GOOGLE_WEB_CLIENT_ID` no build do app (lido pelo `babel.config.js`);
-   - criar um cliente OAuth **Android** com o pacote `com.lifesnapmobile` e o
+   - criar um cliente OAuth **Android** com o pacote `lifesnap.apt` e o
      SHA-1 do certificado de upload **e** o SHA-1 da "Chave de assinatura do app"
      do Play Console (Play Console → Configuração → Integridade do app).
 3. Tela de consentimento OAuth: nome LifeSnap, e-mail de suporte, link da

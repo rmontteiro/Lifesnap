@@ -63,7 +63,7 @@ disponível (ainda depende da conta de comerciante do Google Payments).
 ## 5. Firebase e Google Cloud (conta do Robson)
 
 1. **Firebase Console** → criar/abrir o projeto de produção → adicionar app
-   Android com pacote `com.lifesnapmobile`.
+   Android com pacote `lifesnap.apt`.
 2. Firebase → Configurações do projeto → app Android → **Adicionar impressão
    digital**: cadastrar os dois SHA-1 e SHA-256:
    - da chave de upload (passo 1, SHA-1 `B4:80:3D:71:…:ED:E0`);
