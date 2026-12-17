@@ -4,11 +4,14 @@ declare const process: {
 
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import {
+  initializeAuth,
   getAuth,
   connectAuthEmulator,
   signInAnonymously,
   type Auth,
+  type Persistence,
 } from 'firebase/auth';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   getFunctions,
   connectFunctionsEmulator,
@@ -37,10 +40,30 @@ export function getFirebaseApp(): FirebaseApp {
   return app;
 }
 
+/**
+ * Keeps the login on the phone between app launches. The React Native build
+ * of firebase/auth exports getReactNativePersistence, but the default type
+ * definitions do not declare it, so it is loaded through require.
+ */
+function createAuth(firebaseApp: FirebaseApp): Auth {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const rn = require('firebase/auth') as {
+      getReactNativePersistence?: (storage: typeof AsyncStorage) => Persistence;
+    };
+    if (rn.getReactNativePersistence) {
+      return initializeAuth(firebaseApp, { persistence: rn.getReactNativePersistence(AsyncStorage) });
+    }
+  } catch {
+    // Already initialized (fast refresh): fall back to the existing instance.
+  }
+  return getAuth(firebaseApp);
+}
+
 export function getFirebaseAuth(): Auth {
   if (!auth) {
-    auth = getAuth(getFirebaseApp());
-    if (process.env.LIFESNAP_USE_EMULATORS === 'true') {
+    auth = createAuth(getFirebaseApp());
+    if (usingEmulators()) {
       const host = process.env.LIFESNAP_EMULATOR_HOST ?? 'localhost';
       connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });
     }
@@ -51,7 +74,7 @@ export function getFirebaseAuth(): Auth {
 export function getFirebaseFunctions(): Functions {
   if (!functions) {
     functions = getFunctions(getFirebaseApp(), 'us-central1');
-    if (process.env.LIFESNAP_USE_EMULATORS === 'true') {
+    if (usingEmulators()) {
       const host = process.env.LIFESNAP_EMULATOR_HOST ?? 'localhost';
       connectFunctionsEmulator(functions, host, 5001);
     }
@@ -59,9 +82,27 @@ export function getFirebaseFunctions(): Functions {
   return functions;
 }
 
+export class NotSignedInError extends Error {
+  constructor() {
+    super('Entre com sua conta Google para continuar.');
+  }
+}
+
+/** True when the app talks to the local Firebase emulators (development only). */
+export function usingEmulators(): boolean {
+  return process.env.LIFESNAP_USE_EMULATORS === 'true';
+}
+
+/**
+ * Returns the uid of the signed-in user. In production the user must have
+ * signed in with Google (see auth/googleAccount.ts). Only with the emulators
+ * a temporary anonymous session is created, so development works offline.
+ */
 export async function ensureSignedIn(): Promise<string> {
   const a = getFirebaseAuth();
+  await a.authStateReady();
   if (a.currentUser) return a.currentUser.uid;
+  if (!usingEmulators()) throw new NotSignedInError();
   const cred = await signInAnonymously(a);
   return cred.user.uid;
 }

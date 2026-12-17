@@ -13,6 +13,7 @@ module.exports = {
           'FIREBASE_APP_ID',
           'LIFESNAP_USE_EMULATORS',
           'LIFESNAP_EMULATOR_HOST',
+          'GOOGLE_WEB_CLIENT_ID',
         ],
       },
     ],
