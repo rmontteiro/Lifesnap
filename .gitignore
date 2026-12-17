@@ -21,3 +21,6 @@ functions/.secret.local
 
 # Firebase emulator logs
 *-debug.log
+
+# Android upload key (never commit)
+*.jks

@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Assinaturas e análises avulsas pelo Google Play Billing -->
+    <uses-permission android:name="com.android.vending.BILLING" />
     <!-- Captura de documentos: câmera e galeria -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
