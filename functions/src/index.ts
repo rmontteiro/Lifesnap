@@ -9,7 +9,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { defineInt, defineSecret, defineString } from 'firebase-functions/params';
 import { onMessagePublished } from 'firebase-functions/v2/pubsub';
 import { GoogleAuth } from 'google-auth-library';
-import { ANDROID_PUBLISHER_SCOPE, PlayApiError, createPlayApi, isEntitlementActive, refreshFromNotification, subscriptionDocPath, verifyAndStore, type PlayApi } from './billing';
+import { ANDROID_PUBLISHER_SCOPE, PlayApiError, ReviewerCodeError, createPlayApi, isEntitlementActive, redeemReviewerCode, refreshFromNotification, subscriptionDocPath, verifyAndStore, type PlayApi } from './billing';
 import { InvalidRecordError, parseRecordInput, quotaDay } from './analyze';
 import * as logger from 'firebase-functions/logger';
 import { getStorage } from 'firebase-admin/storage';
@@ -181,6 +181,32 @@ export const getSubscriptionStatus = onCall(async request => {
     expiryTimeMillis: (data?.expiryTimeMillis as number | undefined) ?? null,
     state: (data?.state as string | undefined) ?? null
   };
+});
+
+const reviewerAccessCode = defineSecret('REVIEWER_ACCESS_CODE');
+
+/**
+ * Google Play reviewers type the code from Play Console (Login details) to use the AI without
+ * paying. The code is only in the REVIEWER_ACCESS_CODE secret; see docs/subscription-and-server-ai.md.
+ */
+export const redeemReviewerAccess = onCall({ secrets: [reviewerAccessCode] }, async request => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Authentication required.');
+  let configured: string | null = null;
+  try {
+    configured = reviewerAccessCode.value() || null;
+  } catch {
+    configured = null;
+  }
+  try {
+    return await redeemReviewerCode({ db, uid, code: request.data?.code, configuredCode: configured, day: quotaDay(Date.now()) });
+  } catch (error) {
+    if (error instanceof ReviewerCodeError) {
+      if (error.reason === 'too-many-attempts') throw new HttpsError('resource-exhausted', 'Too many attempts. Try again tomorrow.', { reason: error.reason });
+      throw new HttpsError('permission-denied', 'Invalid access code.', { reason: error.reason });
+    }
+    throw error;
+  }
 });
 
 /** Called by the app after a Google Play purchase, and on "restore purchases". */

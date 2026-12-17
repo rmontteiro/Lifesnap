@@ -58,6 +58,9 @@ export const api = {
   // Send the Google Play purchase token after buying (or when restoring purchases).
   verifyPlaySubscription: (purchaseToken: string) =>
     call<Omit<SubscriptionStatus, 'required'>>('verifyPlaySubscription', { purchaseToken }),
+  // Access code for Google Play reviewers (given in Play Console); the server checks it.
+  redeemReviewerAccess: (code: string) =>
+    call<Omit<SubscriptionStatus, 'required'>>('redeemReviewerAccess', { code }),
   // With `text`, Gemini reads the typed document; without it, the backend reads the uploaded
   // file at families/{fid}/documents/{did}/original (or returns empty fields to fill by hand).
   extractDemo: (did: string, text?: string) =>
