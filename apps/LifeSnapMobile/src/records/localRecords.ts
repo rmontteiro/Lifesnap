@@ -49,3 +49,14 @@ export async function deleteLocalRecord(id: string): Promise<void> {
   const remaining = (await listLocalRecords()).filter(r => r.id !== id);
   await AsyncStorage.setItem(KEY, JSON.stringify(remaining));
 }
+
+/** Adds records that are not on the phone yet (used by the Drive restore). Returns how many were added. */
+export async function mergeLocalRecords(incoming: LocalRecord[]): Promise<number> {
+  const current = await listLocalRecords();
+  const known = new Set(current.map(r => r.id));
+  const added = incoming.filter(r => r && typeof r.id === 'string' && !known.has(r.id));
+  if (added.length === 0) return 0;
+  const all = [...current, ...added].sort((a, b) => (b.confirmedAt ?? '').localeCompare(a.confirmedAt ?? ''));
+  await AsyncStorage.setItem(KEY, JSON.stringify(all));
+  return added.length;
+}

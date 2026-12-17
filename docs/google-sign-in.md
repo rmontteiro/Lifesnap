@@ -35,3 +35,21 @@ Google para continuar."
    política de privacidade.
 
 Sem o SHA-1 correto o Android devolve `DEVELOPER_ERROR` e o login falha.
+
+## Backup no Google Drive
+
+O backup usa a mesma conta Google do login. Na tela "Drive", o botão "Ligar
+backup no Drive" pede só a permissão `drive.file` (o app vê apenas os arquivos
+que ele mesmo criou). Essa permissão é "não sensível" no Google, então não exige
+a auditoria de segurança das permissões restritas do Drive.
+
+- Pasta: `Lifesnap_db/<ano>/<mês>/registro_<id>.json` no Drive da própria pessoa.
+- Envia só registros novos ou alterados; um registro apagado no celular também
+  sai do backup.
+- Roda sozinho depois de cada registro confirmado (se o backup estiver ligado)
+  e pelo botão "Fazer backup agora".
+- "Restaurar do Drive" traz para o celular os registros que faltam (celular novo
+  ou app reinstalado) e nunca sobrescreve o que já está no celular.
+
+Na tela de consentimento OAuth do Google Cloud, adicione o escopo
+`https://www.googleapis.com/auth/drive.file`.

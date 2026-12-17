@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { canConfirm, highUncertaintyFields, type Category, type ExtractionV1 } from '@lifesnap/shared';
 import { saveConfirmedRecord } from '../records/localRecords';
+import { backupIfEnabled } from '../drive/autoBackup';
 import { serverLimitMessage } from '../capture/recordPayload';
 import { ensureSignedIn } from '../firebase';
 import { api, isSubscriptionRequired, type DemoMember, type RecordForAnalysis } from '../api';
@@ -127,6 +128,7 @@ export default function ReviewScreen({ route, navigation }: any) {
           id: did, source: record.kind, extraction, reviewedUncertainFields: uncertainFields,
           assigneeUid, confirmedBy: uid,
         });
+        backupIfEnabled();
       } else {
         await api.confirmDemo(did, uncertainFields, assigneeUid);
       }

@@ -37,3 +37,12 @@ export {
   countEntries,
 } from './sqliteIndex';
 export type { DriveIndexEntry } from './sqliteIndex';
+export {
+  DRIVE_FILE_SCOPE,
+  hasDriveAccess,
+  requestDriveAccess,
+  getDriveAccessToken,
+  driveAccountEmail,
+} from './driveAccess';
+export { backupRecords, restoreRecords, lastBackupAt, RECORD_KEY_PREFIX } from './recordBackup';
+export type { BackupResult } from './recordBackup';
