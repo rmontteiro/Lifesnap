@@ -149,24 +149,32 @@ export default function HomeScreen({ navigation }: { navigation: any }) {
         <Pressable style={styles.captureBtn} onPress={onCapture}>
           <Text style={styles.captureBtnText}>📷 Registrar</Text>
         </Pressable>
-        <Pressable
-          style={styles.secondaryBtn}
-          onPress={() => navigation.navigate('Summary')}
-        >
-          <Text style={styles.secondaryBtnText}>Resumo da manhã</Text>
-        </Pressable>
-        <Pressable
-          style={styles.secondaryBtn}
-          onPress={() => navigation.navigate('Family', { members })}
-        >
-          <Text style={styles.secondaryBtnText}>Família</Text>
-        </Pressable>
-        <Pressable
-          style={styles.secondaryBtn}
-          onPress={() => navigation.navigate('Backup')}
-        >
-          <Text style={styles.secondaryBtnText}>Drive</Text>
-        </Pressable>
+        <View style={styles.secondaryRow}>
+          <Pressable
+            style={styles.secondaryBtn}
+            onPress={() => navigation.navigate('Agenda')}
+          >
+            <Text style={styles.secondaryBtnText}>Agenda</Text>
+          </Pressable>
+          <Pressable
+            style={styles.secondaryBtn}
+            onPress={() => navigation.navigate('Summary')}
+          >
+            <Text style={styles.secondaryBtnText}>Resumo</Text>
+          </Pressable>
+          <Pressable
+            style={styles.secondaryBtn}
+            onPress={() => navigation.navigate('Family', { members })}
+          >
+            <Text style={styles.secondaryBtnText}>Família</Text>
+          </Pressable>
+          <Pressable
+            style={styles.secondaryBtn}
+            onPress={() => navigation.navigate('Backup')}
+          >
+            <Text style={styles.secondaryBtnText}>Drive</Text>
+          </Pressable>
+        </View>
       </View>
     </SafeAreaView>
   );
@@ -223,7 +231,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   captureBtnText: { color: '#fff', fontSize: 17, fontWeight: '800' },
+  secondaryRow: { flexDirection: 'row', gap: 6 },
   secondaryBtn: {
+    flex: 1,
     backgroundColor: '#2d355c',
     borderRadius: 12,
     paddingVertical: 10,
