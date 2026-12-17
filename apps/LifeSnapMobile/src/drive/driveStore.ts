@@ -8,7 +8,7 @@
  *             └── <key>.json
  *
  * Every document is uploaded as a standalone JSON file and its location is
- * indexed locally in SQLite (see sqliteIndex.ts), so reads resolve the Drive
+ * indexed locally (see driveIndex.ts), so reads resolve the Drive
  * file id from the local DB instead of scanning Drive.
  */
 
@@ -33,7 +33,7 @@ import {
   deleteEntry,
   listEntries,
   type DriveIndexEntry,
-} from './sqliteIndex';
+} from './driveIndex';
 
 const DRIVE_API = 'https://www.googleapis.com/drive/v3';
 const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3';

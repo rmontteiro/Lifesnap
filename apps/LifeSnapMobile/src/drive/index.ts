@@ -35,8 +35,8 @@ export {
   listEntries,
   deleteEntry,
   countEntries,
-} from './sqliteIndex';
-export type { DriveIndexEntry } from './sqliteIndex';
+} from './driveIndex';
+export type { DriveIndexEntry } from './driveIndex';
 export {
   DRIVE_FILE_SCOPE,
   hasDriveAccess,

@@ -27,8 +27,7 @@
     "react-native-nitro-modules": "^0.37.2",
     "react-native-nitro-sound": "^0.2.25",
     "react-native-safe-area-context": "^5.11.1",
-    "react-native-screens": "^4.31.0",
-    "react-native-sqlite-storage": "^6.0.1"
+    "react-native-screens": "^4.31.0"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",
@@ -45,7 +44,6 @@
     "@types/jest": "^29.5.13",
     "@types/node": "^26.6.12",
     "@types/react": "^19.2.0",
-    "@types/react-native-sqlite-storage": "^6.0.5",
     "@types/react-test-renderer": "^19.1.0",
     "babel-plugin-transform-inline-environment-variables": "^0.4.4",
     "eslint": "^8.19.0",
