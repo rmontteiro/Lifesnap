@@ -18,4 +18,22 @@ buildscript {
     }
 }
 
+// Some libraries hard-code an old compileSdk (react-native-image-picker uses 35),
+// but current AndroidX/fbjni require 36+. Compile every Android library against
+// the app's compileSdk. This changes only the SDK used to compile, not the
+// targetSdk or minSdk, so runtime behaviour is unchanged.
+subprojects { sub ->
+    def forceCompileSdk = {
+        def android = sub.extensions.findByName("android")
+        if (android != null && sub.name != "app") {
+            android.compileSdkVersion(rootProject.ext.compileSdkVersion)
+        }
+    }
+    if (sub.state.executed) {
+        forceCompileSdk()
+    } else {
+        sub.afterEvaluate { forceCompileSdk() }
+    }
+}
+
 apply plugin: "com.facebook.react.rootproject"
