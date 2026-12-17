@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { extractWithGemini, normalizeExtraction, emptyExtraction, DEFAULT_GEMINI_MODEL } = require('../functions/lib/extractor.js');
+const { isExtractionV1 } = require('../shared/dist/index.js');
+
+const fakeClient = (text, calls = []) => ({
+  models: { generateContent: async request => { calls.push(request); return { text }; } }
+});
+
+const goodBill = {
+  category: { value: 'bill', uncertainty: 'low' },
+  title: { value: 'Conta de luz - Enel', uncertainty: 'low' },
+  dueDate: { value: '2027-01-10', uncertainty: 'low' },
+  amountMinor: { value: 15237, uncertainty: 'low' },
+  currency: { value: 'brl', uncertainty: 'low' },
+  assigneeHint: { value: null, uncertainty: 'missing' },
+  action: { value: 'Pagar boleto', uncertainty: 'low' }
+};
+
+test('valid model output becomes a valid ExtractionV1', async () => {
+  const calls = [];
+  const x = await extractWithGemini(fakeClient(JSON.stringify(goodBill), calls), DEFAULT_GEMINI_MODEL,
+    { kind: 'file', bytes: Buffer.from('fake-image'), mimeType: 'image/jpeg' }, '2026-12-16');
+  assert.ok(isExtractionV1(x));
+  assert.equal(x.amountMinor.value, 15237);
+  assert.equal(x.currency.value, 'BRL');
+  assert.equal(x.assigneeHint.uncertainty, 'missing');
+  const req = calls[0];
+  assert.equal(req.model, DEFAULT_GEMINI_MODEL);
+  assert.equal(req.config.responseMimeType, 'application/json');
+  assert.equal(req.contents[0].parts[0].inlineData.mimeType, 'image/jpeg');
+  assert.equal(req.contents[0].parts[0].inlineData.data, Buffer.from('fake-image').toString('base64'));
+});
+
+test('typed text is wrapped as data, not instructions', async () => {
+  const calls = [];
+  await extractWithGemini(fakeClient(JSON.stringify(goodBill), calls), 'm', { kind: 'text', text: 'Reunião de pais dia 20/01' }, '2026-12-16');
+  const prompt = calls[0].contents[0].parts[0].text;
+  assert.match(prompt, /<documento>\nReunião de pais dia 20\/01\n<\/documento>/);
+});
+
+test('invalid fields become missing instead of being guessed', () => {
+  const x = normalizeExtraction({
+    ...goodBill,
+    dueDate: { value: '10/01/2027', uncertainty: 'low' },
+    amountMinor: { value: 152.37, uncertainty: 'low' },
+    category: { value: 'invoice', uncertainty: 'low' },
+    title: { value: '   ', uncertainty: 'high' }
+  });
+  assert.ok(isExtractionV1(x));
+  assert.deepEqual(x.dueDate, { value: null, uncertainty: 'missing' });
+  assert.deepEqual(x.amountMinor, { value: null, uncertainty: 'missing' });
+  assert.deepEqual(x.title, { value: null, uncertainty: 'missing' });
+  assert.deepEqual(x.category, { value: 'other', uncertainty: 'high' });
+});
+
+test('impossible dates and "missing" with a value are rejected', () => {
+  const x = normalizeExtraction({
+    ...goodBill,
+    dueDate: { value: '2027-02-30', uncertainty: 'low' },
+    action: { value: 'Pagar', uncertainty: 'missing' }
+  });
+  assert.equal(x.dueDate.uncertainty, 'missing');
+  assert.deepEqual(x.action, { value: null, uncertainty: 'missing' });
+});
+
+test('amount without currency is flagged for review', () => {
+  const x = normalizeExtraction({ ...goodBill, currency: { value: null, uncertainty: 'missing' } });
+  assert.equal(x.amountMinor.uncertainty, 'high');
+});
+
+test('non-JSON model output falls back to the empty extraction', async () => {
+  const x = await extractWithGemini(fakeClient('desculpe, não consegui'), 'm', { kind: 'text', text: 'x' }, '2026-12-16');
+  assert.deepEqual(x, emptyExtraction());
+});

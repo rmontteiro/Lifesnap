@@ -1,0 +1,162 @@
+import { createHash } from 'node:crypto';
+import type { Firestore } from 'firebase-admin/firestore';
+
+/**
+ * Subscription entitlement backed by Google Play Billing.
+ *
+ * The app buys the subscription with Google Play and sends the purchase token here.
+ * The server asks Google Play (Android Publisher API, subscriptionsv2) whether the token
+ * is valid, acknowledges it, and stores the entitlement under users/{uid}/billing/subscription.
+ * Real-time developer notifications (Pub/Sub) keep it current after renewals, cancellations
+ * and refunds. Nothing on the client can grant itself access: those documents are backend-only.
+ */
+
+export const ANDROID_PUBLISHER_SCOPE = 'https://www.googleapis.com/auth/androidpublisher';
+const API_BASE = 'https://androidpublisher.googleapis.com/androidpublisher/v3/applications';
+
+/** The parts of a SubscriptionPurchaseV2 that this module reads. */
+export interface PlaySubscriptionV2 {
+  subscriptionState?: string;
+  acknowledgementState?: string;
+  linkedPurchaseToken?: string;
+  testPurchase?: unknown;
+  lineItems?: { productId?: string; expiryTime?: string }[];
+}
+
+export interface PlayApi {
+  getSubscription(packageName: string, purchaseToken: string): Promise<PlaySubscriptionV2>;
+  acknowledge(packageName: string, productId: string, purchaseToken: string): Promise<void>;
+}
+
+export interface Entitlement {
+  entitled: boolean;
+  state: string;
+  productId: string | null;
+  expiryTimeMillis: number | null;
+  testPurchase: boolean;
+  tokenHash: string;
+}
+
+export class PlayApiError extends Error {
+  constructor(readonly status: number) {
+    super(`Google Play API error ${status}`);
+  }
+}
+
+export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
+
+/** States in which the user keeps access (a canceled plan stays usable until it expires). */
+const ENTITLED_STATES = new Set([
+  'SUBSCRIPTION_STATE_ACTIVE',
+  'SUBSCRIPTION_STATE_IN_GRACE_PERIOD',
+  'SUBSCRIPTION_STATE_CANCELED'
+]);
+
+export function entitlementFrom(purchase: PlaySubscriptionV2, purchaseToken: string, allowedProducts: Set<string>, now: number): Entitlement {
+  const state = purchase.subscriptionState ?? 'SUBSCRIPTION_STATE_UNSPECIFIED';
+  const items = (purchase.lineItems ?? []).filter(item => item.productId && allowedProducts.has(item.productId));
+  let productId: string | null = null;
+  let expiry: number | null = null;
+  for (const item of items) {
+    const t = item.expiryTime ? Date.parse(item.expiryTime) : NaN;
+    if (Number.isFinite(t) && (expiry === null || t > expiry)) {
+      expiry = t;
+      productId = item.productId ?? null;
+    }
+  }
+  const entitled = ENTITLED_STATES.has(state) && expiry !== null && expiry > now;
+  return {
+    entitled,
+    state,
+    productId,
+    expiryTimeMillis: expiry,
+    testPurchase: purchase.testPurchase !== undefined && purchase.testPurchase !== null,
+    tokenHash: hashToken(purchaseToken)
+  };
+}
+
+export function isEntitlementActive(data: Record<string, unknown> | undefined, now: number): boolean {
+  if (!data || data.entitled !== true) return false;
+  const expiry = data.expiryTimeMillis;
+  return typeof expiry === 'number' && expiry > now;
+}
+
+export const subscriptionDocPath = (uid: string) => `users/${uid}/billing/subscription`;
+export const tokenDocPath = (tokenHash: string) => `playPurchaseTokens/${tokenHash}`;
+
+/**
+ * Verifies a purchase token with Google Play and links it to `uid`.
+ * A token belongs to one account at a time; verifying it from another account (reinstall,
+ * new anonymous login) moves the entitlement there and revokes it from the old account.
+ */
+export async function verifyAndStore(args: {
+  db: Firestore;
+  play: PlayApi;
+  uid: string;
+  packageName: string;
+  purchaseToken: string;
+  allowedProducts: Set<string>;
+  now?: number;
+}): Promise<Entitlement> {
+  const now = args.now ?? Date.now();
+  const purchase = await args.play.getSubscription(args.packageName, args.purchaseToken);
+  const entitlement = entitlementFrom(purchase, args.purchaseToken, args.allowedProducts, now);
+  if (entitlement.entitled && entitlement.productId && purchase.acknowledgementState === 'ACKNOWLEDGEMENT_STATE_PENDING') {
+    // Google refunds purchases that are not acknowledged within three days.
+    await args.play.acknowledge(args.packageName, entitlement.productId, args.purchaseToken);
+  }
+  const tokenRef = args.db.doc(tokenDocPath(entitlement.tokenHash));
+  const userRef = args.db.doc(subscriptionDocPath(args.uid));
+  const linkedHash = purchase.linkedPurchaseToken ? hashToken(purchase.linkedPurchaseToken) : null;
+  await args.db.runTransaction(async tx => {
+    const token = await tx.get(tokenRef);
+    const previousUid = token.exists ? (token.get('uid') as string | undefined) : undefined;
+    const linked = linkedHash ? await tx.get(args.db.doc(tokenDocPath(linkedHash))) : null;
+    if (previousUid && previousUid !== args.uid) {
+      tx.set(args.db.doc(subscriptionDocPath(previousUid)), { entitled: false, state: 'MOVED_TO_OTHER_ACCOUNT', updatedAt: now }, { merge: true });
+    }
+    if (linked?.exists && linked.get('uid') && linked.get('uid') !== args.uid) {
+      tx.set(args.db.doc(subscriptionDocPath(linked.get('uid'))), { entitled: false, state: 'REPLACED', updatedAt: now }, { merge: true });
+    }
+    tx.set(tokenRef, { uid: args.uid, updatedAt: now });
+    tx.set(userRef, { ...entitlement, updatedAt: now });
+  });
+  return entitlement;
+}
+
+/** Refreshes the entitlement of whoever owns `purchaseToken` (used by real-time notifications). */
+export async function refreshFromNotification(args: {
+  db: Firestore;
+  play: PlayApi;
+  packageName: string;
+  purchaseToken: string;
+  allowedProducts: Set<string>;
+  now?: number;
+}): Promise<boolean> {
+  const tokenSnap = await args.db.doc(tokenDocPath(hashToken(args.purchaseToken))).get();
+  const uid = tokenSnap.exists ? (tokenSnap.get('uid') as string | undefined) : undefined;
+  // A token nobody has verified yet will be linked when the app calls verifyPlaySubscription.
+  if (!uid) return false;
+  await verifyAndStore({ ...args, uid });
+  return true;
+}
+
+/** Real Google Play client using the function's service account (application default credentials). */
+export function createPlayApi(getAccessToken: () => Promise<string>, fetchImpl: typeof fetch = fetch): PlayApi {
+  const request = async (url: string, init: RequestInit = {}) => {
+    const token = await getAccessToken();
+    const response = await fetchImpl(url, { ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` } });
+    if (!response.ok) throw new PlayApiError(response.status);
+    return response;
+  };
+  return {
+    async getSubscription(packageName, purchaseToken) {
+      const url = `${API_BASE}/${encodeURIComponent(packageName)}/purchases/subscriptionsv2/tokens/${encodeURIComponent(purchaseToken)}`;
+      return (await (await request(url)).json()) as PlaySubscriptionV2;
+    },
+    async acknowledge(packageName, productId, purchaseToken) {
+      const url = `${API_BASE}/${encodeURIComponent(packageName)}/purchases/subscriptions/${encodeURIComponent(productId)}/tokens/${encodeURIComponent(purchaseToken)}:acknowledge`;
+      await request(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    }
+  };
+}

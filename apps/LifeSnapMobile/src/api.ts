@@ -26,11 +26,44 @@ async function call<T>(name: string, data: Record<string, unknown>): Promise<T> 
   return result.data;
 }
 
+/** One record captured on the phone. Only this payload is sent to the server, for AI analysis. */
+export type RecordForAnalysis =
+  | { kind: 'photo' | 'audio' | 'document'; mimeType: string; dataBase64: string }
+  | { kind: 'text'; text: string }
+  | {
+      kind: 'manual';
+      fields: Partial<Record<'title' | 'category' | 'dueDate' | 'amount' | 'person' | 'action' | 'notes', string>>;
+    };
+
+export interface SubscriptionStatus {
+  required: boolean;
+  active: boolean;
+  productId: string | null;
+  expiryTimeMillis: number | null;
+  state: string | null;
+}
+
+/** True when the server refused an AI call because there is no active subscription. */
+export function isSubscriptionRequired(error: unknown): boolean {
+  const e = error as { code?: string; details?: { reason?: string } } | null;
+  return !!e && (e.code === 'functions/permission-denied' || e.code === 'permission-denied') &&
+    e.details?.reason === 'subscription-required';
+}
+
 export const api = {
-  extractDemo: (did: string) =>
+  // Server-side AI for every kind of record. The result comes back to the phone, which stores it locally.
+  analyzeRecord: (record: RecordForAnalysis) =>
+    call<{ kind: string; extraction: ExtractionV1 }>('analyzeRecord', record as unknown as Record<string, unknown>),
+  getSubscriptionStatus: () => call<SubscriptionStatus>('getSubscriptionStatus', {}),
+  // Send the Google Play purchase token after buying (or when restoring purchases).
+  verifyPlaySubscription: (purchaseToken: string) =>
+    call<Omit<SubscriptionStatus, 'required'>>('verifyPlaySubscription', { purchaseToken }),
+  // With `text`, Gemini reads the typed document; without it, the backend reads the uploaded
+  // file at families/{fid}/documents/{did}/original (or returns empty fields to fill by hand).
+  extractDemo: (did: string, text?: string) =>
     call<{ did: string; status: string; generation: number; extraction: ExtractionV1 }>(
       'extractDemo',
-      { fid: DEMO_FAMILY_ID, did }
+      text ? { fid: DEMO_FAMILY_ID, did, text } : { fid: DEMO_FAMILY_ID, did }
     ),
   confirmDemo: (did: string, reviewedUncertainFields: string[], assigneeUid: string) =>
     call<ConfirmedEventV1 & { generation?: number }>('confirmDemo', {
