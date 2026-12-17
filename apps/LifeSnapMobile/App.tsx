@@ -2,13 +2,13 @@ import React from 'react';
 import { NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import HomeScreen from './src/screens/HomeScreen';
+import AgendaScreen from './src/screens/AgendaScreen';
 import ReviewScreen from './src/screens/ReviewScreen';
 import SummaryScreen from './src/screens/SummaryScreen';
 import FamilyScreen from './src/screens/FamilyScreen';
 import BackupScreen from './src/screens/BackupScreen';
 import SubscriptionScreen from './src/screens/SubscriptionScreen';
 import CaptureScreen from './src/screens/CaptureScreen';
-import AgendaScreen from './src/screens/AgendaScreen';
 
 const Stack = createNativeStackNavigator();
 
