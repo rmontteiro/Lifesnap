@@ -12,6 +12,7 @@ import { GoogleAuth } from 'google-auth-library';
 import { ANDROID_PUBLISHER_SCOPE, CreditPurchaseError, PlayApiError, ReviewerCodeError, creditsDocPath, verifyAndGrantCredits, createPlayApi, isEntitlementActive, redeemReviewerCode, refreshFromNotification, subscriptionDocPath, verifyAndStore, type PlayApi } from './billing';
 import { InvalidRecordError, parseRecordInput, quotaDay } from './analyze';
 import { CREDIT_PRODUCTS, SUBSCRIPTION_PRODUCT_IDS, quotaMonth } from './plans';
+import { MediaLimitError, enforceMediaLimits } from './mediaLimits';
 import { QuotaError, monthlyUsagePath, recordTokenUsage, refundAnalysis, reserveAnalysis, type QuotaFailure } from './quota';
 import * as logger from 'firebase-functions/logger';
 import { getStorage } from 'firebase-admin/storage';
@@ -150,6 +151,12 @@ const kindOfMime = (mime: string) => (mime.startsWith('audio/') ? 'audio' : mime
 
 /** Reserves one analysis (plan allowance or credit), runs the AI, refunds it if the AI fails. */
 async function analyzeWithQuota(uid: string, fid: unknown, input: ExtractionInput, kind: string) {
+  try {
+    await enforceMediaLimits(input);
+  } catch (error) {
+    if (error instanceof MediaLimitError) throw new HttpsError('invalid-argument', error.message, { reason: error.reason });
+    throw error;
+  }
   let reservation;
   try {
     reservation = await reserveAnalysis({ db, uid, fid, billingEnforced: billingEnforced(), dailyLimit: dailyLimit() });

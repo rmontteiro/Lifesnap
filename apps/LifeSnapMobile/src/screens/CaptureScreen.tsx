@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { RecordForAnalysis } from '../api';
-import { CaptureError, MAX_TEXT_CHARS, textRecord } from '../capture/recordPayload';
+import { CaptureError, MAX_AUDIO_SECONDS, MAX_TEXT_CHARS, textRecord } from '../capture/recordPayload';
 import { cancelRecording, chooseFile, choosePhoto, startRecording, stopRecording, takePhoto } from '../capture/nativeCapture';
 
 /**
@@ -36,6 +36,12 @@ export default function CaptureScreen({ navigation }: any) {
     }
   }, [review]);
 
+  // Recordings stop by themselves at the 5-minute limit.
+  const toggleRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (recording && seconds >= MAX_AUDIO_SECONDS) toggleRef.current?.();
+  }, [recording, seconds]);
+
   const toggleRecording = useCallback(async () => {
     if (!recording) {
       try {
@@ -52,6 +58,8 @@ export default function CaptureScreen({ navigation }: any) {
     setRecording(false);
     await run(stopRecording);
   }, [recording, run]);
+
+  toggleRef.current = toggleRecording;
 
   const sendText = useCallback(() => {
     try {
@@ -74,10 +82,10 @@ export default function CaptureScreen({ navigation }: any) {
         <View style={styles.grid}>
           <Option icon="📷" label="Tirar foto" onPress={() => run(takePhoto)} disabled={disabled} />
           <Option icon="🖼️" label="Galeria" onPress={() => run(choosePhoto)} disabled={disabled} />
-          <Option icon="📄" label="Arquivo ou PDF" onPress={() => run(chooseFile)} disabled={disabled} />
+          <Option icon="📄" label="Arquivo ou PDF (até 10 páginas)" onPress={() => run(chooseFile)} disabled={disabled} />
           <Option
             icon={recording ? '⏹️' : '🎙️'}
-            label={recording ? `Parar (${clock})` : 'Gravar áudio'}
+            label={recording ? `Parar (${clock} de 5:00)` : 'Gravar áudio (até 5 min)'}
             onPress={toggleRecording}
             disabled={busy}
             active={recording}

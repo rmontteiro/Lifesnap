@@ -1,4 +1,6 @@
-import { CaptureError, MAX_FILE_BYTES, fileRecord, kindForMime, resolveMimeType, textRecord } from '../src/capture/recordPayload';
+import {
+  CaptureError, MAX_AUDIO_SECONDS, MAX_FILE_BYTES, MAX_PDF_PAGES, fileRecord, kindForMime, resolveMimeType, serverLimitMessage, textRecord,
+} from '../src/capture/recordPayload';
 
 const b64 = 'ZmFrZS1ieXRlcw=='; // base64 of "fake-bytes"
 
@@ -30,4 +32,22 @@ test('text records are trimmed and limited', () => {
   expect(textRecord('  Reunião de pais dia 20  ')).toEqual({ kind: 'text', text: 'Reunião de pais dia 20' });
   expect(() => textRecord('   ')).toThrow(CaptureError);
   expect(() => textRecord('x'.repeat(8001))).toThrow(CaptureError);
+});
+
+describe('serverLimitMessage', () => {
+  it('explains audio and PDF limits in Portuguese', () => {
+    expect(serverLimitMessage({ details: { reason: 'audio-too-long' } })).toContain('5 minutos');
+    expect(serverLimitMessage({ details: { reason: 'pdf-too-long' } })).toContain('10 páginas');
+  });
+
+  it('returns null for other errors', () => {
+    expect(serverLimitMessage(new Error('rede'))).toBeNull();
+    expect(serverLimitMessage({ details: { reason: 'outra' } })).toBeNull();
+    expect(serverLimitMessage(null)).toBeNull();
+  });
+
+  it('exposes the limits used by the server', () => {
+    expect(MAX_AUDIO_SECONDS).toBe(300);
+    expect(MAX_PDF_PAGES).toBe(10);
+  });
 });

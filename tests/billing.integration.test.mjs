@@ -212,3 +212,15 @@ test('getSubscriptionStatus reports plan, allowance, usage and credits', async (
   const s = await getSubscriptionStatus.run(request(uid, {}));
   assert.deepEqual([s.plan, s.monthlyQuota, s.usedThisMonth, s.credits], ['gold', 750, 12, 3]);
 });
+
+test('analyzeRecord refuses a PDF over 10 pages before using the plan allowance', async () => {
+  const { PDFDocument } = await import('pdf-lib');
+  const doc = await PDFDocument.create();
+  for (let i = 0; i < 11; i++) doc.addPage();
+  const dataBase64 = Buffer.from(await doc.save()).toString('base64');
+  const uid = newUid();
+  await db.doc(subscriptionDocPath(uid)).set({ entitled: true, expiryTimeMillis: Date.now() + 864e5, plan: 'basic', monthlyQuota: 100 });
+  await assert.rejects(analyzeRecord.run(request(uid, { kind: 'document', mimeType: 'application/pdf', dataBase64 })),
+    e => e.code === 'invalid-argument' && e.details?.reason === 'pdf-too-long');
+  assert.equal((await db.doc(monthlyUsagePath(uid, quotaMonth(Date.now()))).get()).exists, false);
+});

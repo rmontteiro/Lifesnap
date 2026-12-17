@@ -24,10 +24,12 @@ revisão humana → salva localmente (SQLite/Drive)
 | kind | conteúdo | limite |
 |---|---|---|
 | `photo` | `mimeType` image/*, `dataBase64` | 7 MB |
-| `audio` | `mimeType` audio/*, `dataBase64` | 7 MB |
-| `document` | `mimeType` application/pdf ou image/*, `dataBase64` | 7 MB |
+| `audio` | `mimeType` audio/*, `dataBase64` | 7 MB e até 5 minutos |
+| `document` | `mimeType` application/pdf ou image/*, `dataBase64` | 7 MB; PDF com até 10 páginas |
 | `text` | `text` (texto livre digitado ou colado) | 8.000 caracteres |
 | `manual` | `fields` { title, category, dueDate, amount, person, action, notes } | 8.000 caracteres |
+
+Os limites de áudio (5 min) e PDF (10 páginas) foram aprovados em 17/12/2026 para manter a margem mínima de 100% em todos os planos. O servidor mede a duração do áudio (`music-metadata`) e conta as páginas do PDF (`pdf-lib`) antes de reservar a cota e antes de chamar a IA; se passar do limite, responde `invalid-argument` com `details.reason` igual a `audio-too-long`, `pdf-too-long` ou `unreadable-file` e nenhuma análise é descontada. No app, a gravação para sozinha em 5:00 e a tela de revisão mostra uma mensagem clara em português.
 
 No `manual`, a IA confere e completa o que a pessoa digitou, com as mesmas regras (nunca inventa).
 

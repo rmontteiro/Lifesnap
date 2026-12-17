@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { canConfirm, highUncertaintyFields, type Category, type ExtractionV1 } from '@lifesnap/shared';
 import { saveConfirmedRecord } from '../records/localRecords';
+import { serverLimitMessage } from '../capture/recordPayload';
 import { ensureSignedIn } from '../firebase';
 import { api, isSubscriptionRequired, type DemoMember, type RecordForAnalysis } from '../api';
 
@@ -57,7 +58,7 @@ export default function ReviewScreen({ route, navigation }: any) {
           if (!cancelled) navigation.replace('Subscription');
           return;
         }
-        Alert.alert('Não foi possível extrair', e?.message ?? 'Rode os emuladores do Firebase.');
+        Alert.alert('Não foi possível extrair', serverLimitMessage(e) ?? e?.message ?? 'Tente novamente.');
       } finally {
         if (!cancelled) setLoading(false);
       }
