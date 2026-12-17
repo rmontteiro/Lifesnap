@@ -1,0 +1,51 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { buildConfirmedEvent, canConfirm, type ConfirmedEventV1, type ExtractionV1 } from '@lifesnap/shared';
+
+/**
+ * Confirmed records live on the phone. Only the AI analysis went to the server; the result the
+ * person confirmed is stored here (and can be backed up to their own Google Drive).
+ */
+
+const KEY = 'lifesnap.records.v1';
+
+export interface LocalRecord extends ConfirmedEventV1 {
+  id: string;
+  source: 'photo' | 'audio' | 'document' | 'text' | 'manual';
+  confirmedAt: string;
+}
+
+export async function listLocalRecords(): Promise<LocalRecord[]> {
+  const raw = await AsyncStorage.getItem(KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function saveConfirmedRecord(args: {
+  id: string;
+  source: LocalRecord['source'];
+  extraction: ExtractionV1;
+  reviewedUncertainFields: string[];
+  assigneeUid: string;
+  confirmedBy: string;
+  timezone?: string;
+  now?: Date;
+}): Promise<LocalRecord> {
+  if (!canConfirm(args.extraction, args.reviewedUncertainFields)) {
+    throw new Error('Revise os campos destacados e preencha título e data antes de confirmar.');
+  }
+  const event = buildConfirmedEvent(args.extraction, args.id, args.timezone ?? 'America/Sao_Paulo', args.confirmedBy, args.assigneeUid);
+  const record: LocalRecord = { ...event, id: args.id, source: args.source, confirmedAt: (args.now ?? new Date()).toISOString() };
+  const others = (await listLocalRecords()).filter(r => r.id !== args.id);
+  await AsyncStorage.setItem(KEY, JSON.stringify([record, ...others]));
+  return record;
+}
+
+export async function deleteLocalRecord(id: string): Promise<void> {
+  const remaining = (await listLocalRecords()).filter(r => r.id !== id);
+  await AsyncStorage.setItem(KEY, JSON.stringify(remaining));
+}

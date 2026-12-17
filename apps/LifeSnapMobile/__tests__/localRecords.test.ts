@@ -1,0 +1,30 @@
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
+import { deleteLocalRecord, listLocalRecords, saveConfirmedRecord } from '../src/records/localRecords';
+
+const extraction: any = {
+  schemaVersion: 1,
+  category: { value: 'bill', uncertainty: 'low' },
+  title: { value: 'Conta de luz', uncertainty: 'low' },
+  dueDate: { value: '2027-01-10', uncertainty: 'low' },
+  amountMinor: { value: 15237, uncertainty: 'high' },
+  currency: { value: 'BRL', uncertainty: 'low' },
+  assigneeHint: { value: null, uncertainty: 'missing' },
+  action: { value: 'Pagar boleto', uncertainty: 'low' },
+};
+
+test('a confirmed record is stored on the phone, newest first, and can be deleted', async () => {
+  const base = { source: 'photo' as const, extraction, reviewedUncertainFields: ['amountMinor'], assigneeUid: 'u1', confirmedBy: 'u1' };
+  await saveConfirmedRecord({ ...base, id: 'r1' });
+  await saveConfirmedRecord({ ...base, id: 'r2' });
+  const all = await listLocalRecords();
+  expect(all.map(r => r.id)).toEqual(['r2', 'r1']);
+  expect(all[0]).toMatchObject({ title: 'Conta de luz', amountMinor: 15237, status: 'confirmed', source: 'photo' });
+  await deleteLocalRecord('r2');
+  expect((await listLocalRecords()).map(r => r.id)).toEqual(['r1']);
+});
+
+test('uncertain fields must be reviewed before saving', async () => {
+  await expect(saveConfirmedRecord({ id: 'x', source: 'text', extraction, reviewedUncertainFields: [], assigneeUid: 'u', confirmedBy: 'u' }))
+    .rejects.toThrow(/Revise/);
+});
