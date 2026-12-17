@@ -61,6 +61,24 @@ Passos no Google Play Console / Cloud:
 3. Criar o tópico Pub/Sub `play-billing`, dar permissão de publicação a `google-play-developer-notifications@system.gserviceaccount.com`
    e configurá-lo em Play Console → Monetização → Notificações em tempo real.
 
+## Código de acesso para o revisor do Google Play
+
+O revisor do Google não pode pagar assinatura. Por isso a tela de assinatura tem o link
+**"Tenho um código de acesso"**. O código digitado vai para a função `redeemReviewerAccess`, que:
+
+- compara com o segredo `REVIEWER_ACCESS_CODE` (maiúsculas, espaços e hífens são ignorados; segredos com
+  menos de 16 caracteres são recusados, ou seja, sem segredo a função fica desligada);
+- libera a IA para aquela conta por **30 dias** (`productId: reviewer_access`, `state: REVIEWER_ACCESS`);
+- nunca substitui uma assinatura paga ativa;
+- aceita no máximo 5 tentativas erradas por conta por dia.
+
+Configurar:
+1. Gerar um código forte, por exemplo `openssl rand -hex 10 | tr a-f A-F` (20 caracteres).
+2. `firebase functions:secrets:set REVIEWER_ACCESS_CODE` e colar o código; depois `firebase deploy --only functions`.
+3. Play Console → Conteúdo do app → Detalhes do login → "Sim, partes do app são restritas", com a instrução:
+   "Abra Assinatura › Tenho um código de acesso, digite o código e toque em Ativar código. A IA fica liberada por 30 dias."
+4. Para desligar, troque ou apague o segredo e faça o deploy de novo. Acessos já liberados vencem sozinhos em 30 dias.
+
 ## No app (`react-native-iap`)
 
 `SubscriptionScreen` conecta à Google Play, busca o produto `lifesnap_premium` (constante

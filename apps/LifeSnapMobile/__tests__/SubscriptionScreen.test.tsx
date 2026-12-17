@@ -41,3 +41,20 @@ test('shows the Play plan, buys it and sends the purchase token to the server', 
   expect(IAP.finishTransaction).toHaveBeenCalledWith({ purchase, isConsumable: false });
   await act(async () => { r.unmount(); });
 });
+
+test('a reviewer can type the access code, which the server checks', async () => {
+  (IAP.fetchProducts as jest.Mock).mockResolvedValue([product]);
+  (api as any).redeemReviewerAccess = jest.fn().mockResolvedValue({ active: true, productId: 'reviewer_access', expiryTimeMillis: 1, state: 'REVIEWER_ACCESS' });
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { r = ReactTestRenderer.create(<SubscriptionScreen />); });
+  const link = r.root.find(n => n.props.accessibilityRole === 'link' && typeof n.props.onPress === 'function');
+  await act(async () => { link.props.onPress(); });
+  const input = r.root.find(n => n.props.accessibilityLabel === 'Código de acesso' && typeof n.props.onChangeText === 'function');
+  await act(async () => { input.props.onChangeText(' LSREV-7K2M-9QXP-4HTD '); });
+  const activate = r.root.find(n => n.props.accessibilityLabel === 'Ativar código' && typeof n.props.onPress === 'function');
+  const statusCalls = (api.getSubscriptionStatus as jest.Mock).mock.calls.length;
+  await act(async () => { await activate.props.onPress(); });
+  expect((api as any).redeemReviewerAccess).toHaveBeenCalledWith('LSREV-7K2M-9QXP-4HTD');
+  expect((api.getSubscriptionStatus as jest.Mock).mock.calls.length).toBe(statusCalls + 1);
+  await act(async () => { r.unmount(); });
+});

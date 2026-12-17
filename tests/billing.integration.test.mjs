@@ -88,3 +88,35 @@ test('getSubscriptionStatus reports the stored entitlement', async () => {
   assert.equal(status.active, true);
   assert.equal(status.productId, 'lifesnap_premium');
 });
+
+test('reviewer access code grants the AI for 30 days and limits wrong attempts', async () => {
+  const { redeemReviewerAccess } = require('../functions/lib/index.js');
+  const previous = process.env.REVIEWER_ACCESS_CODE;
+  process.env.REVIEWER_ACCESS_CODE = 'LSREV-7K2M-9QXP-4HTD';
+  try {
+    const uid = newUid();
+    await assert.rejects(redeemReviewerAccess.run(request(null, { code: 'x' })), e => e.code === 'unauthenticated');
+    await assert.rejects(redeemReviewerAccess.run(request(uid, { code: 'wrong-code-000000' })), e => e.code === 'permission-denied');
+    const granted = await redeemReviewerAccess.run(request(uid, { code: 'lsrev-7k2m-9qxp-4htd' }));
+    assert.equal(granted.active, true);
+    assert.equal(granted.productId, 'reviewer_access');
+    assert.ok(granted.expiryTimeMillis > Date.now() + 29 * 864e5);
+    assert.equal((await getSubscriptionStatus.run(request(uid, {}))).active, true);
+
+    const blocked = newUid();
+    for (let i = 0; i < 5; i++) {
+      await assert.rejects(redeemReviewerAccess.run(request(blocked, { code: `wrong-${i}-000000000` })), e => e.code === 'permission-denied');
+    }
+    await assert.rejects(redeemReviewerAccess.run(request(blocked, { code: 'LSREV-7K2M-9QXP-4HTD' })), e => e.code === 'resource-exhausted');
+
+    const paid = newUid();
+    await db.doc(subscriptionDocPath(paid)).set({ entitled: true, expiryTimeMillis: Date.now() + 864e5, productId: 'lifesnap_premium', state: 'SUBSCRIPTION_STATE_ACTIVE' });
+    const kept = await redeemReviewerAccess.run(request(paid, { code: 'LSREV-7K2M-9QXP-4HTD' }));
+    assert.equal(kept.productId, 'lifesnap_premium', 'a paid subscription is never replaced');
+
+    process.env.REVIEWER_ACCESS_CODE = '';
+    await assert.rejects(redeemReviewerAccess.run(request(newUid(), { code: 'LSREV-7K2M-9QXP-4HTD' })), e => e.code === 'permission-denied');
+  } finally {
+    if (previous === undefined) delete process.env.REVIEWER_ACCESS_CODE; else process.env.REVIEWER_ACCESS_CODE = previous;
+  }
+});

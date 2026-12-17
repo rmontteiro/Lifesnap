@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import type { Firestore } from 'firebase-admin/firestore';
 
 /**
@@ -159,4 +159,91 @@ export function createPlayApi(getAccessToken: () => Promise<string>, fetchImpl: 
       await request(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     }
   };
+}
+
+// ---------------------------------------------------------------------------
+// Reviewer access code
+//
+// Google Play reviewers cannot pay for a subscription, so the app has a "Tenho um código de
+// acesso" link where they type a code given in Play Console (App content › Login details).
+// The code lives only in the server secret REVIEWER_ACCESS_CODE; a match grants the AI for a
+// limited time to that account. Rotating or emptying the secret turns it off for new redemptions.
+// ---------------------------------------------------------------------------
+export const REVIEWER_PRODUCT_ID = 'reviewer_access';
+export const REVIEWER_STATE = 'REVIEWER_ACCESS';
+export const REVIEWER_ACCESS_DAYS = 30;
+/** Shorter codes are ignored, so a weak secret cannot be brute-forced. */
+export const MIN_REVIEWER_CODE_LENGTH = 16;
+/** Wrong attempts allowed per account per day. */
+export const MAX_REVIEWER_CODE_ATTEMPTS = 5;
+
+const normalizeCode = (code: string) => code.trim().toUpperCase().replace(/[\s-]/g, '');
+
+/** Constant-time comparison of a typed code with the configured one (case, spaces and dashes ignored). */
+export function reviewerCodeMatches(input: unknown, configured: string | null | undefined): boolean {
+  if (typeof input !== 'string' || typeof configured !== 'string') return false;
+  const expected = normalizeCode(configured);
+  if (expected.length < MIN_REVIEWER_CODE_LENGTH || input.length > 256) return false;
+  const a = createHash('sha256').update(normalizeCode(input)).digest();
+  const b = createHash('sha256').update(expected).digest();
+  return timingSafeEqual(a, b);
+}
+
+export class ReviewerCodeError extends Error {
+  constructor(readonly reason: 'invalid-code' | 'too-many-attempts' | 'disabled') {
+    super(reason);
+  }
+}
+
+/**
+ * Checks the code and, when it matches, grants `uid` the AI until now + REVIEWER_ACCESS_DAYS.
+ * An active paid subscription is never replaced. Wrong attempts are counted per account per day.
+ */
+export async function redeemReviewerCode(args: {
+  db: Firestore;
+  uid: string;
+  code: unknown;
+  configuredCode: string | null | undefined;
+  day: string;
+  now?: number;
+}): Promise<{ active: boolean; productId: string | null; expiryTimeMillis: number | null; state: string | null }> {
+  const now = args.now ?? Date.now();
+  if (!args.configuredCode || normalizeCode(args.configuredCode).length < MIN_REVIEWER_CODE_LENGTH) {
+    throw new ReviewerCodeError('disabled');
+  }
+  const attemptsRef = args.db.doc(`users/${args.uid}/usage/${args.day}`);
+  const userRef = args.db.doc(subscriptionDocPath(args.uid));
+  return args.db.runTransaction(async tx => {
+    const usage = await tx.get(attemptsRef);
+    const failures = usage.exists ? Number(usage.get('reviewerCodeFailures') ?? 0) : 0;
+    if (failures >= MAX_REVIEWER_CODE_ATTEMPTS) throw new ReviewerCodeError('too-many-attempts');
+    if (!reviewerCodeMatches(args.code, args.configuredCode)) {
+      tx.set(attemptsRef, { reviewerCodeFailures: failures + 1, updatedAt: now }, { merge: true });
+      return null;
+    }
+    const current = (await tx.get(userRef)).data();
+    if (isEntitlementActive(current, now) && current?.productId !== REVIEWER_PRODUCT_ID) {
+      return {
+        active: true,
+        productId: (current?.productId as string | undefined) ?? null,
+        expiryTimeMillis: (current?.expiryTimeMillis as number | undefined) ?? null,
+        state: (current?.state as string | undefined) ?? null
+      };
+    }
+    const grant = {
+      entitled: true,
+      state: REVIEWER_STATE,
+      productId: REVIEWER_PRODUCT_ID,
+      expiryTimeMillis: now + REVIEWER_ACCESS_DAYS * 864e5,
+      testPurchase: false,
+      tokenHash: null,
+      updatedAt: now
+    };
+    tx.set(userRef, grant);
+    return { active: true, productId: grant.productId, expiryTimeMillis: grant.expiryTimeMillis, state: grant.state };
+  }).then(result => {
+    // Thrown outside the transaction so the failed attempt above is committed.
+    if (!result) throw new ReviewerCodeError('invalid-code');
+    return result;
+  });
 }

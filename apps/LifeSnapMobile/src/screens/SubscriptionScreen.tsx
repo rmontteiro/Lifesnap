@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ErrorCode,
@@ -27,6 +27,8 @@ export default function SubscriptionScreen({ navigation }: any) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [storeReady, setStoreReady] = useState(false);
+  const [showCode, setShowCode] = useState(false);
+  const [code, setCode] = useState('');
 
   const loadStatus = useCallback(async () => {
     try {
@@ -117,6 +119,24 @@ export default function SubscriptionScreen({ navigation }: any) {
     }
   }, [verifyPurchases, loadStatus]);
 
+  /** Access code for Google Play reviewers. Only the server knows the valid code. */
+  const onRedeemCode = useCallback(async () => {
+    if (!code.trim()) return;
+    setBusy(true);
+    try {
+      await api.redeemReviewerAccess(code.trim());
+      setCode('');
+      setShowCode(false);
+      await loadStatus();
+      Alert.alert('Código aceito', 'A leitura inteligente foi liberada nesta conta.');
+    } catch (e: any) {
+      const tooMany = e?.code === 'functions/resource-exhausted' || e?.code === 'resource-exhausted';
+      Alert.alert('Código não aceito', tooMany ? 'Muitas tentativas. Tente novamente amanhã.' : 'Confira o código e tente de novo.');
+    } finally {
+      setBusy(false);
+    }
+  }, [code, loadStatus]);
+
   const expiry = status?.expiryTimeMillis ? new Date(status.expiryTimeMillis).toLocaleDateString('pt-BR') : null;
   const active = !!status?.active;
 
@@ -158,6 +178,35 @@ export default function SubscriptionScreen({ navigation }: any) {
             <Pressable accessibilityRole="button" disabled={busy || !storeReady} style={styles.secondary} onPress={onRestore}>
               <Text style={styles.secondaryText}>Restaurar compras</Text>
             </Pressable>
+            {!active ? (
+              showCode ? (
+                <View style={styles.codeBox}>
+                  <TextInput
+                    accessibilityLabel="Código de acesso"
+                    placeholder="Código de acesso"
+                    placeholderTextColor="#7d86b3"
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                    value={code}
+                    onChangeText={setCode}
+                    style={styles.input}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Ativar código"
+                    disabled={busy || !code.trim()}
+                    style={[styles.secondary, (busy || !code.trim()) && styles.disabled]}
+                    onPress={onRedeemCode}
+                  >
+                    <Text style={styles.secondaryText}>Ativar código</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <Pressable accessibilityRole="link" onPress={() => setShowCode(true)} style={styles.link}>
+                  <Text style={styles.linkText}>Tenho um código de acesso</Text>
+                </Pressable>
+              )
+            ) : null}
             <Text style={styles.fine}>
               A assinatura renova automaticamente pela Google Play. Cancele quando quiser em Play Store › Pagamentos e assinaturas.
             </Text>
@@ -180,5 +229,9 @@ const styles = StyleSheet.create({
   secondary: { borderColor: '#2d355c', borderWidth: 1, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   secondaryText: { color: '#fff', fontSize: 16 },
   disabled: { opacity: 0.5 },
+  codeBox: { marginTop: 12 },
+  input: { borderColor: '#2d355c', borderWidth: 1, borderRadius: 12, minHeight: 48, color: '#fff', paddingHorizontal: 12, fontSize: 16, marginBottom: 12 },
+  link: { minHeight: 44, justifyContent: 'center', alignItems: 'center', marginTop: 8 },
+  linkText: { color: '#aab1d6', fontSize: 15, textDecorationLine: 'underline' },
   fine: { color: '#7d86b3', fontSize: 13, lineHeight: 18, marginTop: 16 },
 });

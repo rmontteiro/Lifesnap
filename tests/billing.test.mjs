@@ -78,3 +78,14 @@ test('invalid records are rejected before any AI call', () => {
   for (const data of bad) assert.throws(() => parseRecordInput(data), InvalidRecordError, JSON.stringify(data)?.slice(0, 80));
   assert.throws(() => manualFormToText(null), InvalidRecordError);
 });
+
+test('reviewer code: matches ignoring case, spaces and dashes; rejects short or missing secrets', () => {
+  const { reviewerCodeMatches } = require('../functions/lib/billing.js');
+  const secret = 'LSREV-7K2M-9QXP-4HTD';
+  assert.equal(reviewerCodeMatches('lsrev 7k2m 9qxp 4htd', secret), true);
+  assert.equal(reviewerCodeMatches('LSREV-7K2M-9QXP-4HTE', secret), false);
+  assert.equal(reviewerCodeMatches('', secret), false);
+  assert.equal(reviewerCodeMatches(123, secret), false);
+  assert.equal(reviewerCodeMatches('SHORT', 'SHORT'), false, 'secrets under 16 characters are ignored');
+  assert.equal(reviewerCodeMatches('anything', undefined), false);
+});
