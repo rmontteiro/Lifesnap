@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5B5BF7"/>
+      <stop offset="0.45" stop-color="#B44CF5"/>
+      <stop offset="0.75" stop-color="#FF5C93"/>
+      <stop offset="1" stop-color="#FFB443"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.25" cy="0.2" r="0.6">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <filter id="bl" filterUnits="userSpaceOnUse" x="-500" y="-500" width="2500" height="2500"><feGaussianBlur stdDeviation="90"/></filter><circle cx="980" cy="1020" r="360" fill="#FFD166" opacity="0.45" filter="url(#bl)"/>
+  <rect width="1024" height="1024" fill="url(#glow)"/></svg>

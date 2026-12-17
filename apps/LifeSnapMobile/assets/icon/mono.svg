@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><g transform="translate(512 512) scale(1) translate(-512 -512)">
+  <defs>
+    <linearGradient id="hd" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#FF5C93"/><stop offset="1" stop-color="#FF9F45"/>
+    </linearGradient>
+    <linearGradient id="ck" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5B5BF7"/><stop offset="1" stop-color="#B44CF5"/>
+    </linearGradient>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#2a0a5e" flood-opacity="0"/>
+    </filter>
+    <mask id="cut"><rect width="1024" height="1024" fill="#fff"/>
+      <path d="M440 548 l48 48 l96 -100" fill="none" stroke="#000" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <g fill="none" stroke="#fff" stroke-width="30" stroke-linecap="round" stroke-linejoin="round" opacity="1">
+    <path d="M312 382 v-70 h70"/>
+    <path d="M712 642 v70 h-70"/><path d="M382 712 h-70 v-70"/>
+  </g>
+  <g filter="url(#sh)" mask="url(#cut)">
+    <rect x="382" y="392" width="260" height="270" rx="44" fill="#fff"/>
+    
+  </g>
+  <g fill="#fff" filter="url(#sh)">
+    <path d="M680 270 C688 322 704 338 756 346 C704 354 688 370 680 422 C672 370 656 354 604 346 C656 338 672 322 680 270Z"/>
+  </g></g></svg>
