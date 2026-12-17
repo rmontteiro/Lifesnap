@@ -13,6 +13,8 @@ const GoogleSignin = {
   getTokens: jest.fn(),
   addScopes: jest.fn(),
   getCurrentUser: jest.fn(() => null),
+  signInSilently: jest.fn().mockResolvedValue({ type: 'noSavedCredentialFound', data: null }),
+  clearCachedAccessToken: jest.fn().mockResolvedValue(null),
 };
 module.exports = {
   GoogleSignin,

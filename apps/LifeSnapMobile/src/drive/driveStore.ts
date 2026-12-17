@@ -12,17 +12,14 @@
  * file id from the local DB instead of scanning Drive.
  */
 
-import { Linking } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
-  beginAuthorization,
-  completeAuthorization,
-  getAccessToken,
-  loadTokens,
-  clearTokens,
-  subscribeToRedirects,
-  type DriveTokens,
-} from './googleAuth';
+  driveAccountEmail,
+  getDriveAccessToken,
+  hasDriveAccess,
+  invalidateDriveToken,
+  requestDriveAccess,
+} from './driveAccess';
 import {
   DRIVE_ROOT_FOLDER,
   LIFESNAP_DOC_MIME,
@@ -65,8 +62,8 @@ interface DriveFile {
 // Low-level Drive helpers
 // ---------------------------------------------------------------------------
 
-async function driveFetch(url: string, init: RequestInit = {}): Promise<Response> {
-  const token = await getAccessToken();
+async function driveFetch(url: string, init: RequestInit = {}, retry = true): Promise<Response> {
+  const token = await getDriveAccessToken();
   const resp = await fetch(url, {
     ...init,
     headers: {
@@ -75,8 +72,10 @@ async function driveFetch(url: string, init: RequestInit = {}): Promise<Response
     },
   });
   if (resp.status === 401) {
-    await clearTokens();
-    throw new Error('Google session expired — reconnect your account');
+    // Expired token: drop it and try once more with a fresh one.
+    await invalidateDriveToken(token);
+    if (retry) return driveFetch(url, init, false);
+    throw new Error('A sessão do Google expirou. Entre novamente para fazer o backup.');
   }
   return resp;
 }
@@ -173,58 +172,28 @@ async function ensureRootFolder(): Promise<string> {
 // ---------------------------------------------------------------------------
 
 export const driveStore = {
-  /** Whether a Google account is currently connected. */
+  /** Whether the signed-in Google account allowed the Drive backup. */
   async isConnected(): Promise<boolean> {
-    const tokens = await loadTokens();
-    return tokens != null;
+    return hasDriveAccess();
   },
 
   async accountEmail(): Promise<string | undefined> {
-    const tokens = await loadTokens();
-    return tokens?.email;
+    return driveAccountEmail();
   },
 
   /**
-   * Starts the OAuth flow. Returns the consent URL to open in an in-app
-   * browser. Call waitForRedirect() (or wire Linking events) and then
-   * finishConnect(url) with the deep-link callback.
+   * Asks for Drive permission (drive.file) on the signed-in Google account
+   * and creates the Lifesnap_db tree. Returns false if the person refused.
    */
-  async startConnect(): Promise<string> {
-    return beginAuthorization();
-  },
-
-  /** Opens the system browser with the consent screen. */
-  async connectInBrowser(): Promise<void> {
-    const url = await beginAuthorization();
-    await Linking.openURL(url);
-  },
-
-  /** Completes the flow given the lifesnap://oauth/callback deep link. */
-  async finishConnect(redirectUrl: string): Promise<DriveTokens> {
-    const tokens = await completeAuthorization(redirectUrl);
-    // Create/maintain the Lifesnap_db tree immediately after connecting.
+  async connect(): Promise<boolean> {
+    if (!(await requestDriveAccess())) return false;
     await ensureRootFolder();
     await ensureMonthFolder();
-    return tokens;
+    return true;
   },
 
-  /** Resolves once the oauth redirect arrives; returns the callback URL. */
-  waitForRedirect(timeoutMs = 300_000): Promise<string> {
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        unsub();
-        reject(new Error('Timed out waiting for Google authorization'));
-      }, timeoutMs);
-      const unsub = subscribeToRedirects((url) => {
-        clearTimeout(timer);
-        unsub();
-        resolve(url);
-      });
-    });
-  },
-
+  /** Forgets the cached folder ids (the Google account stays signed in). */
   async disconnect(): Promise<void> {
-    await clearTokens();
     await AsyncStorage.removeItem(ROOT_ID_KEY);
     const keys = await AsyncStorage.getAllKeys();
     const folderKeys = keys.filter((k) => k.startsWith(FOLDER_ID_PREFIX));
