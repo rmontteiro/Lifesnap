@@ -6,6 +6,7 @@ import ReviewScreen from './src/screens/ReviewScreen';
 import SummaryScreen from './src/screens/SummaryScreen';
 import FamilyScreen from './src/screens/FamilyScreen';
 import BackupScreen from './src/screens/BackupScreen';
+import SubscriptionScreen from './src/screens/SubscriptionScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -36,6 +37,7 @@ export default function App() {
         <Stack.Screen name="Summary" component={SummaryScreen} options={{ title: 'Resumo' }} />
         <Stack.Screen name="Family" component={FamilyScreen} options={{ title: 'Família' }} />
         <Stack.Screen name="Backup" component={BackupScreen} options={{ title: 'Google Drive' }} />
+        <Stack.Screen name="Subscription" component={SubscriptionScreen} options={{ title: 'Assinatura' }} />
       </Stack.Navigator>
     </NavigationContainer>
   );
