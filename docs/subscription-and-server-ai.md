@@ -13,7 +13,7 @@ captura foto / áudio / PDF / texto / formulário
         │  analyzeRecord({ kind, ... })
         ├──────────────────────────────▶  1. exige login (Firebase Auth)
         │                                 2. exige assinatura ativa (users/{uid}/billing/subscription)
-        │                                 3. limite diário por usuário (AI_DAILY_LIMIT, padrão 50)
+        │                                 3. cota do plano no mês, ou crédito avulso (+ teto diário AI_DAILY_LIMIT, padrão 100)
         │                                 4. Gemini analisa e o resultado é revalidado
         │  ◀──────────────────────────────┤  devolve { extraction } — o conteúdo NÃO é gravado
 revisão humana → salva localmente (SQLite/Drive)
@@ -24,12 +24,37 @@ revisão humana → salva localmente (SQLite/Drive)
 | kind | conteúdo | limite |
 |---|---|---|
 | `photo` | `mimeType` image/*, `dataBase64` | 7 MB |
-| `audio` | `mimeType` audio/*, `dataBase64` | 7 MB |
-| `document` | `mimeType` application/pdf ou image/*, `dataBase64` | 7 MB |
+| `audio` | `mimeType` audio/*, `dataBase64` | 7 MB e até 5 minutos |
+| `document` | `mimeType` application/pdf ou image/*, `dataBase64` | 7 MB; PDF com até 10 páginas |
 | `text` | `text` (texto livre digitado ou colado) | 8.000 caracteres |
 | `manual` | `fields` { title, category, dueDate, amount, person, action, notes } | 8.000 caracteres |
 
+Os limites de áudio (5 min) e PDF (10 páginas) foram aprovados em 17/12/2026 para manter a margem mínima de 100% em todos os planos. O servidor mede a duração do áudio (`music-metadata`) e conta as páginas do PDF (`pdf-lib`) antes de reservar a cota e antes de chamar a IA; se passar do limite, responde `invalid-argument` com `details.reason` igual a `audio-too-long`, `pdf-too-long` ou `unreadable-file` e nenhuma análise é descontada. No app, a gravação para sozinha em 5:00 e a tela de revisão mostra uma mensagem clara em português.
+
 No `manual`, a IA confere e completa o que a pessoa digitou, com as mesmas regras (nunca inventa).
+
+## Planos (aprovados em 17/12/2026)
+
+| Plano | ID no Play Console | Tipo | Análises | Preço |
+|---|---|---|---|---|
+| Basic | `lifesnap_basic` | assinatura mensal | 100/mês | US$ 2,99 |
+| Pleno | `lifesnap_pleno` | assinatura mensal | 300/mês | US$ 4,99 |
+| Gold | `lifesnap_gold` | assinatura mensal | 750/mês | US$ 9,99 |
+| Família | `lifesnap_familia` | assinatura mensal | 750/mês compartilhadas, até 4 pessoas | US$ 7,99 |
+| Membro extra | `lifesnap_familia_membro` | complemento (add-on) da Família | +150/mês e +1 pessoa | US$ 1,99 |
+| Avulsa | `lifesnap_avulsa_1` | produto único (consumível) | 1 análise | US$ 0,02 |
+| Pacote avulso | `lifesnap_avulsa_10` | produto único (consumível) | 10 análises | US$ 0,15 |
+
+Todos os planos com 7 dias grátis (oferta configurada no Play Console). Os preços ficam só no
+Play Console; o servidor conhece apenas as cotas (`functions/src/plans.ts`).
+
+- A cota é por mês do calendário (horário de Brasília) e recomeça no dia 1º.
+- Quando a cota do mês acaba, o servidor usa os créditos avulsos; sem créditos, recusa com `monthly-limit`.
+- Família: membros ativos de `families/{fid}` usam a cota do dono quando o app envia `fid` no `analyzeRecord`.
+  Se a família tiver mais membros ativos do que o plano cobre, o servidor recusa com `family-full`.
+- Se a chamada à IA falhar, a análise é devolvida (cota ou crédito).
+- O servidor grava só a contagem de tokens por tipo de registro em `aiUsageStats/{mês}`, nunca o conteúdo,
+  para medir o custo real por análise no painel.
 
 ## Assinatura (Google Play Billing)
 
@@ -49,13 +74,13 @@ No `manual`, a IA confere e completa o que a pessoa digitou, com as mesmas regra
 | Parâmetro | Padrão | O que é |
 |---|---|---|
 | `PLAY_PACKAGE_NAME` | `com.lifesnapmobile` | nome do pacote Android |
-| `PLAY_SUBSCRIPTION_PRODUCTS` | `lifesnap_premium` | IDs de produto aceitos, separados por vírgula |
+| `PLAY_SUBSCRIPTION_PRODUCTS` | os 4 planos + `lifesnap_familia_membro` | IDs de assinatura aceitos, separados por vírgula |
 | `PLAY_RTDN_TOPIC` | `play-billing` | tópico Pub/Sub das notificações da Play |
-| `AI_DAILY_LIMIT` | `50` | análises por usuário por dia (teto de custo) |
+| `AI_DAILY_LIMIT` | `100` | teto de segurança por pessoa por dia, acima do uso normal de qualquer plano |
 | `BILLING_MODE` | `play` | `disabled` só para desenvolvimento local (libera a IA sem assinatura) |
 
 Passos no Google Play Console / Cloud:
-1. Criar o produto de assinatura (ex.: `lifesnap_premium`) e o preço no Play Console.
+1. Criar no Play Console as assinaturas e os produtos avulsos da tabela de planos abaixo, com os preços.
 2. Dar à conta de serviço das Cloud Functions acesso à API (Play Console → Usuários e permissões,
    permissão de ver dados financeiros e gerenciar pedidos/assinaturas) e ativar a Google Play Android Developer API no projeto.
 3. Criar o tópico Pub/Sub `play-billing`, dar permissão de publicação a `google-play-developer-notifications@system.gserviceaccount.com`
@@ -81,7 +106,7 @@ Configurar:
 
 ## No app (`react-native-iap`)
 
-`SubscriptionScreen` conecta à Google Play, busca o produto `lifesnap_premium` (constante
+`SubscriptionScreen` conecta à Google Play, busca os planos (constante
 `SUBSCRIPTION_SKUS` em `src/billing/playBilling.ts`) e mostra o preço que a Play devolve.
 Se houver uma oferta configurada no Play Console (ex.: 7 dias grátis), ela é usada automaticamente.
 Depois da compra, o token vai para `verifyPlaySubscription`; só com a resposta do servidor a compra é

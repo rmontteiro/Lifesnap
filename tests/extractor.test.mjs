@@ -76,3 +76,10 @@ test('non-JSON model output falls back to the empty extraction', async () => {
   const x = await extractWithGemini(fakeClient('desculpe, não consegui'), 'm', { kind: 'text', text: 'x' }, '2026-12-16');
   assert.deepEqual(x, emptyExtraction());
 });
+
+test('token usage reported by Gemini is returned for cost tracking', async () => {
+  const { extractWithGeminiDetailed } = require('../functions/lib/extractor.js');
+  const client = { models: { generateContent: async () => ({ text: JSON.stringify(goodBill), usageMetadata: { promptTokenCount: 1400, candidatesTokenCount: 180, thoughtsTokenCount: 40 } }) } };
+  const r = await extractWithGeminiDetailed(client, 'm', { kind: 'text', text: 'x' }, '2026-12-16');
+  assert.deepEqual(r.usage, { input: 1400, output: 180, thoughts: 40 });
+});

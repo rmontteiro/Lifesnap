@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "build": "npm run build -w @lifesnap/shared && npm run build -w @lifesnap/functions",
-    "test:unit": "npm run test -w @lifesnap/shared && npm run build -w @lifesnap/functions && node --test tests/extractor.test.mjs tests/billing.test.mjs",
+    "test:unit": "npm run test -w @lifesnap/shared && npm run build -w @lifesnap/functions && node --test tests/extractor.test.mjs tests/billing.test.mjs tests/mediaLimits.test.mjs",
     "emulators": "firebase emulators:start --project demo-lifesnap",
     "test:rules": "firebase emulators:exec --project demo-lifesnap --only firestore,storage \"node --test tests/rules.test.mjs\"",
     "test:functions": "npm run build && firebase emulators:exec --project demo-lifesnap --only auth,functions,firestore,storage,pubsub \"node --test tests/functions.integration.test.mjs tests/billing.integration.test.mjs\""

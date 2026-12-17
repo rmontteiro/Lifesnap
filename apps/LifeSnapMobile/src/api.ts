@@ -39,6 +39,13 @@ export interface SubscriptionStatus {
   required: boolean;
   active: boolean;
   productId: string | null;
+  /** basic | pleno | gold | familia | reviewer, when a plan is active. */
+  plan?: string | null;
+  monthlyQuota?: number;
+  usedThisMonth?: number;
+  maxMembers?: number;
+  /** Pay-as-you-go analyses left. */
+  credits?: number;
   expiryTimeMillis: number | null;
   state: string | null;
 }
@@ -46,8 +53,9 @@ export interface SubscriptionStatus {
 /** True when the server refused an AI call because there is no active subscription. */
 export function isSubscriptionRequired(error: unknown): boolean {
   const e = error as { code?: string; details?: { reason?: string } } | null;
-  return !!e && (e.code === 'functions/permission-denied' || e.code === 'permission-denied') &&
-    e.details?.reason === 'subscription-required';
+  const reason = e?.details?.reason;
+  return !!e && ['functions/permission-denied', 'permission-denied', 'functions/resource-exhausted', 'resource-exhausted'].includes(e.code ?? '') &&
+    (reason === 'subscription-required' || reason === 'monthly-limit');
 }
 
 export const api = {
@@ -59,6 +67,9 @@ export const api = {
   verifyPlaySubscription: (purchaseToken: string) =>
     call<Omit<SubscriptionStatus, 'required'>>('verifyPlaySubscription', { purchaseToken }),
   // Access code for Google Play reviewers (given in Play Console); the server checks it.
+  // Send the Google Play token of a pay-as-you-go pack; the server adds the credits once.
+  verifyPlayCredits: (productId: string, purchaseToken: string) =>
+    call<{ granted: number; balance: number }>('verifyPlayCredits', { productId, purchaseToken }),
   redeemReviewerAccess: (code: string) =>
     call<Omit<SubscriptionStatus, 'required'>>('redeemReviewerAccess', { code }),
   // With `text`, Gemini reads the typed document; without it, the backend reads the uploaded

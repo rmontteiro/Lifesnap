@@ -8,6 +8,24 @@ import type { RecordForAnalysis } from '../api';
 
 export const MAX_FILE_BYTES = 7 * 1024 * 1024;
 export const MAX_TEXT_CHARS = 8000;
+/** Same limits as the server (functions/src/mediaLimits.ts). */
+export const MAX_AUDIO_SECONDS = 5 * 60;
+export const MAX_PDF_PAGES = 10;
+
+const LIMIT_MESSAGES: Record<string, string> = {
+  'audio-too-long': 'O áudio pode ter até 5 minutos. Grave um recado mais curto.',
+  'pdf-too-long': 'O PDF pode ter até 10 páginas. Envie só as páginas importantes ou tire fotos delas.',
+  'unreadable-file': 'Não conseguimos abrir este arquivo. Se o PDF tiver senha, envie uma foto dele.',
+  'monthly-limit': 'As análises do seu plano neste mês acabaram. Compre análises avulsas ou mude de plano.',
+  'daily-limit': 'Você atingiu o limite de análises de hoje. Tente novamente amanhã.',
+  'family-full': 'A família tem mais pessoas do que o plano cobre. Adicione um membro ao plano.',
+};
+
+/** Portuguese message for a refusal from the server, or null for other errors. */
+export function serverLimitMessage(error: unknown): string | null {
+  const reason = (error as { details?: { reason?: string } } | null)?.details?.reason;
+  return reason ? LIMIT_MESSAGES[reason] ?? null : null;
+}
 
 const EXTENSION_MIME: Record<string, string> = {
   jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif',

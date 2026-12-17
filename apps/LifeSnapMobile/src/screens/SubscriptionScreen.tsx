@@ -14,7 +14,20 @@ import {
   type Purchase,
 } from 'react-native-iap';
 import { api, type SubscriptionStatus } from '../api';
-import { SUBSCRIPTION_SKUS, pickPlan, purchasesToVerify, subscriptionRequest, type PlanOption } from '../billing/playBilling';
+import {
+  CREDIT_SKUS,
+  PLAN_INFO,
+  PLAN_NAMES,
+  SUBSCRIPTION_SKUS,
+  creditPacks,
+  creditRequest,
+  isCreditPurchase,
+  pickPlan,
+  purchasesToVerify,
+  subscriptionRequest,
+  type CreditPackOption,
+  type PlanOption,
+} from '../billing/playBilling';
 
 /**
  * Subscription through Google Play Billing. The phone buys with Play and sends the purchase
@@ -23,7 +36,8 @@ import { SUBSCRIPTION_SKUS, pickPlan, purchasesToVerify, subscriptionRequest, ty
  */
 export default function SubscriptionScreen({ navigation }: any) {
   const [status, setStatus] = useState<SubscriptionStatus | null>(null);
-  const [plan, setPlan] = useState<PlanOption | null>(null);
+  const [plans, setPlans] = useState<PlanOption[]>([]);
+  const [packs, setPacks] = useState<CreditPackOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [storeReady, setStoreReady] = useState(false);
@@ -38,17 +52,27 @@ export default function SubscriptionScreen({ navigation }: any) {
     }
   }, []);
 
-  /** Sends each purchase to the server, then finishes it with Play once the server accepted it. */
+  /**
+   * Sends each purchase to the server, then finishes it with Play once the server accepted it.
+   * Plans are finished as subscriptions; pay-as-you-go packs are consumed so they can be bought again.
+   */
   const verifyPurchases = useCallback(async (purchases: Purchase[]): Promise<boolean> => {
-    let anyActive = false;
+    let anyAccepted = false;
     for (const purchase of purchasesToVerify(purchases)) {
-      const result = await api.verifyPlaySubscription(purchase.purchaseToken as string);
+      const token = purchase.purchaseToken as string;
+      if (isCreditPurchase(purchase)) {
+        await api.verifyPlayCredits(purchase.productId, token);
+        anyAccepted = true;
+        await finishTransaction({ purchase, isConsumable: true });
+        continue;
+      }
+      const result = await api.verifyPlaySubscription(token);
       if (result.active) {
-        anyActive = true;
+        anyAccepted = true;
         await finishTransaction({ purchase, isConsumable: false });
       }
     }
-    return anyActive;
+    return anyAccepted;
   }, []);
 
   useEffect(() => {
@@ -57,7 +81,8 @@ export default function SubscriptionScreen({ navigation }: any) {
       try {
         if (await verifyPurchases([purchase])) {
           await loadStatus();
-          Alert.alert('Assinatura ativa', 'Obrigado! A leitura inteligente já está liberada.');
+          Alert.alert(isCreditPurchase(purchase) ? 'Análises adicionadas' : 'Plano ativo',
+            'Obrigado! A leitura inteligente já está liberada.');
         }
       } catch (e: any) {
         Alert.alert('Não foi possível confirmar a compra', e?.message ?? 'Toque em "Restaurar compras" para tentar de novo.');
@@ -72,9 +97,12 @@ export default function SubscriptionScreen({ navigation }: any) {
     (async () => {
       try {
         await initConnection();
-        const products = await fetchProducts({ skus: SUBSCRIPTION_SKUS, type: 'subs' });
+        const subs = await fetchProducts({ skus: SUBSCRIPTION_SKUS, type: 'subs' });
+        const oneTime = await fetchProducts({ skus: CREDIT_SKUS, type: 'in-app' }).catch(() => []);
         if (!mounted) return;
-        setPlan(pickPlan((products ?? [])[0] as any));
+        const found = ((subs ?? []) as any[]).map(p => pickPlan(p)).filter((p): p is PlanOption => !!p);
+        setPlans(SUBSCRIPTION_SKUS.map(sku => found.find(p => p.sku === sku)).filter((p): p is PlanOption => !!p));
+        setPacks(creditPacks(oneTime as any));
         setStoreReady(true);
       } catch {
         // Play Store unavailable (emulator without Play, sideloaded build): status still loads.
@@ -90,28 +118,26 @@ export default function SubscriptionScreen({ navigation }: any) {
     };
   }, [loadStatus, verifyPurchases]);
 
-  const onSubscribe = useCallback(async () => {
-    if (!plan) {
-      Alert.alert('Assinatura indisponível', 'Não encontramos o plano na Google Play. Verifique sua conexão e tente de novo.');
-      return;
-    }
+  const buy = useCallback(async (request: Parameters<typeof requestPurchase>[0]) => {
     setBusy(true);
     try {
-      await requestPurchase(subscriptionRequest(plan));
+      await requestPurchase(request);
       // The result arrives in purchaseUpdatedListener / purchaseErrorListener.
     } catch (e: any) {
       setBusy(false);
       if (e?.code !== ErrorCode.UserCancelled) Alert.alert('Compra não concluída', e?.message ?? 'Tente novamente.');
     }
-  }, [plan]);
+  }, []);
+  const onSubscribe = useCallback((plan: PlanOption) => buy(subscriptionRequest(plan)), [buy]);
+  const onBuyCredits = useCallback((pack: CreditPackOption) => buy(creditRequest(pack.sku)), [buy]);
 
   const onRestore = useCallback(async () => {
     setBusy(true);
     try {
       const restored = await verifyPurchases(await getAvailablePurchases());
       await loadStatus();
-      Alert.alert(restored ? 'Assinatura restaurada' : 'Nenhuma assinatura encontrada',
-        restored ? 'Sua assinatura foi reconhecida neste aparelho.' : 'Esta conta Google não tem uma assinatura ativa do LifeSnap.');
+      Alert.alert(restored ? 'Compras restauradas' : 'Nenhuma compra encontrada',
+        restored ? 'Seu plano foi reconhecido neste aparelho.' : 'Esta conta Google não tem um plano ativo do LifeSnap.');
     } catch (e: any) {
       Alert.alert('Não foi possível restaurar', e?.message ?? 'Tente novamente.');
     } finally {
@@ -139,43 +165,90 @@ export default function SubscriptionScreen({ navigation }: any) {
 
   const expiry = status?.expiryTimeMillis ? new Date(status.expiryTimeMillis).toLocaleDateString('pt-BR') : null;
   const active = !!status?.active;
+  const planName = status?.plan ? PLAN_NAMES[status.plan] ?? status.plan : null;
+  const quota = status?.monthlyQuota ?? 0;
+  const left = Math.max(0, quota - (status?.usedThisMonth ?? 0));
+  const credits = status?.credits ?? 0;
+  const canBuy = !busy && storeReady;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={{ padding: 16 }}>
-        <Text style={styles.h1}>Assinatura LifeSnap</Text>
+        <Text style={styles.h1}>Planos LifeSnap</Text>
         <Text style={styles.note}>
-          A leitura inteligente de fotos, áudios, documentos e textos é feita pela IA no servidor e
-          exige uma assinatura ativa. Seus registros continuam guardados no seu celular.
+          A leitura inteligente de fotos, áudios, documentos e textos é feita pela IA no servidor.
+          Seus registros continuam guardados no seu celular.
         </Text>
         {loading ? (
           <ActivityIndicator color="#5b6cff" style={{ marginTop: 24 }} />
         ) : (
           <>
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>{active ? 'Assinatura ativa ✓' : 'Sem assinatura ativa'}</Text>
+              <Text style={styles.cardTitle}>{active && planName ? `Plano ${planName} ✓` : 'Sem plano ativo'}</Text>
+              {active && quota > 0 ? (
+                <Text style={styles.cardMeta} accessibilityLabel="Análises restantes">
+                  {left} de {quota} análises restantes este mês
+                </Text>
+              ) : null}
+              {credits > 0 ? <Text style={styles.cardMeta}>{credits} análise(s) avulsa(s) disponível(is)</Text> : null}
               {expiry ? <Text style={styles.cardMeta}>{active ? 'Renova ou vence em' : 'Venceu em'} {expiry}</Text> : null}
-              {!active && plan ? <Text style={styles.cardMeta}>{plan.title} · {plan.displayPrice}</Text> : null}
             </View>
-            {active ? (
+
+            {!active ? (
+              <>
+                <Text style={styles.section}>Escolha um plano · 7 dias grátis</Text>
+                {plans.map(plan => (
+                  <Pressable
+                    key={plan.sku}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Assinar ${PLAN_INFO[plan.sku]?.name ?? plan.title}`}
+                    accessibilityState={{ disabled: !canBuy }}
+                    disabled={!canBuy}
+                    style={[styles.planCard, !canBuy && styles.disabled]}
+                    onPress={() => onSubscribe(plan)}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.cardTitle}>{PLAN_INFO[plan.sku]?.name ?? plan.title}</Text>
+                      <Text style={styles.cardMeta}>{PLAN_INFO[plan.sku]?.monthly}</Text>
+                      <Text style={styles.cardMeta}>{PLAN_INFO[plan.sku]?.perks}</Text>
+                    </View>
+                    <Text style={styles.price}>{plan.displayPrice}</Text>
+                  </Pressable>
+                ))}
+                {storeReady && plans.length === 0 ? (
+                  <Text style={styles.cardMeta}>Os planos ainda não estão disponíveis na Google Play.</Text>
+                ) : null}
+              </>
+            ) : (
               <Pressable accessibilityRole="button" style={styles.button} onPress={() => navigation?.goBack?.()}>
                 <Text style={styles.buttonText}>Voltar</Text>
               </Pressable>
-            ) : (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ disabled: busy || !storeReady }}
-                disabled={busy || !storeReady}
-                style={[styles.button, (busy || !storeReady) && styles.disabled]}
-                onPress={onSubscribe}
-              >
-                {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Assinar pela Google Play</Text>}
-              </Pressable>
             )}
-            {!storeReady && !active ? (
-              <Text style={styles.cardMeta}>A Google Play não está disponível neste aparelho.</Text>
+
+            {packs.length > 0 ? (
+              <>
+                <Text style={styles.section}>Análises avulsas</Text>
+                <View style={styles.packRow}>
+                  {packs.map(pack => (
+                    <Pressable
+                      key={pack.sku}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Comprar ${pack.credits} análise(s)`}
+                      disabled={!canBuy}
+                      style={[styles.pack, !canBuy && styles.disabled]}
+                      onPress={() => onBuyCredits(pack)}
+                    >
+                      <Text style={styles.cardTitle}>{pack.credits === 1 ? '1 análise' : `${pack.credits} análises`}</Text>
+                      <Text style={styles.price}>{pack.displayPrice}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </>
             ) : null}
-            <Pressable accessibilityRole="button" disabled={busy || !storeReady} style={styles.secondary} onPress={onRestore}>
+
+            {busy ? <ActivityIndicator color="#5b6cff" style={{ marginVertical: 12 }} /> : null}
+            {!storeReady ? <Text style={styles.cardMeta}>A Google Play não está disponível neste aparelho.</Text> : null}
+            <Pressable accessibilityRole="button" disabled={!canBuy} style={[styles.secondary, { marginTop: 16 }]} onPress={onRestore}>
               <Text style={styles.secondaryText}>Restaurar compras</Text>
             </Pressable>
             {!active ? (
@@ -208,7 +281,8 @@ export default function SubscriptionScreen({ navigation }: any) {
               )
             ) : null}
             <Text style={styles.fine}>
-              A assinatura renova automaticamente pela Google Play. Cancele quando quiser em Play Store › Pagamentos e assinaturas.
+              Os planos renovam automaticamente pela Google Play e as análises do mês recomeçam no dia 1º.
+              Cancele quando quiser em Play Store › Pagamentos e assinaturas.
             </Text>
           </>
         )}
@@ -234,4 +308,15 @@ const styles = StyleSheet.create({
   link: { minHeight: 44, justifyContent: 'center', alignItems: 'center', marginTop: 8 },
   linkText: { color: '#aab1d6', fontSize: 15, textDecorationLine: 'underline' },
   fine: { color: '#7d86b3', fontSize: 13, lineHeight: 18, marginTop: 16 },
+  section: { color: '#fff', fontSize: 17, fontWeight: '700', marginTop: 8, marginBottom: 8 },
+  planCard: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: '#151930', borderColor: '#5b6cff', borderWidth: 1,
+    borderRadius: 12, padding: 16, marginBottom: 10, minHeight: 64,
+  },
+  price: { color: '#fff', fontSize: 17, fontWeight: '700', marginLeft: 12 },
+  packRow: { flexDirection: 'row', gap: 10 },
+  pack: {
+    flex: 1, backgroundColor: '#151930', borderColor: '#2d355c', borderWidth: 1, borderRadius: 12, padding: 14,
+    minHeight: 64, alignItems: 'center', justifyContent: 'center',
+  },
 });

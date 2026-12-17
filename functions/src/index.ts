@@ -9,12 +9,15 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { defineInt, defineSecret, defineString } from 'firebase-functions/params';
 import { onMessagePublished } from 'firebase-functions/v2/pubsub';
 import { GoogleAuth } from 'google-auth-library';
-import { ANDROID_PUBLISHER_SCOPE, PlayApiError, ReviewerCodeError, createPlayApi, isEntitlementActive, redeemReviewerCode, refreshFromNotification, subscriptionDocPath, verifyAndStore, type PlayApi } from './billing';
+import { ANDROID_PUBLISHER_SCOPE, CreditPurchaseError, PlayApiError, ReviewerCodeError, creditsDocPath, verifyAndGrantCredits, createPlayApi, isEntitlementActive, redeemReviewerCode, refreshFromNotification, subscriptionDocPath, verifyAndStore, type PlayApi } from './billing';
 import { InvalidRecordError, parseRecordInput, quotaDay } from './analyze';
+import { CREDIT_PRODUCTS, SUBSCRIPTION_PRODUCT_IDS, quotaMonth } from './plans';
+import { MediaLimitError, enforceMediaLimits } from './mediaLimits';
+import { QuotaError, monthlyUsagePath, recordTokenUsage, refundAnalysis, reserveAnalysis, type QuotaFailure } from './quota';
 import * as logger from 'firebase-functions/logger';
 import { getStorage } from 'firebase-admin/storage';
 import { GoogleGenAI } from '@google/genai';
-import { DEFAULT_GEMINI_MODEL, MAX_INLINE_BYTES, MAX_TEXT_CHARS, SUPPORTED_MIME_TYPES, emptyExtraction, extractWithGemini, type ExtractionInput, type GenerateContentClient } from './extractor';
+import { DEFAULT_GEMINI_MODEL, MAX_INLINE_BYTES, MAX_TEXT_CHARS, SUPPORTED_MIME_TYPES, emptyExtraction, extractWithGeminiDetailed, type ExtractionInput, type GenerateContentClient, type TokenUsage } from './extractor';
 import { isExtractionV1, type ExtractionV1 } from '@lifesnap/shared';
 import { cleanupDeletionCascade, commitExtractionIfCurrent, confirmIfCurrent, markDeletingIfCurrent, retryPendingDeletionCleanup } from './lifecycle';
 
@@ -78,11 +81,11 @@ async function resolveInput(fid: string, did: string, text: unknown): Promise<Ex
   return { kind: 'file', bytes, mimeType };
 }
 
-async function runGemini(key: string, input: ExtractionInput): Promise<ExtractionV1> {
+async function runGemini(key: string, input: ExtractionInput): Promise<{ extraction: ExtractionV1; usage: TokenUsage }> {
   if (!geminiClient || geminiClient.key !== key) geminiClient = { key, client: new GoogleGenAI({ apiKey: key }) };
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
   try {
-    return await extractWithGemini(geminiClient.client as unknown as GenerateContentClient, geminiModel.value(), input, today);
+    return await extractWithGeminiDetailed(geminiClient.client as unknown as GenerateContentClient, geminiModel.value(), input, today);
   } catch (error) {
     // Never log document content; only the error class/status.
     const status = (error as { status?: unknown })?.status;
@@ -98,9 +101,7 @@ async function extract(uid: string, fid: string, did: string, text: unknown): Pr
   if (!key) return emptyExtraction();
   const input = await resolveInput(fid, did, text);
   if (!input) return emptyExtraction();
-  await requireSubscription(uid);
-  await consumeDailyQuota(uid);
-  return runGemini(key, input);
+  return (await analyzeWithQuota(uid, fid, input, input.kind === 'text' ? 'text' : kindOfMime(input.mimeType))).extraction;
 }
 
 // ---------------------------------------------------------------------------
@@ -109,8 +110,9 @@ async function extract(uid: string, fid: string, did: string, text: unknown): Pr
 // ---------------------------------------------------------------------------
 const billingMode = defineString('BILLING_MODE', { default: 'play' });
 const playPackageName = defineString('PLAY_PACKAGE_NAME', { default: 'com.lifesnapmobile' });
-const playProducts = defineString('PLAY_SUBSCRIPTION_PRODUCTS', { default: 'lifesnap_premium' });
-const aiDailyLimit = defineInt('AI_DAILY_LIMIT', { default: 50 });
+const playProducts = defineString('PLAY_SUBSCRIPTION_PRODUCTS', { default: SUBSCRIPTION_PRODUCT_IDS.join(',') });
+// Safety ceiling per person per day, above every plan's normal use (Gold = 750/month ≈ 25/day).
+const aiDailyLimit = defineInt('AI_DAILY_LIMIT', { default: 100 });
 const playRtdnTopic = defineString('PLAY_RTDN_TOPIC', { default: 'play-billing' });
 
 let playApi: PlayApi | null = null;
@@ -127,25 +129,54 @@ function getPlayApi(): PlayApi {
 }
 const allowedProducts = () => new Set(playProducts.value().split(',').map(p => p.trim()).filter(Boolean));
 const billingEnforced = () => billingMode.value() !== 'disabled';
+/** A missing or invalid value (0 outside a deployed function) falls back to the default ceiling. */
+const dailyLimit = () => {
+  const value = Number(aiDailyLimit.value());
+  return Number.isSafeInteger(value) && value > 0 ? value : 100;
+};
 
-async function requireSubscription(uid: string): Promise<void> {
-  if (!billingEnforced()) return;
-  const sub = await db.doc(subscriptionDocPath(uid)).get();
-  if (!isEntitlementActive(sub.data(), Date.now())) {
-    throw new HttpsError('permission-denied', 'An active LifeSnap subscription is required.', { reason: 'subscription-required' });
-  }
+const quotaMessages: Record<QuotaFailure, string> = {
+  'subscription-required': 'An active LifeSnap plan or analysis credits are required.',
+  'monthly-limit': 'Your plan allowance for this month is used up. Buy extra analyses or upgrade your plan.',
+  'daily-limit': 'Daily AI limit reached. Try again tomorrow.',
+  'family-full': 'This family has more members than the plan covers. Add a member to the plan.'
+};
+
+function quotaHttpsError(error: QuotaError): HttpsError {
+  const code = error.reason === 'subscription-required' || error.reason === 'family-full' ? 'permission-denied' : 'resource-exhausted';
+  return new HttpsError(code, quotaMessages[error.reason], { reason: error.reason });
 }
 
-async function consumeDailyQuota(uid: string): Promise<void> {
-  const now = Date.now();
-  const usageRef = db.doc(`users/${uid}/usage/${quotaDay(now)}`);
-  const limit = aiDailyLimit.value();
-  await db.runTransaction(async tx => {
-    const usage = await tx.get(usageRef);
-    const count = usage.exists ? Number(usage.get('aiRequests') ?? 0) : 0;
-    if (count >= limit) throw new HttpsError('resource-exhausted', 'Daily AI limit reached. Try again tomorrow.', { reason: 'daily-limit' });
-    tx.set(usageRef, { aiRequests: count + 1, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-  });
+const kindOfMime = (mime: string) => (mime.startsWith('audio/') ? 'audio' : mime === 'application/pdf' ? 'document' : 'photo');
+
+/** Reserves one analysis (plan allowance or credit), runs the AI, refunds it if the AI fails. */
+async function analyzeWithQuota(uid: string, fid: unknown, input: ExtractionInput, kind: string) {
+  try {
+    await enforceMediaLimits(input);
+  } catch (error) {
+    if (error instanceof MediaLimitError) throw new HttpsError('invalid-argument', error.message, { reason: error.reason });
+    throw error;
+  }
+  let reservation;
+  try {
+    reservation = await reserveAnalysis({ db, uid, fid, billingEnforced: billingEnforced(), dailyLimit: dailyLimit() });
+  } catch (error) {
+    if (error instanceof QuotaError) throw quotaHttpsError(error);
+    throw error;
+  }
+  const key = configuredGeminiKey();
+  if (!key) {
+    await refundAnalysis(db, uid, reservation).catch(() => undefined);
+    throw new HttpsError('failed-precondition', 'AI is not configured on the server.');
+  }
+  try {
+    const result = await runGemini(key, input);
+    await recordTokenUsage(db, reservation, kind, result.usage).catch(() => undefined);
+    return result;
+  } catch (error) {
+    await refundAnalysis(db, uid, reservation).catch(() => undefined);
+    throw error;
+  }
 }
 
 /**
@@ -162,22 +193,30 @@ export const analyzeRecord = onCall({ secrets: [geminiApiKey], memory: '512MiB',
     if (error instanceof InvalidRecordError) throw new HttpsError('invalid-argument', error.message);
     throw error;
   }
-  await requireSubscription(uid);
-  const key = configuredGeminiKey();
-  if (!key) throw new HttpsError('failed-precondition', 'AI is not configured on the server.');
-  await consumeDailyQuota(uid);
-  const extraction = await runGemini(key, parsed.input);
+  const { extraction } = await analyzeWithQuota(uid, request.data?.fid, parsed.input, parsed.kind);
   return { kind: parsed.kind, extraction };
 });
 
 export const getSubscriptionStatus = onCall(async request => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Authentication required.');
-  const data = (await db.doc(subscriptionDocPath(uid)).get()).data();
+  const now = Date.now();
+  const [sub, usage, credits] = await Promise.all([
+    db.doc(subscriptionDocPath(uid)).get(),
+    db.doc(monthlyUsagePath(uid, quotaMonth(now))).get(),
+    db.doc(creditsDocPath(uid)).get()
+  ]);
+  const data = sub.data();
+  const active = isEntitlementActive(data, now);
   return {
     required: billingEnforced(),
-    active: !billingEnforced() || isEntitlementActive(data, Date.now()),
+    active: !billingEnforced() || active,
     productId: (data?.productId as string | undefined) ?? null,
+    plan: active ? ((data?.plan as string | undefined) ?? null) : null,
+    monthlyQuota: active ? Number(data?.monthlyQuota ?? 0) : 0,
+    usedThisMonth: Number(usage.get('aiRequests') ?? 0),
+    maxMembers: active ? Number(data?.maxMembers ?? 1) : 1,
+    credits: Number(credits.get('balance') ?? 0),
     expiryTimeMillis: (data?.expiryTimeMillis as number | undefined) ?? null,
     state: (data?.state as string | undefined) ?? null
   };
@@ -221,10 +260,37 @@ export const verifyPlaySubscription = onCall(async request => {
     const entitlement = await verifyAndStore({
       db, play: getPlayApi(), uid, packageName: playPackageName.value(), purchaseToken, allowedProducts: allowedProducts()
     });
-    return { active: entitlement.entitled, productId: entitlement.productId, expiryTimeMillis: entitlement.expiryTimeMillis, state: entitlement.state };
+    return {
+      active: entitlement.entitled, productId: entitlement.productId, plan: entitlement.plan,
+      monthlyQuota: entitlement.monthlyQuota, maxMembers: entitlement.maxMembers,
+      expiryTimeMillis: entitlement.expiryTimeMillis, state: entitlement.state
+    };
   } catch (error) {
     if (error instanceof PlayApiError) {
       logger.warn('play verification failed', { status: error.status });
+      if (error.status === 400 || error.status === 404 || error.status === 410) throw new HttpsError('invalid-argument', 'Purchase not found.');
+      throw new HttpsError('unavailable', 'Could not reach Google Play. Try again.');
+    }
+    throw error;
+  }
+});
+
+/** Called by the app after buying a pay-as-you-go pack (one-time product), and on restore. */
+export const verifyPlayCredits = onCall(async request => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Authentication required.');
+  const { purchaseToken, productId } = request.data ?? {};
+  if (typeof purchaseToken !== 'string' || purchaseToken.length < 10 || purchaseToken.length > 4096 || typeof productId !== 'string') {
+    throw new HttpsError('invalid-argument', 'Invalid purchase.');
+  }
+  try {
+    return await verifyAndGrantCredits({
+      db, play: getPlayApi(), uid, packageName: playPackageName.value(), productId, purchaseToken, creditProducts: CREDIT_PRODUCTS
+    });
+  } catch (error) {
+    if (error instanceof CreditPurchaseError) throw new HttpsError('invalid-argument', 'Purchase not valid.', { reason: error.reason });
+    if (error instanceof PlayApiError) {
+      logger.warn('play credit verification failed', { status: error.status });
       if (error.status === 400 || error.status === 404 || error.status === 410) throw new HttpsError('invalid-argument', 'Purchase not found.');
       throw new HttpsError('unavailable', 'Could not reach Google Play. Try again.');
     }

@@ -1,7 +1,7 @@
 import { pickPlan, purchasesToVerify, subscriptionRequest } from '../src/billing/playBilling';
 
 const product: any = {
-  id: 'lifesnap_premium',
+  id: 'lifesnap_pleno',
   platform: 'android',
   type: 'subs',
   title: 'LifeSnap Premium',
@@ -13,7 +13,7 @@ const product: any = {
 };
 
 test('prefers a configured offer (e.g. free trial) over the base plan', () => {
-  expect(pickPlan(product)).toEqual({ sku: 'lifesnap_premium', offerToken: 'trial-token', displayPrice: 'Grátis por 7 dias', title: 'LifeSnap Premium' });
+  expect(pickPlan(product)).toEqual({ sku: 'lifesnap_pleno', offerToken: 'trial-token', displayPrice: 'Grátis por 7 dias', title: 'LifeSnap Premium' });
 });
 
 test('falls back to the base plan and rejects products without offers', () => {
@@ -25,11 +25,11 @@ test('falls back to the base plan and rejects products without offers', () => {
 
 test('only completed purchases of our product with a token are verified, once each', () => {
   const purchases: any[] = [
-    { productId: 'lifesnap_premium', purchaseState: 'purchased', purchaseToken: 'a' },
-    { productId: 'lifesnap_premium', purchaseState: 'purchased', purchaseToken: 'a' },
-    { productId: 'lifesnap_premium', purchaseState: 'pending', purchaseToken: 'b' },
+    { productId: 'lifesnap_pleno', purchaseState: 'purchased', purchaseToken: 'a' },
+    { productId: 'lifesnap_pleno', purchaseState: 'purchased', purchaseToken: 'a' },
+    { productId: 'lifesnap_pleno', purchaseState: 'pending', purchaseToken: 'b' },
     { productId: 'other', purchaseState: 'purchased', purchaseToken: 'c' },
-    { productId: 'lifesnap_premium', purchaseState: 'purchased', purchaseToken: null },
+    { productId: 'lifesnap_pleno', purchaseState: 'purchased', purchaseToken: null },
   ];
   expect(purchasesToVerify(purchases).map(p => p.purchaseToken)).toEqual(['a']);
 });
@@ -39,4 +39,22 @@ test('builds the Play subscription request with the offer token', () => {
     type: 'subs',
     request: { google: { skus: ['s'], subscriptionOffers: [{ sku: 's', offerToken: 't' }] } },
   });
+});
+
+import { creditPacks, creditRequest, PLAN_INFO } from '../src/billing/playBilling';
+
+test('lists the four plans and the pay-as-you-go packs from the Play Store', () => {
+  expect(Object.keys(PLAN_INFO)).toEqual(['lifesnap_basic', 'lifesnap_pleno', 'lifesnap_gold', 'lifesnap_familia']);
+  const packs = creditPacks([
+    { id: 'lifesnap_avulsa_10', type: 'in-app', displayPrice: 'US$ 0,15' },
+    { id: 'lifesnap_avulsa_1', type: 'in-app', displayPrice: 'US$ 0,02' },
+    { id: 'lifesnap_gold', type: 'subs', displayPrice: 'US$ 9,99' },
+  ] as any);
+  expect(packs.map(p => [p.sku, p.credits])).toEqual([['lifesnap_avulsa_1', 1], ['lifesnap_avulsa_10', 10]]);
+  expect(creditRequest('lifesnap_avulsa_1')).toEqual({ type: 'in-app', request: { google: { skus: ['lifesnap_avulsa_1'] } } });
+});
+
+test('pack purchases are verified too', () => {
+  const p: any[] = [{ productId: 'lifesnap_avulsa_10', purchaseState: 'purchased', purchaseToken: 'x' }];
+  expect(purchasesToVerify(p)).toHaveLength(1);
 });

@@ -147,6 +147,18 @@ export function normalizeExtraction(raw: unknown): ExtractionV1 {
   return extraction;
 }
 
+export interface GeminiUsageMetadata {
+  promptTokenCount?: number;
+  candidatesTokenCount?: number;
+  thoughtsTokenCount?: number;
+}
+
+export interface TokenUsage {
+  input: number;
+  output: number;
+  thoughts: number;
+}
+
 /** Minimal surface of the @google/genai client, so tests can inject a fake. */
 export interface GenerateContentClient {
   models: {
@@ -154,7 +166,7 @@ export interface GenerateContentClient {
       model: string;
       contents: unknown;
       config?: Record<string, unknown>;
-    }): Promise<{ text?: string | undefined }>;
+    }): Promise<{ text?: string | undefined; usageMetadata?: GeminiUsageMetadata }>;
   };
 }
 
@@ -164,6 +176,16 @@ export async function extractWithGemini(
   input: ExtractionInput,
   today: string
 ): Promise<ExtractionV1> {
+  return (await extractWithGeminiDetailed(client, model, input, today)).extraction;
+}
+
+/** Same as extractWithGemini, plus the token counts Gemini billed (for cost tracking). */
+export async function extractWithGeminiDetailed(
+  client: GenerateContentClient,
+  model: string,
+  input: ExtractionInput,
+  today: string
+): Promise<{ extraction: ExtractionV1; usage: TokenUsage }> {
   const parts: unknown[] = [];
   if (input.kind === 'file') {
     parts.push({ inlineData: { mimeType: input.mimeType, data: input.bytes.toString('base64') } });
@@ -183,11 +205,17 @@ export async function extractWithGemini(
       temperature: 0
     }
   });
+  const meta = response.usageMetadata ?? {};
+  const usage: TokenUsage = {
+    input: Number(meta.promptTokenCount ?? 0),
+    output: Number(meta.candidatesTokenCount ?? 0),
+    thoughts: Number(meta.thoughtsTokenCount ?? 0)
+  };
   let parsed: unknown = null;
   try {
     parsed = JSON.parse(response.text ?? '');
   } catch {
-    return emptyExtraction();
+    return { extraction: emptyExtraction(), usage };
   }
-  return normalizeExtraction(parsed);
+  return { extraction: normalizeExtraction(parsed), usage };
 }
