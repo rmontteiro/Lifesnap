@@ -5,6 +5,10 @@ module.exports = {
   moduleNameMapper: {
     '^@lifesnap/shared$': path.resolve(__dirname, '../../shared/dist/index.js'),
     // CameraRoll was removed from the react-native core package; mock it.
+    '^react-native-image-picker$': path.resolve(__dirname, '__mocks__/lib-image-picker.js'),
+    '^@react-native-documents/picker$': path.resolve(__dirname, '__mocks__/lib-documents-picker.js'),
+    '^@dr.pogodin/react-native-fs$': path.resolve(__dirname, '__mocks__/lib-fs.js'),
+    '^react-native-nitro-sound$': path.resolve(__dirname, '__mocks__/lib-sound.js'),
     '^react-native-iap$': path.resolve(__dirname, '__mocks__/react-native-iap.js'),
     '^react-native/Libraries/CameraRoll/CameraRoll$': path.resolve(__dirname, '__mocks__/cameraRoll.js'),
   },

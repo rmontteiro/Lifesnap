@@ -9,9 +9,9 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { CameraRoll } from '@react-native-camera-roll/camera-roll';
 import { api, type DemoDocument, type DemoMember } from '../api';
 import { ensureSignedIn } from '../firebase';
+import { listLocalRecords, type LocalRecord } from '../records/localRecords';
 
 const STATUS_LABELS: Record<string, string> = {
   uploading: 'Enviando…',
@@ -26,8 +26,10 @@ export default function HomeScreen({ navigation }: { navigation: any }) {
   const [members, setMembers] = useState<DemoMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [uid, setUid] = useState<string | null>(null);
+  const [records, setRecords] = useState<LocalRecord[]>([]);
 
   const load = useCallback(async () => {
+    listLocalRecords().then(setRecords).catch(() => undefined);
     try {
       const [docs, mems] = await Promise.all([api.listDocuments(), api.listMembers()]);
       setDocuments(docs.documents);
@@ -39,23 +41,14 @@ export default function HomeScreen({ navigation }: { navigation: any }) {
     }
   }, []);
 
+  useEffect(() => navigation.addListener?.('focus', load), [navigation, load]);
+
   useEffect(() => {
     ensureSignedIn().then(setUid).catch(() => setLoading(false));
     load();
   }, [load]);
 
-  const onCapture = useCallback(async () => {
-    try {
-      const saved = await CameraRoll.save('lifesnap://demo-capture', { type: 'photo' });
-      // In the demo scaffold the capture path only registers a synthetic document id.
-      const did = `doc-${Date.now()}`;
-      void saved;
-      navigation.navigate('Review', { did });
-    } catch (e: any) {
-      // Permission denied or unavailable — fall back to a manual demo document.
-      navigation.navigate('Review', { did: `doc-manual-${Date.now()}` });
-    }
-  }, [navigation]);
+  const onCapture = useCallback(() => navigation.navigate('Capture'), [navigation]);
 
   const onDelete = useCallback((did: string) => {
     Alert.alert('Excluir documento', 'Os dados extraídos serão removidos permanentemente.', [
@@ -114,7 +107,7 @@ export default function HomeScreen({ navigation }: { navigation: any }) {
         <Text style={styles.title}>LifeSnap</Text>
         <Text style={styles.subtitle}>
           {uid ? `Sessão ativa (${uid.slice(0, 6)}…)` : 'Entrando…'} ·{' '}
-          {members.length} membro(s) · {summaryCount} confirmado(s)
+          {members.length} membro(s) · {summaryCount + records.length} confirmado(s)
         </Text>
       </View>
 
@@ -122,12 +115,30 @@ export default function HomeScreen({ navigation }: { navigation: any }) {
         data={documents}
         keyExtractor={(d) => d.id}
         renderItem={renderItem}
+        ListHeaderComponent={
+          records.length > 0 ? (
+            <View>
+              <Text style={styles.sectionTitle}>Meus registros</Text>
+              {records.slice(0, 20).map((r) => (
+                <View key={r.id} style={styles.card}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.cardTitle}>{r.title}</Text>
+                    <Text style={styles.cardStatus}>
+                      {r.dueDate.split('-').reverse().join('/')}
+                      {r.action ? ` · ${r.action}` : ''}
+                    </Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : undefined
+        }
         ListEmptyComponent={
           loading ? (
             <ActivityIndicator style={{ marginTop: 32 }} />
-          ) : (
+          ) : records.length > 0 ? undefined : (
             <Text style={styles.empty}>
-              Nenhum documento ainda. Toque em “Capturar” para começar.
+              Nenhum documento ainda. Toque em “Registrar” para começar.
             </Text>
           )
         }
@@ -136,7 +147,7 @@ export default function HomeScreen({ navigation }: { navigation: any }) {
 
       <View style={styles.bottomBar}>
         <Pressable style={styles.captureBtn} onPress={onCapture}>
-          <Text style={styles.captureBtnText}>📷 Capturar</Text>
+          <Text style={styles.captureBtnText}>📷 Registrar</Text>
         </Pressable>
         <Pressable
           style={styles.secondaryBtn}
@@ -176,6 +187,7 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   cardTitle: { color: '#fff', fontWeight: '700' },
+  sectionTitle: { color: '#fff', fontSize: 17, fontWeight: '700', marginHorizontal: 16, marginTop: 12 },
   cardStatus: { color: '#9aa0b4', marginTop: 2, fontSize: 12 },
   smallBtn: {
     backgroundColor: '#2d355c',

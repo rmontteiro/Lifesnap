@@ -11,6 +11,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { canConfirm, highUncertaintyFields, type Category, type ExtractionV1 } from '@lifesnap/shared';
+import { saveConfirmedRecord } from '../records/localRecords';
+import { ensureSignedIn } from '../firebase';
 import { api, isSubscriptionRequired, type DemoMember, type RecordForAnalysis } from '../api';
 
 const CATEGORIES: { value: Category; label: string }[] = [
@@ -117,8 +119,17 @@ export default function ReviewScreen({ route, navigation }: any) {
     }
     setSaving(true);
     try {
-      await api.confirmDemo(did, uncertainFields, assigneeUid);
-      Alert.alert('Confirmado', 'O evento foi salvo para a família.', [
+      if (record) {
+        // Records analyzed by the server-side AI are stored only on this phone.
+        const uid = await ensureSignedIn();
+        await saveConfirmedRecord({
+          id: did, source: record.kind, extraction, reviewedUncertainFields: uncertainFields,
+          assigneeUid, confirmedBy: uid,
+        });
+      } else {
+        await api.confirmDemo(did, uncertainFields, assigneeUid);
+      }
+      Alert.alert('Confirmado', 'O registro foi salvo.', [
         { text: 'OK', onPress: () => navigation.popToTop() },
       ]);
     } catch (e: any) {
