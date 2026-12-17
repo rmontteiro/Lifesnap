@@ -6,36 +6,37 @@ jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: ({ children }
 jest.mock('../src/api', () => ({
   api: {
     getSubscriptionStatus: jest.fn().mockResolvedValue({ required: true, active: false, productId: null, expiryTimeMillis: null, state: null }),
-    verifyPlaySubscription: jest.fn().mockResolvedValue({ active: true, productId: 'lifesnap_premium', expiryTimeMillis: 1, state: 'SUBSCRIPTION_STATE_ACTIVE' }),
+    verifyPlaySubscription: jest.fn().mockResolvedValue({ active: true, productId: 'lifesnap_pleno', expiryTimeMillis: 1, state: 'SUBSCRIPTION_STATE_ACTIVE' }),
   },
 }));
 import { api } from '../src/api';
 import SubscriptionScreen from '../src/screens/SubscriptionScreen';
 
 const product = {
-  id: 'lifesnap_premium', platform: 'android', type: 'subs', title: 'LifeSnap Premium', displayPrice: 'R$ 29,90',
+  id: 'lifesnap_pleno', platform: 'android', type: 'subs', title: 'LifeSnap Premium', displayPrice: 'R$ 29,90',
   subscriptionOffers: [{ id: 'monthly', basePlanIdAndroid: 'monthly', offerTokenAndroid: 'base-token', displayPrice: 'R$ 29,90' }],
 };
 
 const texts = (r: ReactTestRenderer.ReactTestRenderer) =>
   r.root.findAll(n => typeof n.props.children === 'string' || Array.isArray(n.props.children))
-    .map(n => [].concat(n.props.children).filter(c => typeof c === 'string').join('')).join(' | ');
+    .map(n => [].concat(n.props.children).filter(c => typeof c === 'string' || typeof c === 'number').join('')).join(' | ');
 
 test('shows the Play plan, buys it and sends the purchase token to the server', async () => {
   (IAP.fetchProducts as jest.Mock).mockResolvedValue([product]);
   let r!: ReactTestRenderer.ReactTestRenderer;
   await act(async () => { r = ReactTestRenderer.create(<SubscriptionScreen />); });
-  expect(texts(r)).toContain('Sem assinatura ativa');
+  expect(texts(r)).toContain('Sem plano ativo');
+  expect(texts(r)).toContain('300 análises por mês');
   expect(texts(r)).toContain('R$ 29,90');
 
-  const buy = r.root.findAll(n => n.props.accessibilityRole === 'button' && typeof n.props.onPress === 'function')[0];
+  const buy = r.root.find(n => n.props.accessibilityLabel === 'Assinar Pleno' && typeof n.props.onPress === 'function');
   await act(async () => { await buy.props.onPress(); });
   expect(IAP.requestPurchase).toHaveBeenCalledWith({
-    type: 'subs', request: { google: { skus: ['lifesnap_premium'], subscriptionOffers: [{ sku: 'lifesnap_premium', offerToken: 'base-token' }] } },
+    type: 'subs', request: { google: { skus: ['lifesnap_pleno'], subscriptionOffers: [{ sku: 'lifesnap_pleno', offerToken: 'base-token' }] } },
   });
 
   const listener = (IAP.purchaseUpdatedListener as jest.Mock).mock.calls[0][0];
-  const purchase = { productId: 'lifesnap_premium', purchaseState: 'purchased', purchaseToken: 'play-token-123' };
+  const purchase = { productId: 'lifesnap_pleno', purchaseState: 'purchased', purchaseToken: 'play-token-123' };
   await act(async () => { await listener(purchase); });
   expect(api.verifyPlaySubscription).toHaveBeenCalledWith('play-token-123');
   expect(IAP.finishTransaction).toHaveBeenCalledWith({ purchase, isConsumable: false });
@@ -56,5 +57,37 @@ test('a reviewer can type the access code, which the server checks', async () =>
   await act(async () => { await activate.props.onPress(); });
   expect((api as any).redeemReviewerAccess).toHaveBeenCalledWith('LSREV-7K2M-9QXP-4HTD');
   expect((api.getSubscriptionStatus as jest.Mock).mock.calls.length).toBe(statusCalls + 1);
+  await act(async () => { r.unmount(); });
+});
+
+test('buys a pay-as-you-go pack, sends it to the server and consumes it', async () => {
+  const pack = { id: 'lifesnap_avulsa_10', platform: 'android', type: 'in-app', title: '10 análises', displayPrice: 'US$ 0,15' };
+  (IAP.fetchProducts as jest.Mock).mockImplementation(async ({ type }: any) => (type === 'subs' ? [product] : [pack]));
+  (api as any).verifyPlayCredits = jest.fn().mockResolvedValue({ granted: 10, balance: 10 });
+  (IAP.purchaseUpdatedListener as jest.Mock).mockClear();
+  (IAP.finishTransaction as jest.Mock).mockClear();
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { r = ReactTestRenderer.create(<SubscriptionScreen />); });
+  const buyPack = r.root.find(n => n.props.accessibilityLabel === 'Comprar 10 análise(s)' && typeof n.props.onPress === 'function');
+  await act(async () => { await buyPack.props.onPress(); });
+  expect(IAP.requestPurchase).toHaveBeenLastCalledWith({ type: 'in-app', request: { google: { skus: ['lifesnap_avulsa_10'] } } });
+  const listener = (IAP.purchaseUpdatedListener as jest.Mock).mock.calls[0][0];
+  const purchase = { productId: 'lifesnap_avulsa_10', purchaseState: 'purchased', purchaseToken: 'credit-token-123' };
+  await act(async () => { await listener(purchase); });
+  expect((api as any).verifyPlayCredits).toHaveBeenCalledWith('lifesnap_avulsa_10', 'credit-token-123');
+  expect(IAP.finishTransaction).toHaveBeenCalledWith({ purchase, isConsumable: true });
+  await act(async () => { r.unmount(); });
+});
+
+test('shows the plan and how many analyses are left this month', async () => {
+  (api.getSubscriptionStatus as jest.Mock).mockResolvedValueOnce({
+    required: true, active: true, productId: 'lifesnap_gold', plan: 'gold', monthlyQuota: 750, usedThisMonth: 50,
+    credits: 3, expiryTimeMillis: Date.parse('2027-01-17'), state: 'SUBSCRIPTION_STATE_ACTIVE',
+  });
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { r = ReactTestRenderer.create(<SubscriptionScreen />); });
+  expect(texts(r)).toContain('Plano Gold ✓');
+  expect(texts(r)).toContain('700 de 750 análises restantes este mês');
+  expect(texts(r)).toContain('3 análise(s) avulsa(s)');
   await act(async () => { r.unmount(); });
 });

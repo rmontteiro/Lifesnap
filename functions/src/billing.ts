@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { Firestore } from 'firebase-admin/firestore';
+import { FAMILY_EXTRA_MEMBER_PRODUCT, REVIEWER_PLAN, allowanceFor, planForProduct, type PlanId } from './plans';
 
 /**
  * Subscription entitlement backed by Google Play Billing.
@@ -23,15 +24,32 @@ export interface PlaySubscriptionV2 {
   lineItems?: { productId?: string; expiryTime?: string }[];
 }
 
+/** The parts of a ProductPurchase (one-time product) that this module reads. */
+export interface PlayProductPurchase {
+  /** 0 purchased, 1 canceled, 2 pending. */
+  purchaseState?: number;
+  /** 0 not consumed yet, 1 consumed. */
+  consumptionState?: number;
+  quantity?: number;
+  purchaseType?: number;
+}
+
 export interface PlayApi {
   getSubscription(packageName: string, purchaseToken: string): Promise<PlaySubscriptionV2>;
   acknowledge(packageName: string, productId: string, purchaseToken: string): Promise<void>;
+  getProductPurchase?(packageName: string, productId: string, purchaseToken: string): Promise<PlayProductPurchase>;
+  consumeProduct?(packageName: string, productId: string, purchaseToken: string): Promise<void>;
 }
 
 export interface Entitlement {
   entitled: boolean;
   state: string;
   productId: string | null;
+  plan: PlanId | null;
+  /** Family add-on members bought in the same purchase (Play subscription add-ons). */
+  extraMembers: number;
+  monthlyQuota: number;
+  maxMembers: number;
   expiryTimeMillis: number | null;
   testPurchase: boolean;
   tokenHash: string;
@@ -57,18 +75,31 @@ export function entitlementFrom(purchase: PlaySubscriptionV2, purchaseToken: str
   const items = (purchase.lineItems ?? []).filter(item => item.productId && allowedProducts.has(item.productId));
   let productId: string | null = null;
   let expiry: number | null = null;
+  let extraMembers = 0;
   for (const item of items) {
     const t = item.expiryTime ? Date.parse(item.expiryTime) : NaN;
-    if (Number.isFinite(t) && (expiry === null || t > expiry)) {
+    if (!Number.isFinite(t)) continue;
+    if (item.productId === FAMILY_EXTRA_MEMBER_PRODUCT) {
+      if (t > now) extraMembers += 1;
+      continue;
+    }
+    if (planForProduct(item.productId) && (expiry === null || t > expiry)) {
       expiry = t;
       productId = item.productId ?? null;
     }
   }
-  const entitled = ENTITLED_STATES.has(state) && expiry !== null && expiry > now;
+  const plan = planForProduct(productId);
+  if (plan?.id !== 'familia') extraMembers = 0;
+  const allowance = plan ? allowanceFor(plan, extraMembers) : { monthlyQuota: 0, maxMembers: 1 };
+  const entitled = !!plan && ENTITLED_STATES.has(state) && expiry !== null && expiry > now;
   return {
     entitled,
     state,
     productId,
+    plan: plan?.id ?? null,
+    extraMembers,
+    monthlyQuota: allowance.monthlyQuota,
+    maxMembers: allowance.maxMembers,
     expiryTimeMillis: expiry,
     testPurchase: purchase.testPurchase !== undefined && purchase.testPurchase !== null,
     tokenHash: hashToken(purchaseToken)
@@ -157,6 +188,14 @@ export function createPlayApi(getAccessToken: () => Promise<string>, fetchImpl: 
     async acknowledge(packageName, productId, purchaseToken) {
       const url = `${API_BASE}/${encodeURIComponent(packageName)}/purchases/subscriptions/${encodeURIComponent(productId)}/tokens/${encodeURIComponent(purchaseToken)}:acknowledge`;
       await request(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    },
+    async getProductPurchase(packageName, productId, purchaseToken) {
+      const url = `${API_BASE}/${encodeURIComponent(packageName)}/purchases/products/${encodeURIComponent(productId)}/tokens/${encodeURIComponent(purchaseToken)}`;
+      return (await (await request(url)).json()) as PlayProductPurchase;
+    },
+    async consumeProduct(packageName, productId, purchaseToken) {
+      const url = `${API_BASE}/${encodeURIComponent(packageName)}/purchases/products/${encodeURIComponent(productId)}/tokens/${encodeURIComponent(purchaseToken)}:consume`;
+      await request(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     }
   };
 }
@@ -234,6 +273,10 @@ export async function redeemReviewerCode(args: {
       entitled: true,
       state: REVIEWER_STATE,
       productId: REVIEWER_PRODUCT_ID,
+      plan: REVIEWER_PLAN.id,
+      extraMembers: 0,
+      monthlyQuota: REVIEWER_PLAN.monthlyQuota,
+      maxMembers: 1,
       expiryTimeMillis: now + REVIEWER_ACCESS_DAYS * 864e5,
       testPurchase: false,
       tokenHash: null,
@@ -246,4 +289,68 @@ export async function redeemReviewerCode(args: {
     if (!result) throw new ReviewerCodeError('invalid-code');
     return result;
   });
+}
+
+// ---------------------------------------------------------------------------
+// Pay-as-you-go credits (one-time Play products)
+// ---------------------------------------------------------------------------
+export const creditsDocPath = (uid: string) => `users/${uid}/billing/credits`;
+export const creditTokenDocPath = (tokenHash: string) => `playCreditTokens/${tokenHash}`;
+
+export class CreditPurchaseError extends Error {
+  constructor(readonly reason: 'unknown-product' | 'not-purchased' | 'already-used' | 'unsupported') {
+    super(reason);
+  }
+}
+
+/**
+ * Verifies a one-time credit purchase with Google Play, adds its credits to `uid` exactly once
+ * (keyed by the token hash) and consumes it so it can be bought again.
+ */
+export async function verifyAndGrantCredits(args: {
+  db: Firestore;
+  play: PlayApi;
+  uid: string;
+  packageName: string;
+  productId: string;
+  purchaseToken: string;
+  creditProducts: Record<string, number>;
+  now?: number;
+}): Promise<{ granted: number; balance: number }> {
+  const now = args.now ?? Date.now();
+  const perUnit = args.creditProducts[args.productId];
+  if (!perUnit) throw new CreditPurchaseError('unknown-product');
+  if (!args.play.getProductPurchase || !args.play.consumeProduct) throw new CreditPurchaseError('unsupported');
+  const tokenHash = hashToken(args.purchaseToken);
+  const tokenRef = args.db.doc(creditTokenDocPath(tokenHash));
+  const creditsRef = args.db.doc(creditsDocPath(args.uid));
+
+  const already = await tokenRef.get();
+  if (!already.exists) {
+    const purchase = await args.play.getProductPurchase(args.packageName, args.productId, args.purchaseToken);
+    if (purchase.purchaseState !== 0) throw new CreditPurchaseError('not-purchased');
+    if (purchase.consumptionState === 1) throw new CreditPurchaseError('already-used');
+  }
+  const quantity = 1;
+  const result = await args.db.runTransaction(async tx => {
+    const token = await tx.get(tokenRef);
+    const credits = await tx.get(creditsRef);
+    const balance = credits.exists ? Number(credits.get('balance') ?? 0) : 0;
+    if (token.exists) {
+      // Already granted (retry or restore): never grant twice, and never to a second account.
+      if (token.get('uid') !== args.uid) throw new CreditPurchaseError('already-used');
+      return { granted: 0, balance };
+    }
+    const granted = perUnit * quantity;
+    tx.set(tokenRef, { uid: args.uid, productId: args.productId, credits: granted, createdAt: now });
+    tx.set(creditsRef, { balance: balance + granted, updatedAt: now }, { merge: true });
+    return { granted, balance: balance + granted };
+  });
+  try {
+    await args.play.consumeProduct(args.packageName, args.productId, args.purchaseToken);
+  } catch {
+    // Credits are already recorded once; the app also consumes the purchase (finishTransaction),
+    // and consuming twice is harmless.
+  }
+  return result;
 }

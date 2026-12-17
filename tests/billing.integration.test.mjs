@@ -10,8 +10,11 @@ const db = getFirestore(app);
 const require = createRequire(import.meta.url);
 const { verifyAndStore, refreshFromNotification, subscriptionDocPath, hashToken, tokenDocPath } = require('../functions/lib/billing.js');
 const { analyzeRecord, getSubscriptionStatus } = require('../functions/lib/index.js');
+const { reserveAnalysis, refundAnalysis, monthlyUsagePath, QuotaError } = require('../functions/lib/quota.js');
+const { quotaMonth } = require('../functions/lib/plans.js');
+const { verifyAndGrantCredits, creditsDocPath } = require('../functions/lib/billing.js');
 
-const products = new Set(['lifesnap_premium']);
+const products = new Set(['lifesnap_pleno']);
 const createdUsers = [];
 const newUid = () => { const uid = `u-${randomUUID().replaceAll('-', '')}`; createdUsers.push(uid); return uid; };
 const request = (uid, data) => ({ data, auth: uid ? { uid, token: { uid } } : null, rawRequest: {} });
@@ -22,7 +25,7 @@ const fakePlay = (purchase, acks = []) => ({
 const active = (expiry = Date.now() + 30 * 864e5) => ({
   subscriptionState: 'SUBSCRIPTION_STATE_ACTIVE',
   acknowledgementState: 'ACKNOWLEDGEMENT_STATE_PENDING',
-  lineItems: [{ productId: 'lifesnap_premium', expiryTime: new Date(expiry).toISOString() }]
+  lineItems: [{ productId: 'lifesnap_pleno', expiryTime: new Date(expiry).toISOString() }]
 });
 after(async () => {
   for (const uid of createdUsers) await db.recursiveDelete(db.doc(`users/${uid}`));
@@ -35,7 +38,7 @@ test('verifying a purchase stores the entitlement, acknowledges it and links the
   const acks = [];
   const e = await verifyAndStore({ db, play: fakePlay(active(), acks), uid, packageName: 'com.lifesnapmobile', purchaseToken: token, allowedProducts: products });
   assert.equal(e.entitled, true);
-  assert.deepEqual(acks, [{ pkg: 'com.lifesnapmobile', productId: 'lifesnap_premium', token }]);
+  assert.deepEqual(acks, [{ pkg: 'com.lifesnapmobile', productId: 'lifesnap_pleno', token }]);
   const stored = (await db.doc(subscriptionDocPath(uid)).get()).data();
   assert.equal(stored.entitled, true);
   assert.equal(stored.tokenHash, hashToken(token));
@@ -75,18 +78,21 @@ test('analyzeRecord requires sign-in, a valid record and an active subscription'
   await db.doc(subscriptionDocPath(uid)).set({ entitled: true, expiryTimeMillis: Date.now() - 1000 });
   await assert.rejects(analyzeRecord.run(request(uid, { kind: 'text', text: 'Conta de luz' })), e => e.code === 'permission-denied');
   // Active subscription passes the gate; the emulator has no Gemini key, so it stops there without an AI call.
-  await db.doc(subscriptionDocPath(uid)).set({ entitled: true, expiryTimeMillis: Date.now() + 864e5 });
+  await db.doc(subscriptionDocPath(uid)).set({ entitled: true, expiryTimeMillis: Date.now() + 864e5, plan: 'basic', monthlyQuota: 100 });
   await assert.rejects(analyzeRecord.run(request(uid, { kind: 'text', text: 'Conta de luz' })), e => e.code === 'failed-precondition');
+  // The reserved analysis was given back because the AI could not run.
+  const month = quotaMonth(Date.now());
+  assert.equal((await db.doc(monthlyUsagePath(uid, month)).get()).get('aiRequests'), 0);
 });
 
 test('getSubscriptionStatus reports the stored entitlement', async () => {
   const uid = newUid();
   assert.equal((await getSubscriptionStatus.run(request(uid, {}))).active, false);
-  await db.doc(subscriptionDocPath(uid)).set({ entitled: true, expiryTimeMillis: Date.now() + 864e5, productId: 'lifesnap_premium', state: 'SUBSCRIPTION_STATE_ACTIVE' });
+  await db.doc(subscriptionDocPath(uid)).set({ entitled: true, expiryTimeMillis: Date.now() + 864e5, productId: 'lifesnap_pleno', state: 'SUBSCRIPTION_STATE_ACTIVE' });
   const status = await getSubscriptionStatus.run(request(uid, {}));
   assert.equal(status.required, true);
   assert.equal(status.active, true);
-  assert.equal(status.productId, 'lifesnap_premium');
+  assert.equal(status.productId, 'lifesnap_pleno');
 });
 
 test('reviewer access code grants the AI for 30 days and limits wrong attempts', async () => {
@@ -110,13 +116,99 @@ test('reviewer access code grants the AI for 30 days and limits wrong attempts',
     await assert.rejects(redeemReviewerAccess.run(request(blocked, { code: 'LSREV-7K2M-9QXP-4HTD' })), e => e.code === 'resource-exhausted');
 
     const paid = newUid();
-    await db.doc(subscriptionDocPath(paid)).set({ entitled: true, expiryTimeMillis: Date.now() + 864e5, productId: 'lifesnap_premium', state: 'SUBSCRIPTION_STATE_ACTIVE' });
+    await db.doc(subscriptionDocPath(paid)).set({ entitled: true, expiryTimeMillis: Date.now() + 864e5, productId: 'lifesnap_pleno', state: 'SUBSCRIPTION_STATE_ACTIVE' });
     const kept = await redeemReviewerAccess.run(request(paid, { code: 'LSREV-7K2M-9QXP-4HTD' }));
-    assert.equal(kept.productId, 'lifesnap_premium', 'a paid subscription is never replaced');
+    assert.equal(kept.productId, 'lifesnap_pleno', 'a paid subscription is never replaced');
 
     process.env.REVIEWER_ACCESS_CODE = '';
     await assert.rejects(redeemReviewerAccess.run(request(newUid(), { code: 'LSREV-7K2M-9QXP-4HTD' })), e => e.code === 'permission-denied');
   } finally {
     if (previous === undefined) delete process.env.REVIEWER_ACCESS_CODE; else process.env.REVIEWER_ACCESS_CODE = previous;
   }
+});
+
+const reserve = (uid, extra = {}) => reserveAnalysis({ db, uid, billingEnforced: true, dailyLimit: 100, ...extra });
+const quotaReason = reason => e => e instanceof QuotaError && e.reason === reason;
+
+test('Basic allows 100 analyses a month, then falls back to credits, then refuses', async () => {
+  const uid = newUid();
+  const now = Date.parse('2026-12-17T15:00:00Z');
+  await db.doc(subscriptionDocPath(uid)).set({ entitled: true, expiryTimeMillis: now + 60 * 864e5, plan: 'basic', monthlyQuota: 100 });
+  await db.doc(monthlyUsagePath(uid, '2026-12')).set({ aiRequests: 99 });
+  assert.equal((await reserve(uid, { now })).source, 'plan');
+  await assert.rejects(reserve(uid, { now }), quotaReason('monthly-limit'));
+  await db.doc(creditsDocPath(uid)).set({ balance: 1 });
+  const r = await reserve(uid, { now });
+  assert.equal(r.source, 'credit');
+  assert.equal((await db.doc(creditsDocPath(uid)).get()).get('balance'), 0);
+  await refundAnalysis(db, uid, r);
+  assert.equal((await db.doc(creditsDocPath(uid)).get()).get('balance'), 1, 'a failed AI call gives the credit back');
+  // A new month starts a new allowance.
+  assert.equal((await reserve(uid, { now: Date.parse('2027-01-02T15:00:00Z') })).source, 'plan');
+});
+
+test('without a plan, pay-as-you-go credits are used; without credits it asks for a plan', async () => {
+  const uid = newUid();
+  await assert.rejects(reserve(uid), quotaReason('subscription-required'));
+  await db.doc(creditsDocPath(uid)).set({ balance: 2 });
+  assert.equal((await reserve(uid)).source, 'credit');
+  assert.equal((await db.doc(creditsDocPath(uid)).get()).get('balance'), 1);
+});
+
+test('the daily safety ceiling applies to every plan', async () => {
+  const uid = newUid();
+  await db.doc(subscriptionDocPath(uid)).set({ entitled: true, expiryTimeMillis: Date.now() + 864e5, plan: 'gold', monthlyQuota: 750 });
+  await reserve(uid, { dailyLimit: 1 });
+  await assert.rejects(reserve(uid, { dailyLimit: 1 }), quotaReason('daily-limit'));
+});
+
+test('family members share the owner\'s Família allowance, up to the member cap', async () => {
+  const owner = newUid();
+  const member = newUid();
+  const fid = `fam-${randomUUID().replaceAll('-', '')}`;
+  const family = db.doc(`families/${fid}`);
+  await family.set({ status: 'active' });
+  await family.collection('members').doc(owner).set({ status: 'active', role: 'owner' });
+  await family.collection('members').doc(member).set({ status: 'active', role: 'member' });
+  await db.doc(subscriptionDocPath(owner)).set({ entitled: true, expiryTimeMillis: Date.now() + 864e5, plan: 'familia', monthlyQuota: 750, maxMembers: 2 });
+  const r = await reserve(member, { fid });
+  assert.equal(r.payerUid, owner);
+  assert.equal((await db.doc(monthlyUsagePath(owner, r.month)).get()).get('aiRequests'), 1);
+  // A third active member exceeds a 2-member cap.
+  const third = newUid();
+  await family.collection('members').doc(third).set({ status: 'active', role: 'member' });
+  await assert.rejects(reserve(third, { fid }), quotaReason('family-full'));
+  // An owner on another plan does not share.
+  await db.doc(subscriptionDocPath(owner)).set({ entitled: true, expiryTimeMillis: Date.now() + 864e5, plan: 'gold', monthlyQuota: 750 });
+  await assert.rejects(reserve(member, { fid }), quotaReason('subscription-required'));
+  await db.recursiveDelete(family);
+});
+
+test('a pay-as-you-go purchase adds credits once, is consumed, and cannot be reused by another account', async () => {
+  const uid = newUid();
+  const token = `credit-${randomUUID()}`;
+  const consumed = [];
+  const play = {
+    getProductPurchase: async () => ({ purchaseState: 0, consumptionState: 0 }),
+    consumeProduct: async (pkg, productId, t) => { consumed.push(productId); },
+    getSubscription: async () => ({}), acknowledge: async () => {}
+  };
+  const args = { db, play, packageName: 'com.lifesnapmobile', productId: 'lifesnap_avulsa_10', purchaseToken: token, creditProducts: { lifesnap_avulsa_10: 10 } };
+  assert.deepEqual(await verifyAndGrantCredits({ ...args, uid }), { granted: 10, balance: 10 });
+  assert.deepEqual(await verifyAndGrantCredits({ ...args, uid }), { granted: 0, balance: 10 }, 'retry does not grant twice');
+  await assert.rejects(verifyAndGrantCredits({ ...args, uid: newUid() }), e => e.reason === 'already-used');
+  assert.deepEqual(consumed, ['lifesnap_avulsa_10', 'lifesnap_avulsa_10']);
+  await assert.rejects(verifyAndGrantCredits({ ...args, uid, productId: 'something_else' }), e => e.reason === 'unknown-product');
+  const pendingPlay = { ...play, getProductPurchase: async () => ({ purchaseState: 2 }) };
+  await assert.rejects(verifyAndGrantCredits({ ...args, play: pendingPlay, uid, purchaseToken: `p-${randomUUID()}` }), e => e.reason === 'not-purchased');
+});
+
+test('getSubscriptionStatus reports plan, allowance, usage and credits', async () => {
+  const uid = newUid();
+  const month = quotaMonth(Date.now());
+  await db.doc(subscriptionDocPath(uid)).set({ entitled: true, expiryTimeMillis: Date.now() + 864e5, productId: 'lifesnap_gold', plan: 'gold', monthlyQuota: 750, maxMembers: 1 });
+  await db.doc(monthlyUsagePath(uid, month)).set({ aiRequests: 12 });
+  await db.doc(creditsDocPath(uid)).set({ balance: 3 });
+  const s = await getSubscriptionStatus.run(request(uid, {}));
+  assert.deepEqual([s.plan, s.monthlyQuota, s.usedThisMonth, s.credits], ['gold', 750, 12, 3]);
 });
