@@ -9,6 +9,7 @@ module.exports = {
     '^@react-native-documents/picker$': path.resolve(__dirname, '__mocks__/lib-documents-picker.js'),
     '^@dr.pogodin/react-native-fs$': path.resolve(__dirname, '__mocks__/lib-fs.js'),
     '^react-native-nitro-sound$': path.resolve(__dirname, '__mocks__/lib-sound.js'),
+    '^@react-native-google-signin/google-signin$': path.resolve(__dirname, '__mocks__/lib-google-signin.js'),
     '^react-native-iap$': path.resolve(__dirname, '__mocks__/react-native-iap.js'),
     '^react-native/Libraries/CameraRoll/CameraRoll$': path.resolve(__dirname, '__mocks__/cameraRoll.js'),
   },

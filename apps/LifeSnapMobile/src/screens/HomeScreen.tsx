@@ -10,7 +10,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api, type DemoDocument, type DemoMember } from '../api';
-import { ensureSignedIn } from '../firebase';
+import { ensureSignedIn, getFirebaseAuth } from '../firebase';
+import { signOutGoogle } from '../auth/googleAccount';
 import { listLocalRecords, type LocalRecord } from '../records/localRecords';
 
 const STATUS_LABELS: Record<string, string> = {
@@ -47,6 +48,13 @@ export default function HomeScreen({ navigation }: { navigation: any }) {
     ensureSignedIn().then(setUid).catch(() => setLoading(false));
     load();
   }, [load]);
+
+  const onSignOut = useCallback(() => {
+    Alert.alert('Sair da conta', 'Seus registros continuam guardados neste celular.', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Sair', onPress: () => signOutGoogle(getFirebaseAuth()).catch(() => undefined) },
+    ]);
+  }, []);
 
   const onCapture = useCallback(() => navigation.navigate('Capture'), [navigation]);
 
@@ -104,9 +112,14 @@ export default function HomeScreen({ navigation }: { navigation: any }) {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
-        <Text style={styles.title}>LifeSnap</Text>
+        <View style={styles.titleRow}>
+          <Text style={styles.title}>LifeSnap</Text>
+          <Pressable onPress={onSignOut} accessibilityRole="button">
+            <Text style={styles.signOut}>Sair</Text>
+          </Pressable>
+        </View>
         <Text style={styles.subtitle}>
-          {uid ? `Sessão ativa (${uid.slice(0, 6)}…)` : 'Entrando…'} ·{' '}
+          {uid ? accountLabel() : 'Entrando…'} ·{' '}
           {members.length} membro(s) · {summaryCount + records.length} confirmado(s)
         </Text>
       </View>
@@ -172,7 +185,15 @@ export default function HomeScreen({ navigation }: { navigation: any }) {
   );
 }
 
+function accountLabel(): string {
+  const user = getFirebaseAuth().currentUser;
+  if (!user) return 'Entrando…';
+  return user.email ?? (user.isAnonymous ? 'Sessão de teste' : 'Conta Google');
+}
+
 const styles = StyleSheet.create({
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  signOut: { color: '#8f9bff', fontSize: 14 },
   safe: { flex: 1, backgroundColor: '#0f1220' },
   header: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
   title: { color: '#fff', fontSize: 28, fontWeight: '800' },

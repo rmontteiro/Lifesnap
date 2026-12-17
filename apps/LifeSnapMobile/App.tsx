@@ -8,6 +8,9 @@ import FamilyScreen from './src/screens/FamilyScreen';
 import BackupScreen from './src/screens/BackupScreen';
 import SubscriptionScreen from './src/screens/SubscriptionScreen';
 import CaptureScreen from './src/screens/CaptureScreen';
+import SignInScreen from './src/screens/SignInScreen';
+import { useAuthUser } from './src/auth/useAuthUser';
+import { ActivityIndicator, View } from 'react-native';
 
 const Stack = createNativeStackNavigator();
 
@@ -23,6 +26,15 @@ const theme = {
 };
 
 export default function App() {
+  const { loading, user } = useAuthUser();
+  if (loading) {
+    return (
+      <View style={{ flex: 1, backgroundColor: '#0f1220', justifyContent: 'center' }}>
+        <ActivityIndicator color="#5b6cff" />
+      </View>
+    );
+  }
+  if (!user) return <SignInScreen />;
   return (
     <NavigationContainer theme={theme}>
       <Stack.Navigator
