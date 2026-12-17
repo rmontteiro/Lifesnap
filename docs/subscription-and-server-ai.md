@@ -61,8 +61,18 @@ Passos no Google Play Console / Cloud:
 3. Criar o tópico Pub/Sub `play-billing`, dar permissão de publicação a `google-play-developer-notifications@system.gserviceaccount.com`
    e configurá-lo em Play Console → Monetização → Notificações em tempo real.
 
+## No app (`react-native-iap`)
+
+`SubscriptionScreen` conecta à Google Play, busca o produto `lifesnap_premium` (constante
+`SUBSCRIPTION_SKUS` em `src/billing/playBilling.ts`) e mostra o preço que a Play devolve.
+Se houver uma oferta configurada no Play Console (ex.: 7 dias grátis), ela é usada automaticamente.
+Depois da compra, o token vai para `verifyPlaySubscription`; só com a resposta do servidor a compra é
+finalizada (`finishTransaction`). "Restaurar compras" reenvia as compras ativas da conta Google.
+
+Para testar de verdade é preciso publicar um build (faixa de teste interno) no Play Console com o
+produto criado, e usar uma conta de testador de licença. Emulador sem Play Store mostra "Google Play indisponível".
+
 ## Pendente
 
-- Botão de compra no app (Google Play Billing via `react-native-iap`) e "restaurar compras".
 - Captura real de foto, áudio e PDF no app (hoje a tela inicial ainda é demonstrativa).
 - Login com conta Google em vez de anônimo, para a assinatura acompanhar o usuário entre aparelhos.
