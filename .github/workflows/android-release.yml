@@ -26,7 +26,7 @@ permissions:
 jobs:
   bundle:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     env:
       FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
       FIREBASE_AUTH_DOMAIN: ${{ vars.FIREBASE_AUTH_DOMAIN }}
@@ -46,6 +46,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          cache: gradle
 
       - name: Check signing secrets
         env:
@@ -87,6 +88,8 @@ jobs:
           ORG_GRADLE_PROJECT_LIFESNAP_UPLOAD_STORE_FILE: ${{ runner.temp }}/upload.jks
           ORG_GRADLE_PROJECT_LIFESNAP_VERSION_CODE: ${{ github.run_number }}
           ORG_GRADLE_PROJECT_LIFESNAP_VERSION_NAME: ${{ inputs.version_name }}
+          # Phones only: skip the x86 emulator ABIs (halves the native build time).
+          ORG_GRADLE_PROJECT_reactNativeArchitectures: armeabi-v7a,arm64-v8a
         run: ./gradlew --no-daemon bundleRelease
 
       - name: Check BILLING permission and signature
