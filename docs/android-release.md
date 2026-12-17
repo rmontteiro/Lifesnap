@@ -3,22 +3,24 @@
 O AAB assinado é gerado no GitHub Actions, porque o ambiente do Claude não tem
 acesso ao Android SDK (o host `dl.google.com` é bloqueado pela rede).
 
-## 1. Chave de upload (uma vez só)
+## 1. Chave de upload (feito em 17/12/2026)
 
 O Play usa "Assinatura de apps do Google Play": o Google guarda a chave final do
-app e você assina cada envio com uma **chave de upload**. Se perder a chave de
-upload, dá para pedir a troca no Play Console, mas demora alguns dias. Guarde-a
-num lugar seguro (gerenciador de senhas) e nunca a coloque no repositório.
+app e cada envio é assinado com uma **chave de upload**. Ela foi gerada no
+notebook do Robson e nunca saiu de lá:
 
-Para gerar a chave num computador com Java (ou Android Studio):
+- Pasta: `~/lifesnap-chave-upload/` (permissão 700)
+  - `lifesnap-upload.jks`: a chave (PKCS12, RSA 4096, alias `lifesnap-upload`)
+  - `senha.txt`: a senha (a mesma para o arquivo e para a chave)
+  - `lifesnap-upload.b64`: a chave em base64, numa linha, para o secret do GitHub
+- Validade: até 04/05/2054.
+- Impressões digitais (públicas):
+  - SHA-1 `B4:80:3D:71:A0:F6:7B:4E:8B:C0:81:C0:68:B3:FF:02:32:41:ED:E0`
+  - SHA-256 `50:08:F3:38:34:95:4C:E2:1A:CE:47:AD:D8:28:8E:A4:FF:06:5E:E7:9F:70:C8:4B:17:37:55:A5:32:6D:93:97`
 
-```
-keytool -genkeypair -v -keystore lifesnap-upload.jks -storetype PKCS12 \
-  -alias lifesnap-upload -keyalg RSA -keysize 4096 -validity 10000 \
-  -dname "CN=LifeSnap, O=LifeSnap, C=BR"
-keytool -list -v -keystore lifesnap-upload.jks   # mostra o SHA-1 e o SHA-256
-base64 -w0 lifesnap-upload.jks > lifesnap-upload.b64   # no macOS: base64 -i lifesnap-upload.jks
-```
+Guarde uma cópia da pasta fora do notebook (gerenciador de senhas ou pendrive
+criptografado). Se a chave se perder, o Play Console permite pedir a troca, mas
+leva alguns dias. Nunca coloque esses arquivos no repositório.
 
 ## 2. Secrets no GitHub (conta do Robson)
 
@@ -27,10 +29,10 @@ New repository secret:
 
 | Nome | Valor |
 |---|---|
-| `LIFESNAP_UPLOAD_KEYSTORE_BASE64` | conteúdo de `lifesnap-upload.b64` (uma linha) |
-| `LIFESNAP_UPLOAD_STORE_PASSWORD` | senha do keystore |
+| `LIFESNAP_UPLOAD_KEYSTORE_BASE64` | conteúdo inteiro de `~/lifesnap-chave-upload/lifesnap-upload.b64` |
+| `LIFESNAP_UPLOAD_STORE_PASSWORD` | conteúdo de `~/lifesnap-chave-upload/senha.txt` |
 | `LIFESNAP_UPLOAD_KEY_ALIAS` | `lifesnap-upload` |
-| `LIFESNAP_UPLOAD_KEY_PASSWORD` | senha da chave (a mesma, se usou uma só) |
+| `LIFESNAP_UPLOAD_KEY_PASSWORD` | o mesmo conteúdo de `senha.txt` |
 
 Na aba **Variables** (valores públicos do app, do Firebase Console → Configurações
 do projeto → Seus apps → app Android): `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`,
@@ -64,7 +66,7 @@ disponível (ainda depende da conta de comerciante do Google Payments).
    Android com pacote `com.lifesnapmobile`.
 2. Firebase → Configurações do projeto → app Android → **Adicionar impressão
    digital**: cadastrar os dois SHA-1 e SHA-256:
-   - da chave de upload (passo 1);
+   - da chave de upload (passo 1, SHA-1 `B4:80:3D:71:…:ED:E0`);
    - da **chave de assinatura do app**: Play Console → Testar e lançar →
      Configuração → Integridade do app → Assinatura de apps (aparece depois do
      primeiro envio).
