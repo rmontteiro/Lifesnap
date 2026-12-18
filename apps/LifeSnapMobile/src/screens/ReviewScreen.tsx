@@ -13,9 +13,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { canConfirm, highUncertaintyFields, type Category, type ExtractionV1 } from '@lifesnap/shared';
 import { saveConfirmedRecord } from '../records/localRecords';
 import { backupIfEnabled } from '../drive/autoBackup';
-import { serverLimitMessage } from '../capture/recordPayload';
-import { ensureSignedIn } from '../firebase';
-import { api, isSubscriptionRequired, type DemoMember, type RecordForAnalysis } from '../api';
+import { ensureSignedIn, getFirebaseAuth } from '../firebase';
+import { api, type DemoMember, type RecordForAnalysis } from '../api';
+import { aiUnavailable, manualExtraction, reviewMembers, type AiUnavailable } from '../review/reviewStart';
 
 const CATEGORIES: { value: Category; label: string }[] = [
   { value: 'bill', label: 'Conta' },
@@ -44,30 +44,35 @@ export default function ReviewScreen({ route, navigation }: any) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
+  const [aiNote, setAiNote] = useState<AiUnavailable | null>(null);
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      // The person responsible defaults to whoever is signed in; family members from the
+      // server are optional, so the record can be saved even when the server is offline.
+      const membersPromise = api.listMembers().then(r => r.members).catch(() => [] as DemoMember[]);
+      let result: ExtractionV1;
       try {
-        const analysis = record ? api.analyzeRecord(record) : api.extractDemo(did);
-        const [res, mems] = await Promise.all([analysis, api.listMembers()]);
-        if (cancelled) return;
-        setExtraction(res.extraction);
-        setMembers(mems.members);
-        if (mems.members.length === 1) setAssigneeUid(mems.members[0].uid);
-      } catch (e: any) {
-        if (isSubscriptionRequired(e)) {
-          if (!cancelled) navigation.replace('Subscription');
-          return;
-        }
-        Alert.alert('Não foi possível extrair', serverLimitMessage(e) ?? e?.message ?? 'Tente novamente.');
-      } finally {
-        if (!cancelled) setLoading(false);
+        const res = await (record ? api.analyzeRecord(record) : api.extractDemo(did));
+        result = res.extraction;
+      } catch (e: unknown) {
+        result = manualExtraction(record);
+        if (!cancelled) setAiNote(aiUnavailable(e));
       }
+      const user = getFirebaseAuth().currentUser;
+      const fromServer = await membersPromise;
+      if (cancelled) return;
+      const mems = user ? reviewMembers(user, fromServer) : fromServer;
+      setExtraction(result);
+      setMembers(mems);
+      if (mems.length > 0) setAssigneeUid(mems[0].uid);
+      setLoading(false);
     })();
     return () => {
       cancelled = true;
     };
-  }, [did, record, navigation]);
+  }, [did, record]);
 
   const uncertainFields = useMemo(
     () => (extraction ? highUncertaintyFields(extraction) : []),
@@ -153,10 +158,21 @@ export default function ReviewScreen({ route, navigation }: any) {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 96 }}>
-        <Text style={styles.h1}>Revisar extração</Text>
-        <Text style={styles.note}>
-          Os campos marcados em amarelo têm baixa confiança. Revise cada um antes de confirmar.
-        </Text>
+        <Text style={styles.h1}>{aiNote ? 'Preencher registro' : 'Revisar extração'}</Text>
+        {aiNote ? (
+          <View style={styles.banner}>
+            <Text style={styles.bannerText}>{aiNote.message}</Text>
+            {aiNote.reason === 'subscription' ? (
+              <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Subscription')}>
+                <Text style={styles.bannerLink}>Ver assinatura</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : (
+          <Text style={styles.note}>
+            Os campos marcados em amarelo têm baixa confiança. Revise cada um antes de confirmar.
+          </Text>
+        )}
 
         <Text style={styles.label}>Categoria</Text>
         <View style={styles.chips}>
@@ -238,6 +254,9 @@ export default function ReviewScreen({ route, navigation }: any) {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#0f1220' },
   h1: { color: '#fff', fontSize: 22, fontWeight: '800', marginBottom: 4 },
+  banner: { backgroundColor: '#2a2414', borderColor: '#6b5a1e', borderWidth: 1, borderRadius: 10, padding: 12, marginVertical: 8 },
+  bannerText: { color: '#f2e3b3', fontSize: 14, lineHeight: 20 },
+  bannerLink: { color: '#ffd166', fontSize: 15, fontWeight: '700', marginTop: 8, textDecorationLine: 'underline' },
   note: { color: '#9aa0b4', fontSize: 13, marginVertical: 8, lineHeight: 18 },
   label: { color: '#cdd3ea', fontWeight: '700', marginTop: 16, marginBottom: 6 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
