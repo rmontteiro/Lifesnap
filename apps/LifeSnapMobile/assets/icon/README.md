@@ -6,3 +6,4 @@
 - `icon-1024.png`: versão grande para site/marketing.
 
 Para regerar os PNGs a partir dos SVGs: `node render-icon.js` (usa Playwright/Chromium), depois redimensione para os `mipmap-*`.
+- `play-feature-graphic-1024x500.png`: recurso gráfico da ficha da Play Store, gerado a partir de `feature-graphic.html` (abra no Chromium em 1024×500 e tire um print).
