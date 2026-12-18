@@ -112,9 +112,14 @@ export default function HomeScreen({ navigation }: { navigation: any }) {
       <View style={styles.header}>
         <View style={styles.titleRow}>
           <Text style={styles.title}>LifeSnap</Text>
-          <Pressable onPress={onSignOut} accessibilityRole="button">
-            <Text style={styles.signOut}>Sair</Text>
-          </Pressable>
+          <View style={styles.headerActions}>
+            <Pressable onPress={() => navigation.navigate('Subscription')} accessibilityRole="button">
+              <Text style={styles.signOut}>Assinatura</Text>
+            </Pressable>
+            <Pressable onPress={onSignOut} accessibilityRole="button">
+              <Text style={styles.signOut}>Sair</Text>
+            </Pressable>
+          </View>
         </View>
         <Text style={styles.subtitle}>
           {uid ? accountLabel() : 'Entrando…'} ·{' '}
@@ -250,6 +255,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   captureBtnText: { color: '#fff', fontSize: 17, fontWeight: '800' },
+  headerActions: { flexDirection: 'row', gap: 16 },
   secondaryRow: { flexDirection: 'row', gap: 6 },
   secondaryBtn: {
     flex: 1,
