@@ -31,15 +31,13 @@ export default function HomeScreen({ navigation }: { navigation: any }) {
 
   const load = useCallback(async () => {
     listLocalRecords().then(setRecords).catch(() => undefined);
-    try {
-      const [docs, mems] = await Promise.all([api.listDocuments(), api.listMembers()]);
-      setDocuments(docs.documents);
-      setMembers(mems.members);
-    } catch (e: any) {
-      Alert.alert('Erro ao carregar', e?.message ?? 'Verifique os emuladores (firebase emulators:start).');
-    } finally {
-      setLoading(false);
-    }
+    // Records live on the phone; the server only holds the family list and
+    // the AI analysis. If the server can't be reached (offline, or functions
+    // not deployed yet) the home screen still works with the local records.
+    const [docs, mems] = await Promise.allSettled([api.listDocuments(), api.listMembers()]);
+    if (docs.status === 'fulfilled') setDocuments(docs.value.documents);
+    if (mems.status === 'fulfilled') setMembers(mems.value.members);
+    setLoading(false);
   }, []);
 
   useEffect(() => navigation.addListener?.('focus', load), [navigation, load]);
