@@ -40,8 +40,13 @@ export function configureGoogleSignIn(): void {
 }
 
 export class GoogleSignInError extends Error {
-  constructor(public readonly reason: 'cancelled' | 'in-progress' | 'play-services' | 'no-id-token' | 'failed', message: string) {
-    super(message);
+  constructor(
+    public readonly reason: 'cancelled' | 'in-progress' | 'play-services' | 'no-id-token' | 'failed',
+    message: string,
+    /** Technical code from Google or Firebase, shown so problems can be diagnosed. */
+    public readonly code?: string,
+  ) {
+    super(code ? `${message} (código: ${code})` : message);
   }
 }
 
@@ -53,8 +58,13 @@ const MESSAGES: Record<GoogleSignInError['reason'], string> = {
   failed: 'Não foi possível entrar com o Google. Tente novamente.',
 };
 
-function fail(reason: GoogleSignInError['reason']): never {
-  throw new GoogleSignInError(reason, MESSAGES[reason]);
+function fail(reason: GoogleSignInError['reason'], code?: string): never {
+  throw new GoogleSignInError(reason, MESSAGES[reason], code);
+}
+
+function errorCode(e: unknown): string | undefined {
+  const code = (e as { code?: unknown } | null)?.code;
+  return code === undefined || code === null ? undefined : String(code);
 }
 
 /**
@@ -76,7 +86,9 @@ export async function signInWithGoogle(auth: Auth): Promise<User> {
       if (e.code === statusCodes.IN_PROGRESS) fail('in-progress');
       if (e.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) fail('play-services');
     }
-    fail('failed');
+    // DEVELOPER_ERROR (10) usually means the SHA-1 or the Web client ID does
+    // not match the Firebase project.
+    fail('failed', errorCode(e) ?? 'google');
   }
   if (!idToken) fail('no-id-token');
 
@@ -88,11 +100,15 @@ export async function signInWithGoogle(auth: Auth): Promise<User> {
       return linked.user;
     } catch (e: any) {
       // This Google account already has its own LifeSnap user: use that one.
-      if (e?.code !== 'auth/credential-already-in-use') throw e;
+      if (e?.code !== 'auth/credential-already-in-use') fail('failed', errorCode(e) ?? 'firebase');
     }
   }
-  const result = await signInWithCredential(auth, credential);
-  return result.user;
+  try {
+    const result = await signInWithCredential(auth, credential);
+    return result.user;
+  } catch (e) {
+    fail('failed', errorCode(e) ?? 'firebase');
+  }
 }
 
 /** Signs out of Firebase and of the Google account on this phone. */
