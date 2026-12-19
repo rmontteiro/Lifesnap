@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { buildConfirmedEvent, canConfirm, type ConfirmedEventV1, type ExtractionV1 } from '@lifesnap/shared';
+import type { ReminderOption } from '../reminders/reminderLogic';
 
 /**
  * Confirmed records live on the phone. Only the AI analysis went to the server; the result the
@@ -12,6 +13,11 @@ export interface LocalRecord extends ConfirmedEventV1 {
   id: string;
   source: 'photo' | 'audio' | 'document' | 'text' | 'manual';
   confirmedAt: string;
+  /** Optional time of day (HH:MM). Without it the record lasts the whole day. */
+  dueTime?: string | null;
+  reminder?: ReminderOption | null;
+  /** Bill paid / appointment attended. */
+  done?: boolean;
 }
 
 export async function listLocalRecords(): Promise<LocalRecord[]> {
@@ -34,15 +40,41 @@ export async function saveConfirmedRecord(args: {
   confirmedBy: string;
   timezone?: string;
   now?: Date;
+  dueTime?: string | null;
+  reminder?: ReminderOption | null;
+  done?: boolean;
 }): Promise<LocalRecord> {
   if (!canConfirm(args.extraction, args.reviewedUncertainFields)) {
     throw new Error('Revise os campos destacados e preencha título e data antes de confirmar.');
   }
   const event = buildConfirmedEvent(args.extraction, args.id, args.timezone ?? 'America/Sao_Paulo', args.confirmedBy, args.assigneeUid);
-  const record: LocalRecord = { ...event, id: args.id, source: args.source, confirmedAt: (args.now ?? new Date()).toISOString() };
+  const record: LocalRecord = {
+    ...event, id: args.id, source: args.source, confirmedAt: (args.now ?? new Date()).toISOString(),
+    dueTime: args.dueTime ?? null, reminder: args.reminder ?? 'default', done: !!args.done,
+  };
   const others = (await listLocalRecords()).filter(r => r.id !== args.id);
   await AsyncStorage.setItem(KEY, JSON.stringify([record, ...others]));
   return record;
+}
+
+export async function getLocalRecord(id: string): Promise<LocalRecord | null> {
+  return (await listLocalRecords()).find(r => r.id === id) ?? null;
+}
+
+/** Puts back a record that was just deleted ("Desfazer"). */
+export async function restoreLocalRecord(record: LocalRecord): Promise<void> {
+  const others = (await listLocalRecords()).filter(r => r.id !== record.id);
+  await AsyncStorage.setItem(KEY, JSON.stringify([record, ...others]));
+}
+
+/** Marks a record as done (or not done again). */
+export async function setRecordDone(id: string, done: boolean): Promise<LocalRecord | null> {
+  const all = await listLocalRecords();
+  const record = all.find(r => r.id === id);
+  if (!record) return null;
+  const updated = { ...record, done };
+  await AsyncStorage.setItem(KEY, JSON.stringify(all.map(r => (r.id === id ? updated : r))));
+  return updated;
 }
 
 export async function deleteLocalRecord(id: string): Promise<void> {

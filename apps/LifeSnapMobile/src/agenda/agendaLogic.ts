@@ -20,6 +20,11 @@ export interface AgendaEvent {
   action?: string | null;
   /** Where the event came from: local document or Google Calendar import. */
   source?: 'document' | 'gcal' | string;
+  /** Optional time of day (HH:MM). Without it the event lasts the whole day. */
+  time?: string | null;
+  /** Already done (bill paid, appointment attended). */
+  done?: boolean;
+  assigneeUid?: string | null;
 }
 
 export const LAPSO_OPTIONS: Array<{ value: Lapso; label: string }> = [
@@ -142,9 +147,7 @@ export function groupEventsByDate(
     if (!e.date || !inRange.has(e.date)) continue;
     grouped[e.date].push(e);
   }
-  for (const iso of Object.keys(grouped)) {
-    grouped[iso].sort((a, b) => a.title.localeCompare(b.title));
-  }
+  for (const iso of Object.keys(grouped)) grouped[iso].sort(compareEvents);
   return grouped;
 }
 
@@ -215,6 +218,9 @@ export interface AgendaRecordInput {
   currency?: string | null;
   assigneeHint?: string | null;
   action?: string | null;
+  dueTime?: string | null;
+  done?: boolean;
+  assigneeUid?: string | null;
 }
 
 /** Turns the confirmed records saved on the phone into agenda events. */
@@ -232,6 +238,9 @@ export function recordsToAgendaEvents(records: AgendaRecordInput[]): { dated: Ag
       assigneeHint: r.assigneeHint ?? null,
       action: r.action ?? null,
       source: 'record',
+      time: isTime(r.dueTime) ? r.dueTime : null,
+      done: !!r.done,
+      assigneeUid: r.assigneeUid ?? null,
     };
     if (/^\d{4}-\d{2}-\d{2}$/.test(ev.date) && !Number.isNaN(fromDateIso(ev.date).getTime())) dated.push(ev);
     else undated.push(ev);
@@ -242,7 +251,7 @@ export function recordsToAgendaEvents(records: AgendaRecordInput[]): { dated: Ag
 /** Dated events before today, oldest first (things that may have been missed). */
 export function overdueEvents(events: AgendaEvent[], today: Date): AgendaEvent[] {
   const todayIso = toDateIso(today);
-  return events.filter(e => e.date && e.date < todayIso).sort((a, b) => a.date.localeCompare(b.date));
+  return events.filter(e => e.date && e.date < todayIso && !e.done).sort((a, b) => a.date.localeCompare(b.date));
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -274,4 +283,100 @@ export function dayLabel(iso: string, today: Date): string {
   if (iso === toDateIso(addDays(today, 1))) return 'Amanhã';
   const d = fromDateIso(iso);
   return `${WEEKDAYS_PT[d.getDay()]}, ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/** All-day events first, then by time, then by title; done items go last. */
+export function compareEvents(a: AgendaEvent, b: AgendaEvent): number {
+  if (!!a.done !== !!b.done) return a.done ? 1 : -1;
+  const ta = a.time ?? '';
+  const tb = b.time ?? '';
+  if (ta !== tb) return ta.localeCompare(tb);
+  return a.title.localeCompare(b.title);
+}
+
+export function isTime(value: unknown): value is string {
+  return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+
+export function isDateIso(value: unknown): value is string {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(fromDateIso(value).getTime());
+}
+
+/**
+ * "Programação" view, like Google Calendar's Schedule: today is always listed (even when empty, so
+ * there is a place to tap and add), followed by the next days that have something.
+ */
+export function scheduleDays(events: AgendaEvent[], today: Date, days = 60): Array<{ date: string; events: AgendaEvent[] }> {
+  const range: string[] = [];
+  for (let i = 0; i < days; i++) range.push(toDateIso(addDays(today, i)));
+  const grouped = groupEventsByDate(events, range);
+  const todayIso = range[0];
+  return range
+    .filter(iso => iso === todayIso || grouped[iso].length > 0)
+    .map(iso => ({ date: iso, events: grouped[iso] }));
+}
+
+/** Weeks (Sunday first) covering the month of the cursor; days outside the month are null. */
+export function monthMatrix(cursor: Date): Array<Array<string | null>> {
+  const first = startOfMonth(cursor);
+  const daysInMonth = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getDate();
+  const cells: Array<string | null> = [];
+  for (let i = 0; i < first.getDay(); i++) cells.push(null);
+  for (let d = 1; d <= daysInMonth; d++) cells.push(toDateIso(new Date(cursor.getFullYear(), cursor.getMonth(), d)));
+  while (cells.length % 7 !== 0) cells.push(null);
+  const weeks: Array<Array<string | null>> = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  return weeks;
+}
+
+/** Shortcuts shown above the calendar when picking a date. */
+export function quickDates(today: Date): Array<{ label: string; date: string }> {
+  const nextMonday = addDays(today, ((8 - today.getDay()) % 7) || 7);
+  return [
+    { label: 'Hoje', date: toDateIso(today) },
+    { label: 'Amanhã', date: toDateIso(addDays(today, 1)) },
+    { label: 'Próxima semana', date: toDateIso(nextMonday) },
+    { label: 'Daqui a 1 mês', date: toDateIso(addMonths(today, 1)) },
+  ];
+}
+
+/** "20/01/2027" from "2027-01-20". */
+export function formatDateBr(iso: string): string {
+  if (!isDateIso(iso)) return '';
+  return iso.split('-').reverse().join('/');
+}
+
+/** "Hoje", "Amanhã" or "Qua, 20 de jan." for buttons and confirmations. */
+export function shortDateLabel(iso: string, today: Date): string {
+  if (!isDateIso(iso)) return 'Escolher data';
+  const todayIso = toDateIso(today);
+  if (iso === todayIso) return 'Hoje';
+  if (iso === toDateIso(addDays(today, 1))) return 'Amanhã';
+  const d = fromDateIso(iso);
+  const year = d.getFullYear() === today.getFullYear() ? '' : ` de ${d.getFullYear()}`;
+  return `${WEEKDAYS_PT[d.getDay()].slice(0, 3)}, ${d.getDate()} de ${MONTHS_PT[d.getMonth()].slice(0, 3).toLowerCase()}.${year}`;
+}
+
+/** Month title for the agenda header ("Dezembro 2026"). */
+export function monthTitle(d: Date): string {
+  return `${MONTHS_PT[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+export const WEEKDAY_INITIALS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+
+/** "R$ 120,50" or "120,5" typed by the person → cents. Null when empty or not a number. */
+export function parseAmount(text: string): number | null {
+  const clean = text.replace(/[^\d,.-]/g, '').trim();
+  if (!clean) return null;
+  // Brazilian format: dots for thousands, comma for decimals.
+  const normalized = clean.includes(',') ? clean.replace(/\./g, '').replace(',', '.') : clean;
+  const value = Number(normalized);
+  if (!Number.isFinite(value) || value < 0) return null;
+  return Math.round(value * 100);
+}
+
+/** Cents → "120,50" for an input field. */
+export function amountInput(amountMinor?: number | null): string {
+  if (amountMinor === null || amountMinor === undefined) return '';
+  return (amountMinor / 100).toFixed(2).replace('.', ',');
 }

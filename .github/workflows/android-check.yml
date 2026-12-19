@@ -1,0 +1,73 @@
+# Checks every pull request that touches the app: unit tests, types and a real Android build.
+# The build also produces a test APK (signed with the debug key, NOT for Google Play) that can be
+# installed on a phone: open the run → "Artifacts" → lifesnap-teste-apk.
+name: Android check (PR)
+
+on:
+  pull_request:
+    paths:
+      - 'apps/LifeSnapMobile/**'
+      - 'shared/**'
+      - '.github/workflows/android-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+      FIREBASE_AUTH_DOMAIN: ${{ vars.FIREBASE_AUTH_DOMAIN }}
+      FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+      FIREBASE_STORAGE_BUCKET: ${{ vars.FIREBASE_STORAGE_BUCKET }}
+      FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
+      FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+      GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - name: Install and build shared code
+        run: |
+          npm ci
+          npm run build -w @lifesnap/shared
+
+      - name: Install app dependencies
+        working-directory: apps/LifeSnapMobile
+        run: npm ci
+
+      - name: Unit tests and types
+        working-directory: apps/LifeSnapMobile
+        run: |
+          npx jest --ci
+          npx tsc --noEmit
+
+      - name: Build test APK
+        working-directory: apps/LifeSnapMobile/android
+        env:
+          ORG_GRADLE_PROJECT_LIFESNAP_VERSION_CODE: ${{ github.run_number }}
+          ORG_GRADLE_PROJECT_reactNativeArchitectures: arm64-v8a
+        run: ./gradlew --no-daemon assembleRelease
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lifesnap-teste-apk
+          path: apps/LifeSnapMobile/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14

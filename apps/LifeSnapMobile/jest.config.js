@@ -2,6 +2,9 @@ const path = require('path');
 
 module.exports = {
   preset: '@react-native/jest-preset',
+  // With an empty cache (CI runs with --ci and no cache), the first test that renders a screen also
+  // transforms React Native's lazily required modules, which takes several seconds on a CI runner.
+  testTimeout: 30000,
   moduleNameMapper: {
     '^@lifesnap/shared$': path.resolve(__dirname, '../../shared/dist/index.js'),
     // CameraRoll was removed from the react-native core package; mock it.
@@ -10,6 +13,8 @@ module.exports = {
     '^@dr.pogodin/react-native-fs$': path.resolve(__dirname, '__mocks__/lib-fs.js'),
     '^react-native-nitro-sound$': path.resolve(__dirname, '__mocks__/lib-sound.js'),
     '^@react-native-google-signin/google-signin$': path.resolve(__dirname, '__mocks__/lib-google-signin.js'),
+    '^react-native-notify-kit$': path.resolve(__dirname, '__mocks__/notify-kit.js'),
+    '^react-native-android-widget$': path.resolve(__dirname, '__mocks__/android-widget.js'),
     '^react-native-iap$': path.resolve(__dirname, '__mocks__/react-native-iap.js'),
     '^react-native/Libraries/CameraRoll/CameraRoll$': path.resolve(__dirname, '__mocks__/cameraRoll.js'),
   },
