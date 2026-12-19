@@ -1,19 +1,28 @@
-import React from 'react';
-import { NavigationContainer, DarkTheme } from '@react-navigation/native';
+import React, { useEffect } from 'react';
+import { NavigationContainer, DarkTheme, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import HomeScreen from './src/screens/HomeScreen';
-import AgendaScreen from './src/screens/AgendaScreen';
+import MainScreen from './src/screens/MainScreen';
+import DetailScreen from './src/screens/DetailScreen';
 import ReviewScreen from './src/screens/ReviewScreen';
-import SummaryScreen from './src/screens/SummaryScreen';
-import FamilyScreen from './src/screens/FamilyScreen';
 import BackupScreen from './src/screens/BackupScreen';
 import SubscriptionScreen from './src/screens/SubscriptionScreen';
 import CaptureScreen from './src/screens/CaptureScreen';
 import SignInScreen from './src/screens/SignInScreen';
 import { useAuthUser } from './src/auth/useAuthUser';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Text, View } from 'react-native';
+import { rescheduleReminders } from './src/reminders/reminders';
+import { refreshWidget } from './src/widget/widgetTask';
 
 const Stack = createNativeStackNavigator();
+const navigationRef = createNavigationContainerRef<any>();
+
+/** lifesnap://new (the widget's "+ Registrar" button) opens the "+" sheet. */
+function handleUrl(url?: string | null) {
+  if (!url || !url.startsWith('lifesnap://new')) return;
+  const go = () => navigationRef.navigate('Main', { openAdd: true });
+  if (navigationRef.isReady()) go();
+  else setTimeout(() => navigationRef.isReady() && go(), 500);
+}
 
 const theme = {
   ...DarkTheme,
@@ -28,6 +37,16 @@ const theme = {
 
 export default function App() {
   const { loading, user, error } = useAuthUser();
+
+  useEffect(() => {
+    if (!user) return;
+    // Keep reminders and the widget in step with the records (e.g. after a Drive restore or a reboot).
+    rescheduleReminders().catch(() => undefined);
+    refreshWidget().catch(() => undefined);
+    Linking.getInitialURL().then(handleUrl).catch(() => undefined);
+    const sub = Linking.addEventListener('url', ({ url }) => handleUrl(url));
+    return () => sub.remove();
+  }, [user]);
   if (error) {
     return (
       <View style={{ flex: 1, backgroundColor: '#0f1220', justifyContent: 'center', padding: 28 }}>
@@ -48,21 +67,19 @@ export default function App() {
   }
   if (!user) return <SignInScreen />;
   return (
-    <NavigationContainer theme={theme}>
+    <NavigationContainer theme={theme} ref={navigationRef}>
       <Stack.Navigator
-        initialRouteName="Home"
+        initialRouteName="Main"
         screenOptions={{
           headerStyle: { backgroundColor: '#0f1220' },
           headerTintColor: '#fff',
           contentStyle: { backgroundColor: '#0f1220' },
         }}
       >
-        <Stack.Screen name="Home" component={HomeScreen} options={{ headerShown: false }} />
-        <Stack.Screen name="Capture" component={CaptureScreen} options={{ title: 'Registrar' }} />
-        <Stack.Screen name="Review" component={ReviewScreen} options={{ title: 'Revisão' }} />
-        <Stack.Screen name="Agenda" component={AgendaScreen} options={{ title: 'Agenda' }} />
-        <Stack.Screen name="Summary" component={SummaryScreen} options={{ title: 'Resumo' }} />
-        <Stack.Screen name="Family" component={FamilyScreen} options={{ title: 'Família' }} />
+        <Stack.Screen name="Main" component={MainScreen} options={{ headerShown: false }} />
+        <Stack.Screen name="Capture" component={CaptureScreen} options={{ title: 'Novo registro' }} />
+        <Stack.Screen name="Review" component={ReviewScreen} options={{ title: '' }} />
+        <Stack.Screen name="Detail" component={DetailScreen} options={{ title: '' }} />
         <Stack.Screen name="Backup" component={BackupScreen} options={{ title: 'Google Drive' }} />
         <Stack.Screen name="Subscription" component={SubscriptionScreen} options={{ title: 'Assinatura' }} />
       </Stack.Navigator>

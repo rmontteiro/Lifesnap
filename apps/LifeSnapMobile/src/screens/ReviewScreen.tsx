@@ -1,21 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { canConfirm, highUncertaintyFields, type Category, type ExtractionV1 } from '@lifesnap/shared';
-import { saveConfirmedRecord } from '../records/localRecords';
-import { backupIfEnabled } from '../drive/autoBackup';
+import { getLocalRecord, saveConfirmedRecord, type LocalRecord } from '../records/localRecords';
+import { recordsChanged } from '../sync/recordsChanged';
 import { ensureSignedIn, getFirebaseAuth } from '../firebase';
 import { api, type DemoMember, type RecordForAnalysis } from '../api';
 import { aiUnavailable, manualExtraction, reviewMembers, type AiUnavailable } from '../review/reviewStart';
+import { amountInput, isDateIso, isTime, parseAmount, shortDateLabel } from '../agenda/agendaLogic';
+import { REMINDER_OPTIONS, type ReminderOption } from '../reminders/reminderLogic';
+import { DateField, TimeField } from '../ui/DateTimeFields';
+import { categoryColor, colors, memberColor } from '../ui/theme';
 
 const CATEGORIES: { value: Category; label: string }[] = [
   { value: 'bill', label: 'Conta' },
@@ -27,23 +22,58 @@ const CATEGORIES: { value: Category; label: string }[] = [
 const FIELD_LABELS: Record<string, string> = {
   category: 'Categoria',
   title: 'Título',
-  dueDate: 'Data de vencimento',
-  amountMinor: 'Valor (centavos)',
+  dueDate: 'Data',
+  amountMinor: 'Valor',
   currency: 'Moeda',
   assigneeHint: 'Pessoa sugerida',
-  action: 'Ação',
+  action: 'O que fazer',
 };
 
+/** Fields that live under "Mais detalhes"; the sheet opens by itself when the AI doubts one of them. */
+const DETAIL_FIELDS = ['category', 'amountMinor', 'currency', 'assigneeHint', 'action'];
+
+type FieldKey = Exclude<keyof ExtractionV1, 'schemaVersion'>;
+
+function extractionFromRecord(r: LocalRecord): ExtractionV1 {
+  const f = <T,>(value: T | null | undefined) => (value === null || value === undefined || value === ''
+    ? { value: null, uncertainty: 'missing' as const }
+    : { value: value as T, uncertainty: 'low' as const });
+  return {
+    schemaVersion: 1,
+    category: f(r.category),
+    title: f(r.title),
+    dueDate: f(r.dueDate),
+    amountMinor: f(r.amountMinor),
+    currency: f(r.currency),
+    assigneeHint: f(r.assigneeHint),
+    action: f(r.action),
+  };
+}
+
+/**
+ * Quick create/edit, like Google Calendar's event sheet: title, date and time first; the rest under
+ * "Mais detalhes". The AI only suggests: fields it doubts are yellow until the person checks them.
+ *
+ * Params: `record` (analyse with AI), `manual` (fill by hand), `editId` (change a saved record),
+ * `presetDate` (the day tapped in the agenda).
+ */
 export default function ReviewScreen({ route, navigation }: any) {
-  const did: string = route?.params?.did ?? `doc-${Date.now()}`;
+  const did: string = route?.params?.did ?? route?.params?.editId ?? `doc-${Date.now()}`;
   const record: RecordForAnalysis | undefined = route?.params?.record;
+  const manual: boolean = !!route?.params?.manual;
+  const editId: string | undefined = route?.params?.editId;
+  const presetDate: string | undefined = isDateIso(route?.params?.presetDate) ? route.params.presetDate : undefined;
+
   const [extraction, setExtraction] = useState<ExtractionV1 | null>(null);
   const [members, setMembers] = useState<DemoMember[]>([]);
   const [assigneeUid, setAssigneeUid] = useState<string | null>(null);
-  const [reviewed, setReviewed] = useState<Set<string>>(new Set());
+  const [dueTime, setDueTime] = useState<string | null>(null);
+  const [reminder, setReminder] = useState<ReminderOption>('default');
+  const [existing, setExisting] = useState<LocalRecord | null>(null);
+  const [amountText, setAmountText] = useState('');
+  const [showDetails, setShowDetails] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-
   const [aiNote, setAiNote] = useState<AiUnavailable | null>(null);
 
   useEffect(() => {
@@ -51,114 +81,124 @@ export default function ReviewScreen({ route, navigation }: any) {
     (async () => {
       // The person responsible defaults to whoever is signed in; family members from the
       // server are optional, so the record can be saved even when the server is offline.
-      const membersPromise = api.listMembers().then(r => r.members).catch(() => [] as DemoMember[]);
+      const membersPromise = api.listMembers().then((r) => r.members).catch(() => [] as DemoMember[]);
       let result: ExtractionV1;
-      try {
-        const res = await (record ? api.analyzeRecord(record) : api.extractDemo(did));
-        result = res.extraction;
-      } catch (e: unknown) {
-        result = manualExtraction(record);
-        if (!cancelled) setAiNote(aiUnavailable(e));
+      let saved: LocalRecord | null = null;
+      if (editId) {
+        saved = await getLocalRecord(editId);
+        result = saved ? extractionFromRecord(saved) : manualExtraction();
+      } else if (manual) {
+        result = manualExtraction();
+      } else {
+        try {
+          const res = await (record ? api.analyzeRecord(record) : api.extractDemo(did));
+          result = res.extraction;
+        } catch (e: unknown) {
+          result = manualExtraction(record);
+          if (!cancelled) setAiNote(aiUnavailable(e));
+        }
       }
+      // A day tapped in the agenda fills the date when the AI did not find one.
+      if (presetDate && result.dueDate.value === null) result = { ...result, dueDate: { value: presetDate, uncertainty: 'low' } };
       const user = getFirebaseAuth().currentUser;
       const fromServer = await membersPromise;
       if (cancelled) return;
       const mems = user ? reviewMembers(user, fromServer) : fromServer;
       setExtraction(result);
       setMembers(mems);
-      if (mems.length > 0) setAssigneeUid(mems[0].uid);
+      setExisting(saved);
+      setAmountText(amountInput(result.amountMinor.value));
+      setAssigneeUid(saved?.assigneeUid ?? mems[0]?.uid ?? null);
+      setDueTime(saved && isTime(saved.dueTime) ? saved.dueTime : null);
+      setReminder(saved?.reminder ?? 'default');
+      setShowDetails(highUncertaintyFields(result).some((f) => DETAIL_FIELDS.includes(f)));
       setLoading(false);
     })();
     return () => {
       cancelled = true;
     };
-  }, [did, record]);
+  }, [did, record, manual, editId, presetDate]);
 
-  const uncertainFields = useMemo(
-    () => (extraction ? highUncertaintyFields(extraction) : []),
-    [extraction]
-  );
+  const uncertainFields = useMemo(() => (extraction ? highUncertaintyFields(extraction) : []), [extraction]);
+  const doubt = (f: FieldKey) => uncertainFields.includes(f);
 
-  const confirmable = useMemo(() => {
-    if (!extraction || !assigneeUid) return false;
-    // Title/date are required by the shared contract; demo extraction marks them
-    // missing, so the user must fill them in before confirming.
-    const edited: ExtractionV1 = {
-      ...extraction,
-      title: extraction.title.value
-        ? extraction.title
-        : { value: null, uncertainty: 'missing' },
-    };
-    return canConfirm(edited, [...uncertainFields]) && assigneeUid !== null;
-  }, [extraction, assigneeUid, uncertainFields]);
+  const setField = <K extends FieldKey>(field: K, value: ExtractionV1[K]['value']) =>
+    setExtraction((prev) =>
+      prev ? { ...prev, [field]: value === null || value === '' ? { value: null, uncertainty: 'missing' } : { value, uncertainty: 'low' } } : prev,
+    );
 
-  const toggleReviewed = (field: string) => {
-    setReviewed((prev) => {
-      const next = new Set(prev);
-      if (next.has(field)) next.delete(field);
-      else next.add(field);
-      return next;
-    });
+  /** "Está certo": the person checked a field the AI doubted. */
+  const checkField = (field: FieldKey) =>
+    setExtraction((prev) => (prev ? { ...prev, [field]: { ...prev[field], uncertainty: 'low' } } : prev));
+
+  const setAmount = (text: string) => {
+    setAmountText(text);
+    const cents = parseAmount(text);
     setExtraction((prev) =>
       prev
         ? {
             ...prev,
-            [field]: { ...prev[field as keyof Omit<ExtractionV1, 'schemaVersion'>], uncertainty: 'low' },
+            amountMinor: cents === null ? { value: null, uncertainty: 'missing' } : { value: cents, uncertainty: 'low' },
+            currency: cents === null ? prev.currency : { value: prev.currency.value ?? 'BRL', uncertainty: 'low' },
           }
-        : prev
+        : prev,
     );
   };
 
-  const setTitle = (value: string) =>
-    setExtraction((prev) => (prev ? { ...prev, title: { value: value || null, uncertainty: value ? 'low' : 'missing' } } : prev));
-  const setDueDate = (value: string) =>
-    setExtraction((prev) => (prev ? { ...prev, dueDate: { value: value || null, uncertainty: value ? 'low' : 'missing' } } : prev));
+  const missingRequired = !extraction?.title.value || !extraction?.dueDate.value;
+  const confirmable = !!extraction && canConfirm(extraction, uncertainFields) && uncertainFields.length === 0;
+  const saveHint = missingRequired
+    ? 'Preencha título e data para salvar.'
+    : uncertainFields.length > 0
+      ? `Confira os campos em amarelo: ${uncertainFields.map((f) => FIELD_LABELS[f] ?? f).join(', ')}.`
+      : null;
 
-  const onConfirm = async () => {
-    if (!extraction) return;
-    if (!extraction.title.value || !extraction.dueDate.value) {
-      Alert.alert('Campos obrigatórios', 'Preencha título e data antes de confirmar.');
-      return;
-    }
-    if (!assigneeUid) {
-      Alert.alert('Responsável', 'Selecione um membro da família como responsável.');
-      return;
-    }
+  const onSave = async () => {
+    if (!extraction || !confirmable) return;
     setSaving(true);
     try {
-      if (record) {
-        // Records analyzed by the server-side AI are stored only on this phone.
+      const date = extraction.dueDate.value as string;
+      if (record || manual || editId) {
+        // Records are stored only on this phone; only the AI analysis went to the server.
         const uid = await ensureSignedIn();
         await saveConfirmedRecord({
-          id: did, source: record.kind, extraction, reviewedUncertainFields: uncertainFields,
-          assigneeUid, confirmedBy: uid,
+          id: did,
+          source: existing?.source ?? (record ? record.kind : 'manual'),
+          extraction,
+          reviewedUncertainFields: [],
+          assigneeUid: assigneeUid ?? uid,
+          confirmedBy: uid,
+          dueTime,
+          reminder,
+          done: existing?.done ?? false,
         });
-        backupIfEnabled();
+        recordsChanged();
       } else {
-        await api.confirmDemo(did, uncertainFields, assigneeUid);
+        await api.confirmDemo(did, [], assigneeUid ?? (await ensureSignedIn()));
       }
-      Alert.alert('Confirmado', 'O registro foi salvo.', [
-        { text: 'OK', onPress: () => navigation.popToTop() },
-      ]);
+      navigation.navigate('Main', { flash: `${editId ? 'Alterado' : 'Salvo'} · ${shortDateLabel(date, new Date())}${dueTime ? ` às ${dueTime}` : ''}` });
     } catch (e: any) {
-      Alert.alert('Falha ao confirmar', e?.message ?? 'Tente novamente.');
+      Alert.alert('Não foi possível salvar', e?.message ?? 'Tente novamente.');
     } finally {
       setSaving(false);
     }
   };
 
-  if (loading) {
+  if (loading || !extraction) {
     return (
       <SafeAreaView style={styles.safe}>
-        <ActivityIndicator style={{ marginTop: 48 }} />
+        <ActivityIndicator style={{ marginTop: 48 }} color={colors.primary} />
+        {record ? <Text style={styles.loadingText}>A IA está lendo o registro…</Text> : null}
       </SafeAreaView>
     );
   }
 
+  const heading = editId ? 'Editar registro' : manual || aiNote ? 'Novo registro' : 'Confira o que a IA leu';
+
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 96 }}>
-        <Text style={styles.h1}>{aiNote ? 'Preencher registro' : 'Revisar extração'}</Text>
+    <SafeAreaView style={styles.safe} edges={['bottom']}>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
+        <Text style={styles.h1}>{heading}</Text>
         {aiNote ? (
           <View style={styles.banner}>
             <Text style={styles.bannerText}>{aiNote.message}</Text>
@@ -168,137 +208,172 @@ export default function ReviewScreen({ route, navigation }: any) {
               </Pressable>
             ) : null}
           </View>
-        ) : (
-          <Text style={styles.note}>
-            Os campos marcados em amarelo têm baixa confiança. Revise cada um antes de confirmar.
-          </Text>
-        )}
+        ) : uncertainFields.length > 0 ? (
+          <Text style={styles.note}>A IA ficou em dúvida nos campos em amarelo. Corrija ou toque em “Está certo”.</Text>
+        ) : null}
 
-        <Text style={styles.label}>Categoria</Text>
-        <View style={styles.chips}>
-          {CATEGORIES.map((c) => (
+        <TextInput
+          style={[styles.titleInput, doubt('title') && styles.doubt]}
+          value={extraction.title.value ?? ''}
+          onChangeText={(v) => setField('title', v)}
+          placeholder="Adicionar título"
+          placeholderTextColor="#5b6280"
+          accessibilityLabel="Título"
+          autoFocus={manual}
+        />
+        {doubt('title') ? <CheckButton onPress={() => checkField('title')} /> : null}
+
+        <View style={styles.row}>
+          <View style={{ flex: 3 }}>
+            <DateField value={extraction.dueDate.value} onChange={(iso) => setField('dueDate', iso)} highlight={doubt('dueDate')} />
+          </View>
+          <View style={{ flex: 2 }}>
+            <TimeField value={dueTime} onChange={setDueTime} />
+          </View>
+        </View>
+        {doubt('dueDate') ? <CheckButton onPress={() => checkField('dueDate')} /> : null}
+
+        <Text style={styles.label}>Lembrete</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+          {REMINDER_OPTIONS.filter((o) => !o.needsTime || dueTime).map((o) => (
             <Pressable
-              key={c.value}
-              style={[styles.chip, extraction?.category.value === c.value && styles.chipActive]}
-              onPress={() =>
-                setExtraction((prev) =>
-                  prev ? { ...prev, category: { value: c.value, uncertainty: 'low' } } : prev
-                )
-              }
+              key={o.value}
+              style={[styles.chip, reminder === o.value && styles.chipActive]}
+              onPress={() => setReminder(o.value)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: reminder === o.value }}
             >
-              <Text style={styles.chipText}>{c.label}</Text>
+              <Text style={styles.chipText}>{o.value === 'default' ? (dueTime ? 'Padrão (1 h antes)' : 'Padrão (1 dia antes)') : o.label}</Text>
             </Pressable>
           ))}
-        </View>
+        </ScrollView>
 
-        <Text style={styles.label}>Título *</Text>
-        <TextInput
-          style={styles.input}
-          value={extraction?.title.value ?? ''}
-          onChangeText={setTitle}
-          placeholder="Ex.: Conta de luz"
-          placeholderTextColor="#5b6280"
-        />
-
-        <Text style={styles.label}>Data de vencimento * (AAAA-MM-DD)</Text>
-        <TextInput
-          style={styles.input}
-          value={extraction?.dueDate.value ?? ''}
-          onChangeText={setDueDate}
-          placeholder="2026-01-10"
-          placeholderTextColor="#5b6280"
-        />
-
-        {uncertainFields.length > 0 && (
-          <>
-            <Text style={styles.label}>Campos com incerteza alta</Text>
-            {uncertainFields.map((f) => (
-              <Pressable key={f} style={styles.reviewRow} onPress={() => toggleReviewed(f)}>
-                <Text style={styles.reviewCheck}>{reviewed.has(f) ? '☑' : '☐'}</Text>
-                <Text style={styles.reviewText}>{FIELD_LABELS[f] ?? f}</Text>
-              </Pressable>
-            ))}
-          </>
-        )}
-
-        <Text style={styles.label}>Responsável *</Text>
-        {members.length === 0 && (
-          <Text style={styles.note}>Nenhum membro ativo encontrado na família.</Text>
-        )}
-        {members.map((m) => (
-          <Pressable
-            key={m.uid}
-            style={[styles.memberRow, assigneeUid === m.uid && styles.chipActive]}
-            onPress={() => setAssigneeUid(m.uid)}
-          >
-            <Text style={styles.chipText}>
-              {m.displayName ?? m.uid} · {m.role}
-            </Text>
-          </Pressable>
-        ))}
-
-        <Pressable
-          style={[styles.confirmBtn, (!confirmable || saving) && { opacity: 0.5 }]}
-          onPress={onConfirm}
-          disabled={!confirmable || saving}
-        >
-          <Text style={styles.confirmBtnText}>
-            {saving ? 'Salvando…' : 'Confirmar evento'}
-          </Text>
+        <Pressable style={styles.moreBtn} onPress={() => setShowDetails(!showDetails)} accessibilityRole="button">
+          <Text style={styles.moreText}>{showDetails ? 'Menos detalhes ▲' : 'Mais detalhes (categoria, valor, responsável) ▼'}</Text>
         </Pressable>
+
+        {showDetails ? (
+          <View>
+            <Text style={styles.label}>Categoria</Text>
+            <View style={[styles.chips, doubt('category') && styles.doubtBox]}>
+              {CATEGORIES.map((c) => (
+                <Pressable
+                  key={c.value}
+                  style={[styles.chip, extraction.category.value === c.value && { backgroundColor: categoryColor(c.value) }]}
+                  onPress={() => setField('category', c.value)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: extraction.category.value === c.value }}
+                >
+                  <Text style={styles.chipText}>{c.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+            {doubt('category') ? <CheckButton onPress={() => checkField('category')} /> : null}
+
+            <Text style={styles.label}>Valor (R$)</Text>
+            <TextInput
+              style={[styles.input, doubt('amountMinor') && styles.doubt]}
+              value={amountText}
+              onChangeText={setAmount}
+              placeholder="Ex.: 120,50"
+              placeholderTextColor="#5b6280"
+              keyboardType="decimal-pad"
+              accessibilityLabel="Valor em reais"
+            />
+            {doubt('amountMinor') ? <CheckButton onPress={() => checkField('amountMinor')} /> : null}
+            {doubt('currency') ? (
+              <Text style={styles.note}>
+                Moeda sugerida: {extraction.currency.value ?? '—'} <Text style={styles.bannerLink} onPress={() => checkField('currency')}>Está certo</Text>
+              </Text>
+            ) : null}
+
+            <Text style={styles.label}>O que fazer</Text>
+            <TextInput
+              style={[styles.input, doubt('action') && styles.doubt]}
+              value={extraction.action.value ?? ''}
+              onChangeText={(v) => setField('action', v)}
+              placeholder="Ex.: Pagar, Levar documento"
+              placeholderTextColor="#5b6280"
+              accessibilityLabel="O que fazer"
+            />
+            {doubt('action') ? <CheckButton onPress={() => checkField('action')} /> : null}
+
+            {extraction.assigneeHint.value ? (
+              <Text style={[styles.note, doubt('assigneeHint') && { color: '#f2e3b3' }]}>
+                A IA sugeriu: {extraction.assigneeHint.value}
+                {doubt('assigneeHint') ? <Text style={styles.bannerLink} onPress={() => checkField('assigneeHint')}>  Está certo</Text> : null}
+              </Text>
+            ) : null}
+
+            <Text style={styles.label}>Responsável</Text>
+            <View style={styles.chips}>
+              {members.map((m) => (
+                <Pressable
+                  key={m.uid}
+                  style={[styles.chip, styles.memberChip, assigneeUid === m.uid && styles.chipActive]}
+                  onPress={() => setAssigneeUid(m.uid)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: assigneeUid === m.uid }}
+                >
+                  <View style={[styles.memberDot, { backgroundColor: memberColor(m.uid) }]} />
+                  <Text style={styles.chipText}>{m.displayName ?? 'Sem nome'}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ) : null}
       </ScrollView>
+
+      <View style={styles.footer}>
+        {saveHint ? <Text style={styles.saveHint}>{saveHint}</Text> : null}
+        <Pressable
+          style={[styles.saveBtn, (!confirmable || saving) && { opacity: 0.5 }]}
+          onPress={onSave}
+          disabled={!confirmable || saving}
+          accessibilityRole="button"
+          testID="save"
+        >
+          <Text style={styles.saveText}>{saving ? 'Salvando…' : 'Salvar'}</Text>
+        </Pressable>
+      </View>
     </SafeAreaView>
   );
 }
 
+function CheckButton({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={styles.checkBtn} accessibilityRole="button" accessibilityLabel="Está certo">
+      <Text style={styles.checkText}>✓ Está certo</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#0f1220' },
-  h1: { color: '#fff', fontSize: 22, fontWeight: '800', marginBottom: 4 },
-  banner: { backgroundColor: '#2a2414', borderColor: '#6b5a1e', borderWidth: 1, borderRadius: 10, padding: 12, marginVertical: 8 },
+  safe: { flex: 1, backgroundColor: colors.background },
+  loadingText: { color: colors.textMuted, textAlign: 'center', marginTop: 12 },
+  h1: { color: colors.text, fontSize: 20, fontWeight: '800', marginBottom: 8 },
+  note: { color: colors.textMuted, marginBottom: 8, lineHeight: 20 },
+  banner: { backgroundColor: '#332b17', borderRadius: 10, padding: 12, marginBottom: 12 },
   bannerText: { color: '#f2e3b3', fontSize: 14, lineHeight: 20 },
-  bannerLink: { color: '#ffd166', fontSize: 15, fontWeight: '700', marginTop: 8, textDecorationLine: 'underline' },
-  note: { color: '#9aa0b4', fontSize: 13, marginVertical: 8, lineHeight: 18 },
-  label: { color: '#cdd3ea', fontWeight: '700', marginTop: 16, marginBottom: 6 },
+  bannerLink: { color: '#8f9bff', fontWeight: '700', marginTop: 6 },
+  titleInput: { color: colors.text, fontSize: 22, fontWeight: '700', borderBottomWidth: 1, borderBottomColor: colors.border, paddingVertical: 10, marginBottom: 12 },
+  doubt: { backgroundColor: '#332b17', borderColor: '#d8b64c', borderWidth: 1, borderRadius: 10, paddingHorizontal: 10 },
+  doubtBox: { backgroundColor: '#332b17', borderRadius: 12, padding: 6 },
+  row: { flexDirection: 'row', gap: 10 },
+  label: { color: colors.textSoft, fontWeight: '700', marginTop: 18, marginBottom: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    backgroundColor: '#1a1f33',
-    borderRadius: 20,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  chipActive: { backgroundColor: '#5b6cff' },
-  chipText: { color: '#fff', fontWeight: '600' },
-  input: {
-    backgroundColor: '#1a1f33',
-    borderRadius: 10,
-    color: '#fff',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  reviewRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#332b17',
-    borderColor: '#d8b64c',
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 8,
-  },
-  reviewCheck: { color: '#d8b64c', fontSize: 18, marginRight: 10 },
-  reviewText: { color: '#f2e6c0', fontWeight: '600' },
-  memberRow: {
-    backgroundColor: '#1a1f33',
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 8,
-  },
-  confirmBtn: {
-    backgroundColor: '#2ecc71',
-    borderRadius: 14,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginTop: 24,
-  },
-  confirmBtnText: { color: '#04240f', fontSize: 16, fontWeight: '800' },
+  chip: { backgroundColor: colors.surface, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9 },
+  chipActive: { backgroundColor: colors.primary },
+  chipText: { color: colors.text, fontWeight: '600' },
+  memberChip: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  memberDot: { width: 10, height: 10, borderRadius: 5 },
+  input: { backgroundColor: colors.surface, borderRadius: 10, color: colors.text, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
+  moreBtn: { marginTop: 20, paddingVertical: 10 },
+  moreText: { color: '#8f9bff', fontWeight: '700' },
+  checkBtn: { alignSelf: 'flex-start', marginTop: 6, paddingVertical: 4 },
+  checkText: { color: '#d8b64c', fontWeight: '700' },
+  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, backgroundColor: colors.background, borderTopWidth: 1, borderTopColor: colors.border },
+  saveHint: { color: colors.textMuted, fontSize: 12, marginBottom: 8, textAlign: 'center' },
+  saveBtn: { backgroundColor: colors.success, borderRadius: 14, paddingVertical: 14, alignItems: 'center' },
+  saveText: { color: '#04240f', fontSize: 16, fontWeight: '800' },
 });

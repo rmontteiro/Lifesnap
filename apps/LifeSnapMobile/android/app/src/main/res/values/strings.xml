@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">LifeSnap</string>
+    <string name="widget_todaywidget_label">Hoje no LifeSnap</string>
+    <string name="widget_todaywidget_description">O que vence hoje e amanhã, com botão para registrar</string>
 </resources>

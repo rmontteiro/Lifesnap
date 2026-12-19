@@ -28,3 +28,19 @@ test('uncertain fields must be reviewed before saving', async () => {
   await expect(saveConfirmedRecord({ id: 'x', source: 'text', extraction, reviewedUncertainFields: [], assigneeUid: 'u', confirmedBy: 'u' }))
     .rejects.toThrow(/Revise/);
 });
+
+test('a record keeps its time and reminder, can be marked done and put back after a delete', async () => {
+  const { getLocalRecord, restoreLocalRecord, setRecordDone } = require('../src/records/localRecords');
+  const saved = await saveConfirmedRecord({
+    id: 'r9', source: 'manual', extraction: { ...extraction, amountMinor: { value: 100, uncertainty: 'low' } },
+    reviewedUncertainFields: [], assigneeUid: 'u1', confirmedBy: 'u1', dueTime: '15:30', reminder: 'hourBefore',
+  });
+  expect(saved).toMatchObject({ dueTime: '15:30', reminder: 'hourBefore', done: false });
+  expect((await setRecordDone('r9', true)).done).toBe(true);
+  expect((await getLocalRecord('r9')).done).toBe(true);
+  const before = await getLocalRecord('r9');
+  await deleteLocalRecord('r9');
+  expect(await getLocalRecord('r9')).toBeNull();
+  await restoreLocalRecord(before);
+  expect(await getLocalRecord('r9')).toEqual(before);
+});

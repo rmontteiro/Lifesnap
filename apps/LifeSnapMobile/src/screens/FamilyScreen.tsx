@@ -1,69 +1,54 @@
 import React from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import type { DemoMember } from '../api';
+import { getFirebaseAuth } from '../firebase';
+import { reviewMembers } from '../review/reviewStart';
+import { colors, memberColor } from '../ui/theme';
 
+/** Who can be responsible for a record. Each person has a colour, shown on their items in the agenda. */
 export default function FamilyScreen({ route }: any) {
-  const members: DemoMember[] = route?.params?.members ?? [];
+  const fromServer: DemoMember[] = route?.params?.members ?? [];
+  const user = getFirebaseAuth().currentUser;
+  const members = user ? reviewMembers(user, fromServer) : fromServer;
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={{ padding: 16 }}>
-        <Text style={styles.h1}>Família</Text>
-        <Text style={styles.note}>
-          Convites e gestão de membros chegam nas próximas versões. Por enquanto, veja quem
-          pode receber eventos atribuídos.
-        </Text>
+    <ScrollView style={styles.safe} contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
+      <Text style={styles.h1}>Família</Text>
+      <Text style={styles.note}>
+        Cada pessoa tem uma cor. Ao salvar um registro, escolha o responsável em “Mais detalhes”. Convites para a
+        família chegam nas próximas versões.
+      </Text>
 
-        {members.length === 0 ? (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Nenhum membro carregado</Text>
-            <Text style={styles.cardMeta}>
-              Rode os emuladores e capture um documento para popular a família demo.
-            </Text>
-          </View>
-        ) : (
-          members.map((m) => (
-            <View key={m.uid} style={styles.card}>
-              <Text style={styles.cardTitle}>{m.displayName ?? 'Sem nome'}</Text>
-              <Text style={styles.cardMeta}>
-                {m.role === 'owner' ? 'Proprietário' : 'Membro'} · uid {m.uid.slice(0, 8)}…
-              </Text>
-            </View>
-          ))
-        )}
-
-        <View style={styles.privacyCard}>
-          <Text style={styles.privacyTitle}>Privacidade</Text>
-          <Text style={styles.cardMeta}>
-            Este protótipo usa apenas dados sintéticos e emuladores locais. Nenhuma promessa
-            de privacidade é feita até a revisão legal do produto.
-          </Text>
+      {members.length === 0 ? (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Só você por enquanto</Text>
+          <Text style={styles.cardMeta}>Seus registros ficam com você como responsável.</Text>
         </View>
-      </ScrollView>
-    </SafeAreaView>
+      ) : (
+        members.map((m) => (
+          <View key={m.uid} style={[styles.card, styles.row]}>
+            <View style={[styles.avatar, { backgroundColor: memberColor(m.uid) }]}>
+              <Text style={styles.avatarText}>{(m.displayName ?? '?').slice(0, 1).toUpperCase()}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cardTitle}>{m.displayName ?? 'Sem nome'}</Text>
+              <Text style={styles.cardMeta}>{m.role === 'owner' ? 'Responsável pela conta' : 'Membro'}</Text>
+            </View>
+          </View>
+        ))
+      )}
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#0f1220' },
-  h1: { color: '#fff', fontSize: 24, fontWeight: '800' },
-  note: { color: '#9aa0b4', marginTop: 4, marginBottom: 16, lineHeight: 18 },
-  card: {
-    backgroundColor: '#1a1f33',
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 10,
-  },
-  cardTitle: { color: '#fff', fontWeight: '700' },
-  cardMeta: { color: '#9aa0b4', marginTop: 2, fontSize: 12 },
-  privacyCard: {
-    backgroundColor: '#151930',
-    borderColor: '#2d355c',
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: 14,
-    marginTop: 16,
-  },
-  privacyTitle: { color: '#cdd3ea', fontWeight: '800', marginBottom: 4 },
+  safe: { flex: 1, backgroundColor: colors.background },
+  h1: { color: colors.text, fontSize: 24, fontWeight: '800' },
+  note: { color: colors.textMuted, marginTop: 4, marginBottom: 16, lineHeight: 18 },
+  card: { backgroundColor: colors.surface, borderRadius: 14, padding: 14, marginBottom: 10 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  avatar: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { color: '#151930', fontWeight: '800', fontSize: 16 },
+  cardTitle: { color: colors.text, fontWeight: '700' },
+  cardMeta: { color: colors.textMuted, marginTop: 2, fontSize: 12 },
 });

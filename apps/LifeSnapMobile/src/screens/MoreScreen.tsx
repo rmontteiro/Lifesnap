@@ -1,0 +1,79 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { api, type DemoDocument } from '../api';
+import { getFirebaseAuth } from '../firebase';
+import { signOutGoogle } from '../auth/googleAccount';
+import { colors } from '../ui/theme';
+
+/** Everything that is not used every day: account, subscription, Drive backup, documents waiting on the server. */
+export default function MoreScreen({ navigation }: { navigation: any }) {
+  const [pending, setPending] = useState<DemoDocument[]>([]);
+
+  const load = useCallback(() => {
+    api.listDocuments()
+      .then((r) => setPending(r.documents.filter((d) => d.status === 'pending')))
+      .catch(() => setPending([]));
+  }, []);
+
+  useEffect(() => {
+    load();
+    return navigation?.addListener?.('focus', load);
+  }, [navigation, load]);
+
+  const user = getFirebaseAuth().currentUser;
+  const account = user?.email ?? (user?.isAnonymous ? 'Sessão de teste' : 'Conta Google');
+
+  const onSignOut = () =>
+    Alert.alert('Sair da conta', 'Seus registros continuam guardados neste celular.', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Sair', onPress: () => signOutGoogle(getFirebaseAuth()).catch(() => undefined) },
+    ]);
+
+  return (
+    <ScrollView style={styles.safe} contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
+      <Text style={styles.h1}>Mais</Text>
+      <Text style={styles.account}>{account}</Text>
+
+      {pending.length > 0 ? (
+        <>
+          <Text style={styles.section}>Aguardando revisão ({pending.length})</Text>
+          {pending.map((d, i) => (
+            <Pressable
+              key={d.id}
+              style={styles.item}
+              onPress={() => navigation.navigate('Review', { did: d.id })}
+              accessibilityRole="button"
+            >
+              <Text style={styles.itemTitle}>Documento enviado {i + 1}</Text>
+              <Text style={styles.itemSub}>Toque para revisar e salvar na agenda</Text>
+            </Pressable>
+          ))}
+        </>
+      ) : null}
+
+      <Text style={styles.section}>Conta</Text>
+      <Item title="Assinatura" sub="Planos da leitura por IA" onPress={() => navigation.navigate('Subscription')} />
+      <Item title="Cópia no Google Drive" sub="Guarde seus registros na sua conta" onPress={() => navigation.navigate('Backup')} />
+      <Item title="Sair" sub="Os registros ficam no celular" onPress={onSignOut} />
+    </ScrollView>
+  );
+}
+
+function Item({ title, sub, onPress }: { title: string; sub: string; onPress: () => void }) {
+  return (
+    <Pressable style={styles.item} onPress={onPress} accessibilityRole="button">
+      <Text style={styles.itemTitle}>{title}</Text>
+      <Text style={styles.itemSub}>{sub}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.background },
+  h1: { color: colors.text, fontSize: 24, fontWeight: '800' },
+  account: { color: colors.textMuted, marginTop: 4 },
+  section: { color: colors.textSoft, fontWeight: '700', marginTop: 24, marginBottom: 4 },
+  item: { backgroundColor: colors.surface, borderRadius: 12, padding: 14, marginTop: 8 },
+  itemTitle: { color: colors.text, fontWeight: '700', fontSize: 16 },
+  itemSub: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
+});
