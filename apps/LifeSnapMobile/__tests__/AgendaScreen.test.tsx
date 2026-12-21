@@ -35,3 +35,38 @@ test('shows a friendly empty state', async () => {
   await act(async () => { r = ReactTestRenderer.create(<AgendaScreen navigation={{}} />); });
   expect(texts(r)).toContain('Nada marcado neste período');
 });
+
+test('tapping a day starts a record on that date and tapping an item opens it', async () => {
+  const today = new Date();
+  await AsyncStorage.setItem('lifesnap.records.v1', JSON.stringify([
+    { id: 'r1', title: 'Consulta', dueDate: toDateIso(addDays(today, 2)), dueTime: '15:00' },
+  ]));
+  const onAdd = jest.fn();
+  const navigation = { navigate: jest.fn() };
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { r = ReactTestRenderer.create(<AgendaScreen navigation={navigation} onAdd={onAdd} />); });
+  expect(texts(r)).toContain('Nada para hoje. Toque para adicionar.');
+  expect(texts(r)).toContain('15:00');
+  const addToday = r.root.findAll(n => n.props.accessibilityLabel === 'Adicionar em Hoje' && typeof n.props.onPress === 'function')[0];
+  await act(async () => { addToday.props.onPress(); });
+  expect(onAdd).toHaveBeenCalledWith(toDateIso(today));
+  const item = r.root.findAll(n => typeof n.props.onPress === 'function' && texts({ root: n } as any).includes('Consulta'))[0];
+  await act(async () => { item.props.onPress(); });
+  expect(navigation.navigate).toHaveBeenCalledWith('Detail', { id: 'r1' });
+});
+
+test('month view shows a grid and the selected day; a sentence goes to the AI', async () => {
+  await AsyncStorage.clear();
+  const navigation = { navigate: jest.fn() };
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { r = ReactTestRenderer.create(<AgendaScreen navigation={navigation} onAdd={jest.fn()} />); });
+  const month = r.root.findAll(n => typeof n.props.onPress === 'function' && texts({ root: n } as any).split(' | ').filter(Boolean).every(t => t === 'Mês'))[0];
+  await act(async () => { month.props.onPress(); });
+  expect(r.root.findAll(n => typeof n.props.accessibilityLabel === 'string' && n.props.accessibilityLabel.startsWith('Dia ')).length).toBeGreaterThan(27);
+  expect(texts(r)).toContain('Livre · toque para adicionar');
+
+  const input = r.root.findAll(n => n.props.accessibilityLabel === 'Registrar escrevendo uma frase' && typeof n.props.onChangeText === 'function')[0];
+  await act(async () => { input.props.onChangeText('Dentista sexta às 15h'); });
+  await act(async () => { r.root.findAll(n => n.props.accessibilityLabel === 'Registrar escrevendo uma frase')[0].props.onSubmitEditing(); });
+  expect(navigation.navigate).toHaveBeenCalledWith('Review', expect.objectContaining({ record: { kind: 'text', text: 'Dentista sexta às 15h' } }));
+});

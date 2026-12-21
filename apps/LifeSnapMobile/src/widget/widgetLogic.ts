@@ -1,0 +1,24 @@
+import { addDays, compareEvents, recordsToAgendaEvents, toDateIso, type AgendaEvent, type AgendaRecordInput } from '../agenda/agendaLogic';
+
+export interface WidgetLine {
+  id: string;
+  when: string;
+  title: string;
+  category: string | null;
+}
+
+/** What the "Hoje no LifeSnap" widget lists: overdue, today and tomorrow, at most `max` lines. */
+export function widgetLines(records: AgendaRecordInput[], today: Date, max = 4): { lines: WidgetLine[]; more: number } {
+  const { dated } = recordsToAgendaEvents(records);
+  const todayIso = toDateIso(today);
+  const tomorrowIso = toDateIso(addDays(today, 1));
+  const open = dated.filter(e => !e.done && e.date <= tomorrowIso);
+  const order = (e: AgendaEvent) => (e.date < todayIso ? 0 : e.date === todayIso ? 1 : 2);
+  open.sort((a, b) => order(a) - order(b) || a.date.localeCompare(b.date) || compareEvents(a, b));
+  const label = (e: AgendaEvent) => {
+    const day = e.date < todayIso ? 'Atrasado' : e.date === todayIso ? 'Hoje' : 'Amanhã';
+    return e.time ? `${day} ${e.time}` : day;
+  };
+  const lines = open.slice(0, max).map(e => ({ id: e.id, when: label(e), title: e.title, category: e.category ?? null }));
+  return { lines, more: Math.max(0, open.length - lines.length) };
+}

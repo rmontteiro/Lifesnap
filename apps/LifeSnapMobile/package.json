@@ -8,7 +8,8 @@
     "ios:clear-prebuild-caches": "rm -rf $HOME/Library/Caches/ReactNative",
     "lint": "eslint .",
     "start": "react-native start",
-    "test": "jest"
+    "test": "jest",
+    "postinstall": "patch-package"
   },
   "dependencies": {
     "@dr.pogodin/react-native-fs": "^2.41.0",
@@ -22,10 +23,12 @@
     "firebase": "^13.5.0",
     "react": "19.3.0",
     "react-native": "0.89.0",
+    "react-native-android-widget": "^0.26.1",
     "react-native-iap": "^17.6.2",
     "react-native-image-picker": "^8.3.0",
     "react-native-nitro-modules": "^0.37.2",
     "react-native-nitro-sound": "^0.2.25",
+    "react-native-notify-kit": "^10.11.0",
     "react-native-safe-area-context": "^5.11.1",
     "react-native-screens": "^4.31.0"
   },

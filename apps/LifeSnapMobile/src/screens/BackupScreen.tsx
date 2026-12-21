@@ -3,6 +3,8 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { backupRecords, driveStore, lastBackupAt, restoreRecords } from '../drive';
 import { DRIVE_ROOT_FOLDER } from '../drive/pathUtils';
 import { listLocalRecords } from '../records/localRecords';
+import { rescheduleReminders } from '../reminders/reminders';
+import { refreshWidget } from '../widget/widgetTask';
 
 type Status = 'loading' | 'off' | 'on';
 
@@ -67,6 +69,10 @@ export default function BackupScreen() {
   const restore = () =>
     run(async () => {
       const added = await restoreRecords(driveStore);
+      if (added > 0) {
+        rescheduleReminders().catch(() => undefined);
+        refreshWidget().catch(() => undefined);
+      }
       return added === 0 ? 'Nenhum registro novo no Drive.' : `${added} registro(s) trazido(s) do Drive para este celular.`;
     });
 

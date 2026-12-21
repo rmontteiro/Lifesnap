@@ -9,7 +9,9 @@ import { cancelRecording, chooseFile, choosePhoto, startRecording, stopRecording
  * "Como você quer registrar?" — photo, gallery, audio, file (PDF/image/audio) or typed text.
  * Each choice produces one record that the Review screen sends to the server-side AI.
  */
-export default function CaptureScreen({ navigation }: any) {
+export default function CaptureScreen({ navigation, route }: any) {
+  const mode: 'audio' | 'text' | undefined = route?.params?.mode;
+  const presetDate: string | undefined = route?.params?.presetDate;
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
@@ -22,8 +24,8 @@ export default function CaptureScreen({ navigation }: any) {
   }, []);
 
   const review = useCallback((record: RecordForAnalysis | null) => {
-    if (record) navigation.navigate('Review', { did: `rec-${Date.now()}`, record });
-  }, [navigation]);
+    if (record) navigation.navigate('Review', { did: `rec-${Date.now()}`, record, presetDate });
+  }, [navigation, presetDate]);
 
   const run = useCallback(async (capture: () => Promise<RecordForAnalysis | null>) => {
     setBusy(true);
@@ -76,9 +78,23 @@ export default function CaptureScreen({ navigation }: any) {
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
       <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
-        <Text style={styles.h1}>Como você quer registrar?</Text>
+        <Text style={styles.h1}>{mode === 'audio' ? 'Grave o recado' : mode === 'text' ? 'Escreva ou cole o texto' : 'Como você quer registrar?'}</Text>
         <Text style={styles.note}>A IA lê o registro e sugere os campos. Você confere antes de salvar.</Text>
 
+        {mode === 'audio' ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={recording ? 'Parar gravação' : 'Começar a gravar'}
+            onPress={toggleRecording}
+            disabled={busy}
+            style={[styles.bigRecord, recording && styles.optionActive]}
+          >
+            <Text style={styles.bigRecordIcon}>{recording ? '⏹️' : '🎙️'}</Text>
+            <Text style={styles.optionLabel}>{recording ? `Parar e enviar (${clock} de 5:00)` : 'Toque para gravar'}</Text>
+          </Pressable>
+        ) : null}
+
+        {mode ? null : (
         <View style={styles.grid}>
           <Option icon="📷" label="Tirar foto" onPress={() => run(takePhoto)} disabled={disabled} />
           <Option icon="🖼️" label="Galeria" onPress={() => run(choosePhoto)} disabled={disabled} />
@@ -91,8 +107,11 @@ export default function CaptureScreen({ navigation }: any) {
             active={recording}
           />
         </View>
+        )}
 
-        <Text style={styles.section}>⌨️ Ou digite</Text>
+        {mode === 'audio' ? null : (
+        <>
+        <Text style={styles.section}>{mode === 'text' ? 'Texto' : '⌨️ Ou digite'}</Text>
         <TextInput
           style={styles.input}
           multiline
@@ -103,6 +122,7 @@ export default function CaptureScreen({ navigation }: any) {
           placeholderTextColor="#6b7299"
           accessibilityLabel="Texto do registro"
           editable={!disabled}
+          autoFocus={mode === 'text'}
         />
         <Pressable
           accessibilityRole="button"
@@ -112,6 +132,8 @@ export default function CaptureScreen({ navigation }: any) {
         >
           <Text style={styles.buttonText}>Enviar texto</Text>
         </Pressable>
+        </>
+        )}
 
         {busy ? <ActivityIndicator color="#5b6cff" style={{ marginTop: 16 }} /> : null}
       </ScrollView>
@@ -155,4 +177,6 @@ const styles = StyleSheet.create({
   button: { backgroundColor: '#5b6cff', borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
   buttonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
   disabled: { opacity: 0.5 },
+  bigRecord: { backgroundColor: '#1a1f33', borderRadius: 20, borderWidth: 1, borderColor: '#2d355c', alignItems: 'center', paddingVertical: 40, marginTop: 8 },
+  bigRecordIcon: { fontSize: 56 },
 });

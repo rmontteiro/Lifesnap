@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Assinaturas e análises avulsas pelo Google Play Billing -->
@@ -11,6 +12,8 @@
     <!-- Gravação de recados de áudio -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- Lembretes locais: avisos inexatos bastam (1 dia ou 1 hora antes), sem pedir alarme exato. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove" />
 
     <application
       android:name=".MainApplication"
@@ -46,6 +49,29 @@
           <category android:name="android.intent.category.BROWSABLE" />
           <data android:scheme="lifesnap" android:host="gcal" android:pathPrefix="/callback" />
         </intent-filter>
+        <!-- Botão "+ Registrar" do widget (lifesnap://new) -->
+        <intent-filter>
+          <action android:name="android.intent.action.VIEW" />
+          <category android:name="android.intent.category.DEFAULT" />
+          <data android:scheme="lifesnap" android:host="new" />
+        </intent-filter>
       </activity>
+
+      <!-- Widget "Hoje no LifeSnap" (react-native-android-widget) -->
+      <receiver
+        android:name=".widget.TodayWidget"
+        android:exported="false"
+        android:label="@string/widget_todaywidget_label">
+        <intent-filter>
+          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+          <action android:name="${applicationId}.WIDGET_CLICK" />
+        </intent-filter>
+        <meta-data
+          android:name="android.appwidget.provider"
+          android:resource="@xml/widgetprovider_todaywidget" />
+      </receiver>
+      <service
+        android:name="com.reactnativeandroidwidget.RNWidgetCollectionService"
+        android:permission="android.permission.BIND_REMOTEVIEWS" />
     </application>
 </manifest>
