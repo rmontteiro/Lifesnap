@@ -197,7 +197,7 @@ export default function ReviewScreen({ route, navigation }: any) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
         <Text style={styles.h1}>{heading}</Text>
         {aiNote ? (
           <View style={styles.banner}>
@@ -324,7 +324,7 @@ export default function ReviewScreen({ route, navigation }: any) {
         ) : null}
       </ScrollView>
 
-      <View style={styles.footer}>
+      <View style={styles.footer} testID="footer">
         {saveHint ? <Text style={styles.saveHint}>{saveHint}</Text> : null}
         <Pressable
           style={[styles.saveBtn, (!confirmable || saving) && { opacity: 0.5 }]}
@@ -372,7 +372,8 @@ const styles = StyleSheet.create({
   moreText: { color: '#8f9bff', fontWeight: '700' },
   checkBtn: { alignSelf: 'flex-start', marginTop: 6, paddingVertical: 4 },
   checkText: { color: '#d8b64c', fontWeight: '700' },
-  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, backgroundColor: colors.background, borderTopWidth: 1, borderTopColor: colors.border },
+  // In the normal flow, not position absolute: absolute children ignore the SafeAreaView padding and end up behind the navigation bar.
+  footer: { padding: 16, backgroundColor: colors.background, borderTopWidth: 1, borderTopColor: colors.border },
   saveHint: { color: colors.textMuted, fontSize: 12, marginBottom: 8, textAlign: 'center' },
   saveBtn: { backgroundColor: colors.success, borderRadius: 14, paddingVertical: 14, alignItems: 'center' },
   saveText: { color: '#04240f', fontSize: 16, fontWeight: '800' },

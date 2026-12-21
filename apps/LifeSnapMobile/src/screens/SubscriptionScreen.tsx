@@ -172,7 +172,7 @@ export default function SubscriptionScreen({ navigation }: any) {
   const canBuy = !busy && storeReady;
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <ScrollView contentContainerStyle={{ padding: 16 }}>
         <Text style={styles.h1}>Planos LifeSnap</Text>
         <Text style={styles.note}>

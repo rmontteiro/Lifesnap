@@ -71,7 +71,7 @@ export default function DetailScreen({ route, navigation }: any) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24 }}>
         <View style={styles.titleRow}>
           <View style={[styles.colorSquare, { backgroundColor: categoryColor(record.category) }]} />
           <Text style={[styles.title, record.done && styles.done]}>{record.title}</Text>
@@ -112,7 +112,8 @@ const styles = StyleSheet.create({
   row: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.surface },
   rowLabel: { color: colors.textMuted, fontSize: 12 },
   rowValue: { color: colors.text, fontSize: 16, marginTop: 2 },
-  actions: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 8, padding: 16, backgroundColor: colors.background, borderTopWidth: 1, borderTopColor: colors.border },
+  // In the normal flow, not position absolute: absolute children ignore the SafeAreaView padding and end up behind the navigation bar.
+  actions: { flexDirection: 'row', gap: 8, padding: 16, backgroundColor: colors.background, borderTopWidth: 1, borderTopColor: colors.border },
   action: { flex: 1, backgroundColor: colors.surface, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   primary: { backgroundColor: colors.primary, flex: 1.4 },
   danger: { backgroundColor: '#3a1a1f' },

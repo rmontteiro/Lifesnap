@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { backupRecords, driveStore, lastBackupAt, restoreRecords } from '../drive';
 import { DRIVE_ROOT_FOLDER } from '../drive/pathUtils';
 import { listLocalRecords } from '../records/localRecords';
@@ -15,6 +16,7 @@ function formatWhen(d: Date | null): string {
 }
 
 export default function BackupScreen() {
+  const insets = useSafeAreaInsets();
   const [status, setStatus] = useState<Status>('loading');
   const [email, setEmail] = useState<string | undefined>();
   const [count, setCount] = useState(0);
@@ -77,7 +79,7 @@ export default function BackupScreen() {
     });
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ gap: 12, paddingBottom: 40 }}>
+    <ScrollView style={styles.container} contentContainerStyle={{ gap: 12, paddingBottom: 40 + insets.bottom }}>
       <Text style={styles.title}>Backup no Google Drive</Text>
       <Text style={styles.subtitle}>
         Seus registros ficam neste celular. O backup guarda uma cópia na pasta "{DRIVE_ROOT_FOLDER}" do seu
