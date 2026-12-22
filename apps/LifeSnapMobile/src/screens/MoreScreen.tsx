@@ -54,6 +54,7 @@ export default function MoreScreen({ navigation }: { navigation: any }) {
       <Text style={styles.section}>Conta</Text>
       <Item title="Assinatura" sub="Planos da leitura por IA" onPress={() => navigation.navigate('Subscription')} />
       <Item title="Cópia no Google Drive" sub="Guarde seus registros na sua conta" onPress={() => navigation.navigate('Backup')} />
+      <Item title="Privacidade e conta" sub="Política, consentimento da IA e excluir conta" onPress={() => navigation.navigate('Privacy')} />
       <Item title="Sair" sub="Os registros ficam no celular" onPress={onSignOut} />
     </ScrollView>
   );

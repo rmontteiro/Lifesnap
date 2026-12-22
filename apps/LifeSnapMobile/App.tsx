@@ -7,6 +7,7 @@ import ReviewScreen from './src/screens/ReviewScreen';
 import BackupScreen from './src/screens/BackupScreen';
 import SubscriptionScreen from './src/screens/SubscriptionScreen';
 import CaptureScreen from './src/screens/CaptureScreen';
+import PrivacyScreen from './src/screens/PrivacyScreen';
 import SignInScreen from './src/screens/SignInScreen';
 import { useAuthUser } from './src/auth/useAuthUser';
 import { ActivityIndicator, Linking, Text, View } from 'react-native';
@@ -82,6 +83,7 @@ export default function App() {
         <Stack.Screen name="Detail" component={DetailScreen} options={{ title: '' }} />
         <Stack.Screen name="Backup" component={BackupScreen} options={{ title: 'Google Drive' }} />
         <Stack.Screen name="Subscription" component={SubscriptionScreen} options={{ title: 'Assinatura' }} />
+        <Stack.Screen name="Privacy" component={PrivacyScreen} options={{ title: 'Privacidade' }} />
       </Stack.Navigator>
     </NavigationContainer>
   );

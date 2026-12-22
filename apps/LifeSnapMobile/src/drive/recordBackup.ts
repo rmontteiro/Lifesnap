@@ -57,6 +57,11 @@ export async function lastBackupAt(): Promise<Date | null> {
   return raw ? new Date(raw) : null;
 }
 
+/** Forgets which records were uploaded. The files in Drive stay as they are. */
+export async function clearBackupState(): Promise<void> {
+  await AsyncStorage.multiRemove([UPLOADED_KEY, LAST_BACKUP_KEY]);
+}
+
 /** Sends new and changed records to Drive and removes the ones deleted on the phone. */
 export async function backupRecords(store: BackupStore, now: Date = new Date()): Promise<BackupResult> {
   const records = await listLocalRecords();

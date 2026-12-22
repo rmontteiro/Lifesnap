@@ -66,6 +66,8 @@ export const api = {
     call<{ granted: number; balance: number }>('verifyPlayCredits', { productId, purchaseToken }),
   redeemReviewerAccess: (code: string) =>
     call<Omit<SubscriptionStatus, 'required'>>('redeemReviewerAccess', { code }),
+  // Erases the account and its data on the server. Records on the phone are not touched.
+  deleteMyAccount: () => call<{ deleted: boolean }>('deleteMyAccount', { confirm: true }),
   // With `text`, Gemini reads the typed document; without it, the backend reads the uploaded
   // file at families/{fid}/documents/{did}/original (or returns empty fields to fill by hand).
   extractDemo: (did: string, text?: string) =>

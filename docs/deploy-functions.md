@@ -63,8 +63,11 @@ firebase functions:secrets:set REVIEWER_ACCESS_CODE
 ## 6. Publicar
 
 ```sh
-firebase deploy --only functions,firestore,storage
+firebase deploy --only functions,firestore,storage,hosting
 ```
+
+- `hosting` publica as páginas de `site/`: `https://lifesnap-12902.web.app/privacidade` (política de privacidade) e
+  `https://lifesnap-12902.web.app/excluir-conta` (pedido de exclusão exigido pelo Google Play). O app abre a primeira.
 
 - Antes de enviar, o deploy compila o código (`npm run build` na raiz), que também empacota
   `@lifesnap/shared` em `functions/vendor/`.
@@ -79,7 +82,7 @@ firebase deploy --only functions,firestore,storage
 firebase functions:list
 ```
 
-Deve listar `analyzeRecord`, `getSubscriptionStatus`, `redeemReviewerAccess`, `verifyPlaySubscription` e as
+Deve listar `analyzeRecord`, `getSubscriptionStatus`, `redeemReviewerAccess`, `verifyPlaySubscription`, `deleteMyAccount` e as
 demais. No app: Assinatura › **Tenho um código de acesso** › digite o código do passo 5. Depois registre algo
 por foto, áudio ou texto: a IA deve preencher os campos.
 
