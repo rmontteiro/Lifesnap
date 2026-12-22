@@ -19,6 +19,10 @@ functions/lib/
 .secret.local
 functions/.secret.local
 
+# Firebase deploy parameters per project (functions/.env.<project>) and Hosting cache
+functions/.env.*
+.firebase/
+
 # Firebase emulator logs
 *-debug.log
 
