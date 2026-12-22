@@ -1,7 +1,8 @@
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
+import { StyleSheet } from 'react-native';
 
-jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: ({ children }: any) => children }));
+jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: ({ children }: any) => children, useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 48, left: 0 }) }));
 jest.mock('../src/firebase', () => ({
   ensureSignedIn: jest.fn().mockResolvedValue('me'),
   getFirebaseAuth: () => ({ currentUser: { uid: 'me', displayName: 'Robson' } }),
@@ -104,5 +105,15 @@ test('editing keeps the record id, its source and its reminder choice', async ()
   const saved = (saveConfirmedRecord as jest.Mock).mock.calls[0][0];
   expect(saved.extraction.amountMinor.value).toBe(12050);
   expect(saved.extraction.dueDate.value).toBe('2027-02-12');
+  await act(async () => { r.unmount(); });
+});
+
+test('the save footer stays inside the safe area, above the phone navigation buttons', async () => {
+  const route = { params: { did: 'rec-4', manual: true } };
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { r = ReactTestRenderer.create(<ReviewScreen route={route} navigation={{ navigate: jest.fn() }} />); });
+  // An absolute footer ignores the SafeAreaView padding and is drawn behind the navigation bar.
+  const footer = r.root.findAll(n => n.props.testID === 'footer')[0];
+  expect(StyleSheet.flatten(footer.props.style).position).not.toBe('absolute');
   await act(async () => { r.unmount(); });
 });
