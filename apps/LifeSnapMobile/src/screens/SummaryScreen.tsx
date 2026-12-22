@@ -21,7 +21,8 @@ export default function SummaryScreen({ navigation, reloadKey }: { navigation?: 
     return navigation?.addListener?.('focus', load);
   }, [navigation, load, reloadKey]);
 
-  const dateText = today.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const longDate = today.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const dateText = longDate.charAt(0).toUpperCase() + longDate.slice(1);
   const open = (ev: AgendaEvent) => navigation?.navigate?.('Detail', { id: ev.id });
   const line = (ev: AgendaEvent, withDay = false) => (
     <Pressable key={ev.id} style={styles.card} onPress={() => open(ev)} accessibilityRole="button">
@@ -44,7 +45,7 @@ export default function SummaryScreen({ navigation, reloadKey }: { navigation?: 
           <View style={styles.tiles}>
             <Tile label="Hoje" value={String(summary.today.length)} />
             <Tile label="Atrasados" value={String(summary.overdue.length)} warn={summary.overdue.length > 0} />
-            <Tile label="Contas a pagar no mês" value={formatAmount(summary.billsOpenMinor, 'BRL') ?? 'R$ 0,00'} />
+            <Tile label="Contas a pagar no mês" value={formatAmount(summary.billsOpenMinor, 'BRL') ?? 'R$ 0,00'} wide />
           </View>
           {summary.billsPaidMinor > 0 ? (
             <Text style={styles.paid}>Já pago este mês: {formatAmount(summary.billsPaidMinor, 'BRL')}</Text>
@@ -64,10 +65,10 @@ export default function SummaryScreen({ navigation, reloadKey }: { navigation?: 
   );
 }
 
-function Tile({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
+function Tile({ label, value, warn, wide }: { label: string; value: string; warn?: boolean; wide?: boolean }) {
   return (
-    <View style={styles.tile}>
-      <Text style={[styles.tileValue, warn && styles.warn]}>{value}</Text>
+    <View style={[styles.tile, wide && styles.tileWide]}>
+      <Text style={[styles.tileValue, warn && styles.warn]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
       <Text style={styles.tileLabel}>{label}</Text>
     </View>
   );
@@ -76,9 +77,10 @@ function Tile({ label, value, warn }: { label: string; value: string; warn?: boo
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   h1: { color: colors.text, fontSize: 24, fontWeight: '800' },
-  date: { color: colors.textMuted, marginTop: 4, textTransform: 'capitalize' },
+  date: { color: colors.textMuted, marginTop: 4 },
   tiles: { flexDirection: 'row', gap: 8, marginTop: 16 },
   tile: { flex: 1, backgroundColor: colors.surface, borderRadius: 14, padding: 12 },
+  tileWide: { flex: 1.8 },
   tileValue: { color: colors.text, fontSize: 18, fontWeight: '800' },
   tileLabel: { color: colors.textMuted, fontSize: 12, marginTop: 4 },
   paid: { color: colors.success, marginTop: 8, fontSize: 13 },

@@ -87,7 +87,7 @@ export default function BackupScreen() {
         o resto do seu Drive continua privado.
       </Text>
 
-      {status === 'loading' ? <ActivityIndicator color="#5b6cff" /> : null}
+      {status === 'loading' ? <ActivityIndicator color="#5261f5" /> : null}
 
       {status === 'off' ? (
         <Pressable onPress={enable} disabled={busy} style={[styles.button, busy && styles.disabled]} accessibilityRole="button">
@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
   card: { backgroundColor: '#151930', borderRadius: 12, padding: 14, gap: 4 },
   label: { color: '#9aa3c7', fontSize: 12 },
   value: { color: '#fff', fontSize: 15, fontWeight: '600' },
-  button: { backgroundColor: '#5b6cff', borderRadius: 12, padding: 14, alignItems: 'center' },
+  button: { backgroundColor: '#5261f5', borderRadius: 12, padding: 14, alignItems: 'center' },
   disabled: { opacity: 0.6 },
   buttonText: { color: '#fff', fontWeight: '700', fontSize: 15 },
   secondaryButton: { borderWidth: 1, borderColor: '#2d355c', borderRadius: 12, padding: 12, alignItems: 'center' },

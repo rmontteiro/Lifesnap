@@ -11,6 +11,7 @@ import { api, type DemoMember, type RecordForAnalysis } from '../api';
 import { aiUnavailable, manualExtraction, reviewMembers, type AiUnavailable } from '../review/reviewStart';
 import { amountInput, isDateIso, isTime, parseAmount, shortDateLabel } from '../agenda/agendaLogic';
 import { REMINDER_OPTIONS, type ReminderOption } from '../reminders/reminderLogic';
+import { DiscardGuard } from '../ui/DiscardGuard';
 import { DateField, TimeField } from '../ui/DateTimeFields';
 import { categoryColor, colors, memberColor } from '../ui/theme';
 
@@ -25,6 +26,7 @@ const FIELD_LABELS: Record<string, string> = {
   category: 'Categoria',
   title: 'Título',
   dueDate: 'Data',
+  dueTime: 'Hora',
   amountMinor: 'Valor',
   currency: 'Moeda',
   assigneeHint: 'Pessoa sugerida',
@@ -45,6 +47,7 @@ function extractionFromRecord(r: LocalRecord): ExtractionV1 {
     category: f(r.category),
     title: f(r.title),
     dueDate: f(r.dueDate),
+    dueTime: f(r.dueTime),
     amountMinor: f(r.amountMinor),
     currency: f(r.currency),
     assigneeHint: f(r.assigneeHint),
@@ -69,13 +72,15 @@ export default function ReviewScreen({ route, navigation }: any) {
   const [extraction, setExtraction] = useState<ExtractionV1 | null>(null);
   const [members, setMembers] = useState<DemoMember[]>([]);
   const [assigneeUid, setAssigneeUid] = useState<string | null>(null);
-  const [dueTime, setDueTime] = useState<string | null>(null);
   const [reminder, setReminder] = useState<ReminderOption>('default');
   const [existing, setExisting] = useState<LocalRecord | null>(null);
   const [amountText, setAmountText] = useState('');
   const [showDetails, setShowDetails] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [edited, setEdited] = useState(false);
+  /** Message for the agenda once the record is saved; also turns the "discard?" warning off. */
+  const [savedFlash, setSavedFlash] = useState<string | null>(null);
   // The content only leaves the phone after the person agreed (LGPD): null = still checking.
   const needsAi = !!record && !manual && !editId;
   const [aiChoice, setAiChoice] = useState<'ask' | 'ai' | 'manual' | null>(needsAi ? null : 'ai');
@@ -138,7 +143,6 @@ export default function ReviewScreen({ route, navigation }: any) {
       setExisting(saved);
       setAmountText(amountInput(result.amountMinor.value));
       setAssigneeUid(saved?.assigneeUid ?? mems[0]?.uid ?? null);
-      setDueTime(saved && isTime(saved.dueTime) ? saved.dueTime : null);
       setReminder(saved?.reminder ?? 'default');
       setShowDetails(highUncertaintyFields(result).some((f) => DETAIL_FIELDS.includes(f)));
       setLoading(false);
@@ -151,17 +155,24 @@ export default function ReviewScreen({ route, navigation }: any) {
   const uncertainFields = useMemo(() => (extraction ? highUncertaintyFields(extraction) : []), [extraction]);
   const doubt = (f: FieldKey) => uncertainFields.includes(f);
 
-  const setField = <K extends FieldKey>(field: K, value: ExtractionV1[K]['value']) =>
+  const dueTime = isTime(extraction?.dueTime?.value) ? extraction.dueTime.value : null;
+
+  const setField = <K extends FieldKey>(field: K, value: NonNullable<ExtractionV1[K]>['value']) => {
+    setEdited(true);
     setExtraction((prev) =>
       prev ? { ...prev, [field]: value === null || value === '' ? { value: null, uncertainty: 'missing' } : { value, uncertainty: 'low' } } : prev,
     );
+  };
 
   /** "Está certo": the person checked a field the AI doubted. */
-  const checkField = (field: FieldKey) =>
+  const checkField = (field: FieldKey) => {
+    setEdited(true);
     setExtraction((prev) => (prev ? { ...prev, [field]: { ...prev[field], uncertainty: 'low' } } : prev));
+  };
 
   const setAmount = (text: string) => {
     setAmountText(text);
+    setEdited(true);
     const cents = parseAmount(text);
     setExtraction((prev) =>
       prev
@@ -205,13 +216,19 @@ export default function ReviewScreen({ route, navigation }: any) {
       } else {
         await api.confirmDemo(did, [], assigneeUid ?? (await ensureSignedIn()));
       }
-      navigation.navigate('Main', { flash: `${editId ? 'Alterado' : 'Salvo'} · ${shortDateLabel(date, new Date())}${dueTime ? ` às ${dueTime}` : ''}` });
+      setSavedFlash(`${editId ? 'Alterado' : 'Salvo'} · ${shortDateLabel(date, new Date())}${dueTime ? ` às ${dueTime}` : ''}`);
     } catch (e: any) {
       Alert.alert('Não foi possível salvar', e?.message ?? 'Tente novamente.');
     } finally {
       setSaving(false);
     }
   };
+
+  // After the render that turned the "discard?" warning off, so leaving is not blocked.
+  // pop: go back to the existing Main, otherwise the phone's back button would reopen this form.
+  useEffect(() => {
+    if (savedFlash) navigation.navigate('Main', { flash: savedFlash }, { pop: true });
+  }, [savedFlash, navigation]);
 
   if (aiChoice === 'ask') return <AiConsent onAgree={onAgree} onManual={() => setAiChoice('manual')} />;
 
@@ -228,6 +245,7 @@ export default function ReviewScreen({ route, navigation }: any) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
+      <DiscardGuard active={(edited || (!!record && !aiNote)) && savedFlash === null} editing={!!editId} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
         <Text style={styles.h1}>{heading}</Text>
         {aiNote ? (
@@ -248,7 +266,7 @@ export default function ReviewScreen({ route, navigation }: any) {
           value={extraction.title.value ?? ''}
           onChangeText={(v) => setField('title', v)}
           placeholder="Adicionar título"
-          placeholderTextColor="#5b6280"
+          placeholderTextColor={colors.placeholder}
           accessibilityLabel="Título"
           autoFocus={manual}
         />
@@ -259,25 +277,35 @@ export default function ReviewScreen({ route, navigation }: any) {
             <DateField value={extraction.dueDate.value} onChange={(iso) => setField('dueDate', iso)} highlight={doubt('dueDate')} />
           </View>
           <View style={{ flex: 2 }}>
-            <TimeField value={dueTime} onChange={setDueTime} />
+            <TimeField value={dueTime} onChange={(time) => setField('dueTime', time)} highlight={doubt('dueTime')} />
           </View>
         </View>
-        {doubt('dueDate') ? <CheckButton onPress={() => checkField('dueDate')} /> : null}
+        {doubt('dueDate') || doubt('dueTime') ? (
+          <CheckButton
+            onPress={() => {
+              if (doubt('dueDate')) checkField('dueDate');
+              if (doubt('dueTime')) checkField('dueTime');
+            }}
+          />
+        ) : null}
 
         <Text style={styles.label}>Lembrete</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+        <View style={styles.chips}>
           {REMINDER_OPTIONS.filter((o) => !o.needsTime || dueTime).map((o) => (
             <Pressable
               key={o.value}
               style={[styles.chip, reminder === o.value && styles.chipActive]}
-              onPress={() => setReminder(o.value)}
+              onPress={() => {
+                setEdited(true);
+                setReminder(o.value);
+              }}
               accessibilityRole="button"
               accessibilityState={{ selected: reminder === o.value }}
             >
               <Text style={styles.chipText}>{o.value === 'default' ? (dueTime ? 'Padrão (1 h antes)' : 'Padrão (1 dia antes)') : o.label}</Text>
             </Pressable>
           ))}
-        </ScrollView>
+        </View>
 
         <Pressable style={styles.moreBtn} onPress={() => setShowDetails(!showDetails)} accessibilityRole="button">
           <Text style={styles.moreText}>{showDetails ? 'Menos detalhes ▲' : 'Mais detalhes (categoria, valor, responsável) ▼'}</Text>
@@ -295,7 +323,7 @@ export default function ReviewScreen({ route, navigation }: any) {
                   accessibilityRole="button"
                   accessibilityState={{ selected: extraction.category.value === c.value }}
                 >
-                  <Text style={styles.chipText}>{c.label}</Text>
+                  <Text style={[styles.chipText, extraction.category.value === c.value && { color: colors.onCategory }]}>{c.label}</Text>
                 </Pressable>
               ))}
             </View>
@@ -307,7 +335,7 @@ export default function ReviewScreen({ route, navigation }: any) {
               value={amountText}
               onChangeText={setAmount}
               placeholder="Ex.: 120,50"
-              placeholderTextColor="#5b6280"
+              placeholderTextColor={colors.placeholder}
               keyboardType="decimal-pad"
               accessibilityLabel="Valor em reais"
             />
@@ -324,7 +352,7 @@ export default function ReviewScreen({ route, navigation }: any) {
               value={extraction.action.value ?? ''}
               onChangeText={(v) => setField('action', v)}
               placeholder="Ex.: Pagar, Levar documento"
-              placeholderTextColor="#5b6280"
+              placeholderTextColor={colors.placeholder}
               accessibilityLabel="O que fazer"
             />
             {doubt('action') ? <CheckButton onPress={() => checkField('action')} /> : null}
@@ -342,7 +370,10 @@ export default function ReviewScreen({ route, navigation }: any) {
                 <Pressable
                   key={m.uid}
                   style={[styles.chip, styles.memberChip, assigneeUid === m.uid && styles.chipActive]}
-                  onPress={() => setAssigneeUid(m.uid)}
+                  onPress={() => {
+                    setEdited(true);
+                    setAssigneeUid(m.uid);
+                  }}
                   accessibilityRole="button"
                   accessibilityState={{ selected: assigneeUid === m.uid }}
                 >

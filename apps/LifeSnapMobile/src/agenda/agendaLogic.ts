@@ -357,6 +357,14 @@ export function shortDateLabel(iso: string, today: Date): string {
   return `${WEEKDAYS_PT[d.getDay()].slice(0, 3)}, ${d.getDate()} de ${MONTHS_PT[d.getMonth()].slice(0, 3).toLowerCase()}.${year}`;
 }
 
+/** Same as shortDateLabel, but with a numeric date for other years ("Seg, 04/01/2027") so it fits a narrow field. */
+export function fieldDateLabel(iso: string, today: Date): string {
+  if (!isDateIso(iso) || fromDateIso(iso).getFullYear() === today.getFullYear() || iso === toDateIso(addDays(today, 1))) {
+    return shortDateLabel(iso, today);
+  }
+  return `${WEEKDAYS_PT[fromDateIso(iso).getDay()].slice(0, 3)}, ${formatDateBr(iso)}`;
+}
+
 /** Month title for the agenda header ("Dezembro 2026"). */
 export function monthTitle(d: Date): string {
   return `${MONTHS_PT[d.getMonth()]} ${d.getFullYear()}`;

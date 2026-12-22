@@ -14,6 +14,10 @@ jest.mock('../src/records/localRecords', () => ({
     amountMinor: 12050, currency: 'BRL', assigneeUid: 'me', assigneeHint: null, action: 'Pagar', reminder: 'dayBefore', done: false,
   }),
 }));
+jest.mock('@react-navigation/native', () => ({
+  useNavigation: () => ({ dispatch: jest.fn() }),
+  usePreventRemove: jest.fn(),
+}));
 // Consent to the AI is covered in privacy.test.tsx.
 jest.mock('../src/privacy/consent', () => ({ hasAiConsent: jest.fn().mockResolvedValue(true), giveAiConsent: jest.fn() }));
 jest.mock('../src/sync/recordsChanged', () => ({ recordsChanged: jest.fn() }));
@@ -25,6 +29,7 @@ jest.mock('../src/api', () => {
     },
   };
 });
+import { usePreventRemove } from '@react-navigation/native';
 import { api } from '../src/api';
 import { saveConfirmedRecord } from '../src/records/localRecords';
 import { recordsChanged } from '../src/sync/recordsChanged';
@@ -58,7 +63,7 @@ test('when the server is offline the record can still be filled by hand and save
   expect(saved.extraction.title.value).toBe('Consulta do Pedro');
   expect(saved.extraction.dueDate.value).toBe('2027-01-20');
   expect(recordsChanged).toHaveBeenCalled();
-  expect(navigation.navigate).toHaveBeenCalledWith('Main', { flash: expect.stringContaining('às 15:30') });
+  expect(navigation.navigate).toHaveBeenCalledWith('Main', { flash: expect.stringContaining('às 15:30') }, { pop: true });
   await act(async () => { r.unmount(); });
 });
 
@@ -117,5 +122,55 @@ test('the save footer stays inside the safe area, above the phone navigation but
   // An absolute footer ignores the SafeAreaView padding and is drawn behind the navigation bar.
   const footer = r.root.findAll(n => n.props.testID === 'footer')[0];
   expect(StyleSheet.flatten(footer.props.style).position).not.toBe('absolute');
+  await act(async () => { r.unmount(); });
+});
+
+const low = (value: unknown) => ({ value, uncertainty: 'low' });
+const missing = { value: null, uncertainty: 'missing' };
+const dentist = {
+  schemaVersion: 1, category: low('prescription'), title: low('Dentista'), dueDate: low('2027-01-15'),
+  amountMinor: missing, currency: missing, assigneeHint: missing, action: missing,
+};
+const textRoute = (did: string) => ({ params: { did, record: { kind: 'text', text: 'Dentista sexta às 15h' } } });
+const leavingIsBlocked = () => (usePreventRemove as jest.Mock).mock.calls.at(-1)[0];
+
+test('the time the AI read is filled in and saved', async () => {
+  (api.analyzeRecord as jest.Mock).mockResolvedValueOnce({ extraction: { ...dentist, dueTime: low('15:00') } });
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { r = ReactTestRenderer.create(<ReviewScreen route={textRoute('rec-5')} navigation={{ navigate: jest.fn() }} />); });
+  expect(r.root.findByType(TimeField).props.value).toBe('15:00');
+  await act(async () => { await saveButton(r).props.onPress(); });
+  expect(saveConfirmedRecord).toHaveBeenCalledWith(expect.objectContaining({ dueTime: '15:00' }));
+  await act(async () => { r.unmount(); });
+});
+
+test('a doubtful time must be checked, and an answer without the time field still works', async () => {
+  (api.analyzeRecord as jest.Mock).mockResolvedValueOnce({ extraction: { ...dentist, dueTime: { value: '15:00', uncertainty: 'high' } } });
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { r = ReactTestRenderer.create(<ReviewScreen route={textRoute('rec-6')} navigation={{ navigate: jest.fn() }} />); });
+  expect(texts(r)).toContain('Confira os campos em amarelo: Hora.');
+  expect(saveButton(r).props.disabled).toBe(true);
+  const check = r.root.findAll(n => n.props.accessibilityLabel === 'Está certo' && typeof n.props.onPress === 'function')[0];
+  await act(async () => { check.props.onPress(); });
+  expect(saveButton(r).props.disabled).toBe(false);
+  await act(async () => { r.unmount(); });
+
+  (api.analyzeRecord as jest.Mock).mockResolvedValueOnce({ extraction: dentist });
+  await act(async () => { r = ReactTestRenderer.create(<ReviewScreen route={textRoute('rec-7')} navigation={{ navigate: jest.fn() }} />); });
+  expect(r.root.findByType(TimeField).props.value).toBeNull();
+  expect(saveButton(r).props.disabled).toBe(false);
+  await act(async () => { r.unmount(); });
+});
+
+test('leaving asks first once something was typed, and never after saving', async () => {
+  const navigation = { navigate: jest.fn(() => expect(leavingIsBlocked()).toBe(false)) };
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { r = ReactTestRenderer.create(<ReviewScreen route={{ params: { did: 'rec-8', manual: true, presetDate: '2027-03-05' } }} navigation={navigation} />); });
+  expect(leavingIsBlocked()).toBe(false);
+  const title = r.root.findAll(n => n.props.accessibilityLabel === 'Título' && typeof n.props.onChangeText === 'function')[0];
+  await act(async () => { title.props.onChangeText('Pagar escola'); });
+  expect(leavingIsBlocked()).toBe(true);
+  await act(async () => { await saveButton(r).props.onPress(); });
+  expect(navigation.navigate).toHaveBeenCalledTimes(1);
   await act(async () => { r.unmount(); });
 });

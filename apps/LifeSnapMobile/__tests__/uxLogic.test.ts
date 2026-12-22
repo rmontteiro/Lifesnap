@@ -6,6 +6,7 @@ import {
   quickDates,
   recordsToAgendaEvents,
   scheduleDays,
+  fieldDateLabel,
   shortDateLabel,
 } from '../src/agenda/agendaLogic';
 import { reminderBody, reminderTime } from '../src/reminders/reminderLogic';
@@ -47,6 +48,9 @@ test('date shortcuts and labels in Portuguese', () => {
   expect(shortDateLabel('2026-12-17', wed)).toBe('Amanhã');
   expect(shortDateLabel('2026-12-25', wed)).toBe('Sex, 25 de dez.');
   expect(shortDateLabel('2027-01-04', wed)).toBe('Seg, 4 de jan. de 2027');
+  expect(fieldDateLabel('2027-01-04', wed)).toBe('Seg, 04/01/2027');
+  expect(fieldDateLabel('2026-12-25', wed)).toBe('Sex, 25 de dez.');
+  expect(fieldDateLabel('2027-01-01', new Date(2026, 11, 31))).toBe('Amanhã');
 });
 
 test('amounts typed the Brazilian way', () => {

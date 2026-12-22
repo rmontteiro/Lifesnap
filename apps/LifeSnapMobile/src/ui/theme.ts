@@ -4,7 +4,13 @@ export const colors = {
   surface: '#1a1f33',
   surfaceRaised: '#232a45',
   border: '#2d355c',
-  primary: '#5b6cff',
+  /** White text on it has a contrast of 4.8:1. */
+  primary: '#5261f5',
+  /** Links and icons on dark surfaces. */
+  link: '#8f9bff',
+  placeholder: '#8f96b8',
+  /** Text on top of a category colour. */
+  onCategory: '#151930',
   text: '#ffffff',
   textSoft: '#cdd3ea',
   textMuted: '#9aa0b4',

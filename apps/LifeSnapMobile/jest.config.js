@@ -5,6 +5,8 @@ module.exports = {
   // With an empty cache (CI runs with --ci and no cache), the first test that renders a screen also
   // transforms React Native's lazily required modules, which takes several seconds on a CI runner.
   testTimeout: 30000,
+  // React Navigation ships as ES modules, so Jest must transform it too.
+  transformIgnorePatterns: ['node_modules/(?!((jest-)?react-native|@react-native(-community)?|@react-navigation)/)'],
   moduleNameMapper: {
     '^@lifesnap/shared$': path.resolve(__dirname, '../../shared/dist/index.js'),
     // CameraRoll was removed from the react-native core package; mock it.

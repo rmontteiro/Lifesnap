@@ -28,6 +28,8 @@ test('shows the Play plan, buys it and sends the purchase token to the server', 
   expect(texts(r)).toContain('Sem plano ativo');
   expect(texts(r)).toContain('300 análises por mês');
   expect(texts(r)).toContain('R$ 29,90');
+  // No trial configured in Google Play: the screen must not promise one.
+  expect(texts(r)).not.toContain('dias grátis');
 
   const buy = r.root.find(n => n.props.accessibilityLabel === 'Assinar Pleno' && typeof n.props.onPress === 'function');
   await act(async () => { await buy.props.onPress(); });

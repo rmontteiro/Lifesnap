@@ -45,6 +45,7 @@ interface ExtractionV1 {
  category: Field<Category>;
  title: Field<string>;
  dueDate: Field<string>;
+ dueTime?: Field<string>; // HH:MM; ausente em extrações antigas
  amountMinor: Field<number>;
  currency: Field<string>;
  assigneeHint: Field<string>;

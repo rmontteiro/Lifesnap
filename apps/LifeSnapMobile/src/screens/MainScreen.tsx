@@ -134,7 +134,8 @@ const styles = StyleSheet.create({
   tab: { flex: 1, alignItems: 'center', minHeight: 56, justifyContent: 'center' },
   tabIconWrap: { paddingHorizontal: 18, paddingVertical: 4, borderRadius: 16 },
   tabIconActive: { backgroundColor: '#2d355c' },
-  tabIcon: { fontSize: 18 },
+  // Without a colour, the "☰" sign takes the system text colour and vanishes on the dark bar.
+  tabIcon: { color: colors.text, fontSize: 18 },
   tabLabel: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
   tabLabelActive: { color: colors.text, fontWeight: '700' },
 });

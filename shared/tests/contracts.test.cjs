@@ -36,3 +36,10 @@ test('confirmed event copies validated values from extraction', () => {
   assert.equal(confirmed.assigneeUid, 'member-synthetic');
   assert.equal(confirmed.status, 'confirmed');
 });
+test('the time is optional, and must be HH:MM when present', () => {
+  const at = (value, uncertainty = 'low') => isExtractionV1({ ...sample, dueTime: { value, uncertainty } });
+  assert.equal(at('15:00'), true);
+  assert.equal(at(null, 'missing'), true);
+  assert.equal(at('15h'), false);
+  assert.equal(at('24:00'), false);
+});
