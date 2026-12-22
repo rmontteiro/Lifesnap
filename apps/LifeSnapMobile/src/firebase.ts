@@ -73,9 +73,18 @@ export function getFirebaseAuth(): Auth {
   return auth;
 }
 
+/**
+ * Full address of the server functions. The region alone ('us-central1') does not work on the
+ * phone: React Native's URL accepts it as if it were a web address, so the Firebase SDK takes it
+ * for a custom domain and calls '/analyzeRecord' with no server name. No request ever leaves.
+ */
+function functionsOrigin(): string {
+  return `https://us-central1-${firebaseConfig.projectId}.cloudfunctions.net`;
+}
+
 export function getFirebaseFunctions(): Functions {
   if (!functions) {
-    functions = getFunctions(getFirebaseApp(), 'us-central1');
+    functions = getFunctions(getFirebaseApp(), functionsOrigin());
     if (usingEmulators()) {
       const host = process.env.LIFESNAP_EMULATOR_HOST ?? 'localhost';
       connectFunctionsEmulator(functions, host, 5001);
