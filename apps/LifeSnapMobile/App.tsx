@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavigationContainer, DarkTheme, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import MainScreen from './src/screens/MainScreen';
@@ -12,6 +12,7 @@ import SignInScreen from './src/screens/SignInScreen';
 import { useAuthUser } from './src/auth/useAuthUser';
 import { ActivityIndicator, Linking, Text, View } from 'react-native';
 import { rescheduleReminders } from './src/reminders/reminders';
+import { setRecordOpener } from './src/reminders/openFromReminder';
 import { refreshWidget } from './src/widget/widgetTask';
 
 const Stack = createNativeStackNavigator();
@@ -20,9 +21,16 @@ const navigationRef = createNavigationContainerRef<any>();
 /** lifesnap://new (the widget's "+ Registrar" button) opens the "+" sheet. */
 function handleUrl(url?: string | null) {
   if (!url || !url.startsWith('lifesnap://new')) return;
-  const go = () => navigationRef.navigate('Main', { openAdd: true });
+  const go = () => navigationRef.navigate('Main', { openAdd: true }, { pop: true });
   if (navigationRef.isReady()) go();
   else setTimeout(() => navigationRef.isReady() && go(), 500);
+}
+
+/** Opens a record from its reminder. A cold start can report the same tap twice: skip it if already open. */
+function openRecord(id: string) {
+  const current = navigationRef.getCurrentRoute();
+  if (current?.name === 'Detail' && (current.params as { id?: string } | undefined)?.id === id) return;
+  navigationRef.navigate('Detail', { id });
 }
 
 const theme = {
@@ -31,13 +39,16 @@ const theme = {
     ...DarkTheme.colors,
     background: '#0f1220',
     card: '#151930',
-    primary: '#5b6cff',
+    primary: '#5261f5',
     border: '#2d355c',
   },
 };
 
 export default function App() {
   const { loading, user, error } = useAuthUser();
+  const [navReady, setNavReady] = useState(false);
+
+  useEffect(() => (navReady && user ? setRecordOpener(openRecord) : undefined), [navReady, user]);
 
   useEffect(() => {
     if (!user) return;
@@ -62,13 +73,13 @@ export default function App() {
   if (loading) {
     return (
       <View style={{ flex: 1, backgroundColor: '#0f1220', justifyContent: 'center' }}>
-        <ActivityIndicator color="#5b6cff" />
+        <ActivityIndicator color="#5261f5" />
       </View>
     );
   }
   if (!user) return <SignInScreen />;
   return (
-    <NavigationContainer theme={theme} ref={navigationRef}>
+    <NavigationContainer theme={theme} ref={navigationRef} onReady={() => setNavReady(true)}>
       <Stack.Navigator
         initialRouteName="Main"
         screenOptions={{

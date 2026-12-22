@@ -83,3 +83,15 @@ test('token usage reported by Gemini is returned for cost tracking', async () =>
   const r = await extractWithGeminiDetailed(client, 'm', { kind: 'text', text: 'x' }, '2026-12-16');
   assert.deepEqual(r.usage, { input: 1400, output: 180, thoughts: 40 });
 });
+
+test('the time of an appointment is kept, and an invalid one becomes missing', async () => {
+  const dentist = { ...goodBill, category: { value: 'prescription', uncertainty: 'low' }, dueTime: { value: '15:00', uncertainty: 'low' } };
+  const calls = [];
+  const x = await extractWithGemini(fakeClient(JSON.stringify(dentist), calls), 'm', { kind: 'text', text: 'Dentista sexta às 15h' }, '2026-12-22');
+  assert.deepEqual(x.dueTime, { value: '15:00', uncertainty: 'low' });
+  assert.ok(calls[0].config.responseJsonSchema.required.includes('dueTime'));
+  // The weekday lets the model resolve "sexta".
+  assert.match(calls[0].contents[0].parts[0].text, /Hoje é terça-feira, 2026-12-22\./);
+  assert.deepEqual(normalizeExtraction({ ...dentist, dueTime: { value: '15h', uncertainty: 'low' } }).dueTime, { value: null, uncertainty: 'missing' });
+  assert.deepEqual(normalizeExtraction(goodBill).dueTime, { value: null, uncertainty: 'missing' });
+});

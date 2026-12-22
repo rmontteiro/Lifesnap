@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { RecordForAnalysis } from '../api';
 import { CaptureError, MAX_AUDIO_SECONDS, MAX_TEXT_CHARS, textRecord } from '../capture/recordPayload';
 import { cancelRecording, chooseFile, choosePhoto, startRecording, stopRecording, takePhoto } from '../capture/nativeCapture';
+import { colors } from '../ui/theme';
 
 /**
  * "Como você quer registrar?" — photo, gallery, audio, file (PDF/image/audio) or typed text.
@@ -119,7 +120,7 @@ export default function CaptureScreen({ navigation, route }: any) {
           onChangeText={setText}
           maxLength={MAX_TEXT_CHARS}
           placeholder="Ex.: Reunião de pais na escola da Ana, dia 20/01 às 19h"
-          placeholderTextColor="#6b7299"
+          placeholderTextColor={colors.placeholder}
           accessibilityLabel="Texto do registro"
           editable={!disabled}
           autoFocus={mode === 'text'}
@@ -135,7 +136,7 @@ export default function CaptureScreen({ navigation, route }: any) {
         </>
         )}
 
-        {busy ? <ActivityIndicator color="#5b6cff" style={{ marginTop: 16 }} /> : null}
+        {busy ? <ActivityIndicator color="#5261f5" style={{ marginTop: 16 }} /> : null}
       </ScrollView>
     </SafeAreaView>
   );
@@ -174,7 +175,7 @@ const styles = StyleSheet.create({
     minHeight: 110, backgroundColor: '#151930', borderColor: '#2d355c', borderWidth: 1, borderRadius: 12,
     color: '#fff', fontSize: 16, padding: 12, textAlignVertical: 'top',
   },
-  button: { backgroundColor: '#5b6cff', borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
+  button: { backgroundColor: '#5261f5', borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
   buttonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
   disabled: { opacity: 0.5 },
   bigRecord: { backgroundColor: '#1a1f33', borderRadius: 20, borderWidth: 1, borderColor: '#2d355c', alignItems: 'center', paddingVertical: 40, marginTop: 8 },

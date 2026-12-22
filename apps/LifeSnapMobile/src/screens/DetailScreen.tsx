@@ -49,7 +49,8 @@ export default function DetailScreen({ route, navigation }: any) {
   const remove = async () => {
     await deleteLocalRecord(record.id);
     recordsChanged();
-    navigation.navigate('Main', { undo: record });
+    // pop: go back to the existing Main instead of stacking another one on top of this screen.
+    navigation.navigate('Main', { undo: record }, { pop: true });
   };
 
   const when = reminderTime(record, new Date());

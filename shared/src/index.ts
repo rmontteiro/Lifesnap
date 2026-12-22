@@ -6,6 +6,8 @@ export interface ExtractionV1 {
   category: Field<Category>;
   title: Field<string>;
   dueDate: Field<string>;
+  /** Time of day (HH:MM). Optional: extractions made before this field existed do not have it. */
+  dueTime?: Field<string>;
   amountMinor: Field<number>;
   currency: Field<string>;
   assigneeHint: Field<string>;
@@ -26,6 +28,7 @@ const dateValue = (v: unknown): v is string => {
   const parsed = new Date(Date.UTC(year, month - 1, day));
   return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
 };
+const timeValue = (v: unknown): v is string => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 const amountValue = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
 const currencyValue = (v: unknown): v is string => typeof v === 'string' && /^[A-Z]{3}$/.test(v);
 export function isExtractionV1(input: unknown): input is ExtractionV1 {
@@ -34,6 +37,7 @@ export function isExtractionV1(input: unknown): input is ExtractionV1 {
   return x.schemaVersion === 1 &&
     validField(x.category, (v): v is Category => typeof v === 'string' && categories.has(v as Category)) &&
     validField(x.title, stringValue) && validField(x.dueDate, dateValue) &&
+    (x.dueTime === undefined || validField(x.dueTime, timeValue)) &&
     validField(x.amountMinor, amountValue) && validField(x.currency, currencyValue) &&
     validField(x.assigneeHint, stringValue) && validField(x.action, stringValue);
 }

@@ -19,7 +19,7 @@ export function TodayWidget({ lines, more }: { lines: WidgetLine[]; more: number
         <FlexWidget
           clickAction="OPEN_URI"
           clickActionData={{ uri: 'lifesnap://new' }}
-          style={{ backgroundColor: '#5b6cff', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 }}
+          style={{ backgroundColor: '#5261f5', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 }}
         >
           <TextWidget text="+ Registrar" style={{ fontSize: 13, fontWeight: '700', color: '#ffffff' }} />
         </FlexWidget>

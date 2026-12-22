@@ -9,13 +9,19 @@ import type { Product, ProductSubscription, Purchase } from 'react-native-iap';
  * Plans created in the Play Console (ids must match functions/src/plans.ts). Prices come from
  * the Play Store at runtime; the allowances here are only for display.
  */
-export const PLAN_INFO: Record<string, { name: string; monthly: string; perks: string }> = {
-  lifesnap_basic: { name: 'Basic', monthly: '100 análises por mês', perks: 'Registros e agenda' },
-  lifesnap_pleno: { name: 'Pleno', monthly: '300 análises por mês', perks: 'Tudo do Basic, resumo mensal e lembretes' },
-  lifesnap_gold: { name: 'Gold', monthly: '750 análises por mês', perks: 'Tudo do Pleno, exportação e prioridade' },
-  lifesnap_familia: { name: 'Família', monthly: '750 análises por mês para até 4 pessoas', perks: '+150 análises por membro extra' },
+export const PLAN_INFO: Record<string, { name: string; monthly: string }> = {
+  lifesnap_basic: { name: 'Basic', monthly: '100 análises por mês' },
+  lifesnap_pleno: { name: 'Pleno', monthly: '300 análises por mês' },
+  lifesnap_gold: { name: 'Gold', monthly: '750 análises por mês' },
+  lifesnap_familia: { name: 'Família', monthly: '750 análises por mês para até 4 pessoas' },
 };
 export const SUBSCRIPTION_SKUS = Object.keys(PLAN_INFO);
+
+/**
+ * Plans offered for sale. Família stays out until the app can invite people: whoever already has it
+ * keeps it (and can restore it), because SUBSCRIPTION_SKUS still includes it.
+ */
+export const SKUS_FOR_SALE = SUBSCRIPTION_SKUS.filter(sku => sku !== 'lifesnap_familia');
 
 /** One-time pay-as-you-go packs and the analyses each one adds. */
 export const CREDIT_PACKS: Record<string, number> = { lifesnap_avulsa_1: 1, lifesnap_avulsa_10: 10 };
@@ -49,9 +55,26 @@ export const isCreditPurchase = (p: Purchase) => !!CREDIT_PACKS[p.productId];
 export interface PlanOption {
   sku: string;
   offerToken: string;
+  /** What is charged on every renewal, never the price of the trial. */
   displayPrice: string;
   title: string;
+  /** "por mês", "por ano"; null when Play does not say. */
+  period: string | null;
+  /** Days of free trial in the chosen offer; null when it has none. */
+  trialDays: number | null;
 }
+
+/** Days in an ISO 8601 period (P7D, P1W, P1M). */
+function periodDays(iso: string | null | undefined): number | null {
+  const m = /^P(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?$/.exec(iso ?? '');
+  if (!m) return null;
+  const days = Number(m[1] ?? 0) * 30 + Number(m[2] ?? 0) * 7 + Number(m[3] ?? 0);
+  return days > 0 ? days : null;
+}
+
+const PERIOD_LABELS: Record<string, string> = {
+  P1W: 'por semana', P1M: 'por mês', P3M: 'a cada 3 meses', P6M: 'a cada 6 meses', P1Y: 'por ano',
+};
 
 /**
  * Picks the offer to show for a subscription product. A Play subscription has one base plan and
@@ -64,11 +87,18 @@ export function pickPlan(product: Product | ProductSubscription | null | undefin
   if (offers.length === 0) return null;
   const withOffer = offers.find(o => o.id && o.id !== o.basePlanIdAndroid);
   const chosen = withOffer ?? offers[0];
+  const phases = chosen.pricingPhasesAndroid?.pricingPhaseList ?? [];
+  const renewal = phases[phases.length - 1];
+  const trial = phases.find(phase => Number(phase.priceAmountMicros) === 0);
+  const trialDays = trial ? periodDays(trial.billingPeriod) : null;
+  const basePlan = offers.find(o => o.id === o.basePlanIdAndroid);
   return {
     sku: product.id,
     offerToken: chosen.offerTokenAndroid as string,
-    displayPrice: chosen.displayPrice || product.displayPrice,
+    displayPrice: renewal?.formattedPrice || basePlan?.displayPrice || chosen.displayPrice || product.displayPrice,
     title: product.title,
+    period: PERIOD_LABELS[renewal?.billingPeriod ?? ''] ?? null,
+    trialDays: trial && trialDays ? trialDays * Math.max(1, trial.billingCycleCount) : null,
   };
 }
 

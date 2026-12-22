@@ -24,7 +24,7 @@ export type ExtractionInput =
   | { kind: 'file'; bytes: Buffer; mimeType: string }
   | { kind: 'text'; text: string };
 
-const FIELD_NAMES = ['category', 'title', 'dueDate', 'amountMinor', 'currency', 'assigneeHint', 'action'] as const;
+const FIELD_NAMES = ['category', 'title', 'dueDate', 'dueTime', 'amountMinor', 'currency', 'assigneeHint', 'action'] as const;
 type FieldName = (typeof FIELD_NAMES)[number];
 
 export function emptyExtraction(): ExtractionV1 {
@@ -33,6 +33,7 @@ export function emptyExtraction(): ExtractionV1 {
     category: { value: 'other', uncertainty: 'high' },
     title: { value: null, uncertainty: 'missing' },
     dueDate: { value: null, uncertainty: 'missing' },
+    dueTime: { value: null, uncertainty: 'missing' },
     amountMinor: { value: null, uncertainty: 'missing' },
     currency: { value: null, uncertainty: 'missing' },
     assigneeHint: { value: null, uncertainty: 'missing' },
@@ -53,6 +54,9 @@ Regras obrigatórias:
 - title: resumo curto em português, até 60 caracteres (ex.: "Conta de luz - Enel").
 - dueDate: data de vencimento ou do compromisso no formato AAAA-MM-DD. Datas brasileiras vêm como DD/MM/AAAA.
   Se o ano não aparece, use uncertainty "high".
+  Datas relativas ("amanhã", "sexta") contam a partir de hoje: use a próxima ocorrência, com uncertainty "low".
+- dueTime: hora do compromisso no formato HH:MM, de 24 horas ("15h" => "15:00", "7 e meia da noite" => "19:30").
+  Só quando o documento diz a hora do compromisso; nunca use a hora de emissão, de impressão ou de atendimento.
 - amountMinor: valor em centavos, inteiro (R$ 152,37 => 15237). currency: código ISO 4217 (ex.: "BRL").
 - assigneeHint: nome da pessoa a quem o documento se refere (paciente, aluno, titular), se houver.
 - action: o que a família precisa fazer, curto e no infinitivo (ex.: "Pagar boleto", "Comprar remédio").
@@ -73,6 +77,7 @@ export const RESPONSE_JSON_SCHEMA = {
     category: fieldSchema({ type: 'string', enum: ['bill', 'prescription', 'school', 'other'] }),
     title: fieldSchema({ type: 'string' }),
     dueDate: fieldSchema({ type: 'string', description: 'AAAA-MM-DD' }),
+    dueTime: fieldSchema({ type: 'string', description: 'HH:MM, 24 horas' }),
     amountMinor: fieldSchema({ type: 'integer', description: 'valor em centavos' }),
     currency: fieldSchema({ type: 'string', description: 'ISO 4217' }),
     assigneeHint: fieldSchema({ type: 'string' }),
@@ -99,6 +104,17 @@ function validDate(value: unknown): string | null {
   return ok ? value : null;
 }
 
+function validTime(value: unknown): string | null {
+  return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : null;
+}
+
+/** "terça-feira, 2026-12-22": the model needs the weekday to resolve dates such as "sexta". */
+function todayLabel(today: string): string {
+  const date = new Date(`${today}T12:00:00Z`);
+  if (Number.isNaN(date.getTime())) return today;
+  return `${date.toLocaleDateString('pt-BR', { weekday: 'long', timeZone: 'UTC' })}, ${today}`;
+}
+
 function normalizeField(name: FieldName, raw: unknown): Field<unknown> {
   if (!raw || typeof raw !== 'object') return missing();
   const { value, uncertainty } = raw as { value?: unknown; uncertainty?: unknown };
@@ -113,6 +129,9 @@ function normalizeField(name: FieldName, raw: unknown): Field<unknown> {
       break;
     case 'dueDate':
       clean = validDate(value);
+      break;
+    case 'dueTime':
+      clean = validTime(value);
       break;
     case 'amountMinor':
       clean = Number.isSafeInteger(value) && (value as number) >= 0 ? value : null;
@@ -189,10 +208,10 @@ export async function extractWithGeminiDetailed(
   const parts: unknown[] = [];
   if (input.kind === 'file') {
     parts.push({ inlineData: { mimeType: input.mimeType, data: input.bytes.toString('base64') } });
-    parts.push({ text: `Hoje é ${today}. Extraia os dados do documento acima.` });
+    parts.push({ text: `Hoje é ${todayLabel(today)}. Extraia os dados do documento acima.` });
   } else {
     parts.push({
-      text: `Hoje é ${today}. Extraia os dados do documento digitado abaixo, entre as marcas.\n<documento>\n${input.text}\n</documento>`
+      text: `Hoje é ${todayLabel(today)}. Extraia os dados do documento digitado abaixo, entre as marcas.\n<documento>\n${input.text}\n</documento>`
     });
   }
   const response = await client.models.generateContent({

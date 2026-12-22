@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { addMonths, fromDateIso, isDateIso, isTime, monthTitle, quickDates, shortDateLabel } from '../agenda/agendaLogic';
+import { addMonths, fieldDateLabel, fromDateIso, isDateIso, isTime, monthTitle, quickDates, shortDateLabel } from '../agenda/agendaLogic';
 import { MonthGrid } from './MonthGrid';
 import { Sheet } from './Sheet';
 import { colors } from './theme';
@@ -27,7 +27,7 @@ export function DateField(props: { value: string | null; onChange: (iso: string)
       >
         <Text style={styles.icon}>📅</Text>
         <Text style={[styles.value, !props.value && styles.placeholder]}>
-          {props.value ? shortDateLabel(props.value, today) : 'Escolher data'}
+          {props.value ? fieldDateLabel(props.value, today) : 'Escolher data'}
         </Text>
       </Pressable>
       <Sheet visible={open} title="Escolher data" onClose={() => setOpen(false)}>
@@ -57,7 +57,7 @@ const HOURS = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0'));
 const MINUTES = ['00', '15', '30', '45'];
 
 /** Optional time. "Dia inteiro" (no time) is the default, like an all-day event. */
-export function TimeField(props: { value: string | null; onChange: (time: string | null) => void }) {
+export function TimeField(props: { value: string | null; onChange: (time: string | null) => void; highlight?: boolean }) {
   const [open, setOpen] = useState(false);
   const [hour, setHour] = useState<string | null>(null);
   const current = isTime(props.value) ? props.value : null;
@@ -68,7 +68,7 @@ export function TimeField(props: { value: string | null; onChange: (time: string
   return (
     <>
       <Pressable
-        style={styles.field}
+        style={[styles.field, props.highlight && styles.highlight]}
         onPress={() => setOpen(true)}
         accessibilityRole="button"
         accessibilityLabel={`Hora: ${current ?? 'dia inteiro'}`}
@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
   field: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.background, borderRadius: 12, paddingHorizontal: 12, minHeight: 48, borderWidth: 1, borderColor: colors.border },
   highlight: { borderColor: '#d8b64c', backgroundColor: '#332b17' },
   icon: { fontSize: 18, marginRight: 10 },
-  value: { color: colors.text, fontSize: 16, fontWeight: '600' },
+  value: { color: colors.text, fontSize: 16, fontWeight: '600', flexShrink: 1 },
   placeholder: { color: colors.textMuted, fontWeight: '400' },
   chip: { backgroundColor: colors.surfaceRaised, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9 },
   chipActive: { backgroundColor: colors.primary },

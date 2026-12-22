@@ -18,7 +18,7 @@ import {
   CREDIT_SKUS,
   PLAN_INFO,
   PLAN_NAMES,
-  SUBSCRIPTION_SKUS,
+  SKUS_FOR_SALE,
   creditPacks,
   creditRequest,
   isCreditPurchase,
@@ -28,6 +28,7 @@ import {
   type CreditPackOption,
   type PlanOption,
 } from '../billing/playBilling';
+import { colors } from '../ui/theme';
 
 /**
  * Subscription through Google Play Billing. The phone buys with Play and sends the purchase
@@ -97,11 +98,11 @@ export default function SubscriptionScreen({ navigation }: any) {
     (async () => {
       try {
         await initConnection();
-        const subs = await fetchProducts({ skus: SUBSCRIPTION_SKUS, type: 'subs' });
+        const subs = await fetchProducts({ skus: SKUS_FOR_SALE, type: 'subs' });
         const oneTime = await fetchProducts({ skus: CREDIT_SKUS, type: 'in-app' }).catch(() => []);
         if (!mounted) return;
         const found = ((subs ?? []) as any[]).map(p => pickPlan(p)).filter((p): p is PlanOption => !!p);
-        setPlans(SUBSCRIPTION_SKUS.map(sku => found.find(p => p.sku === sku)).filter((p): p is PlanOption => !!p));
+        setPlans(SKUS_FOR_SALE.map(sku => found.find(p => p.sku === sku)).filter((p): p is PlanOption => !!p));
         setPacks(creditPacks(oneTime as any));
         setStoreReady(true);
       } catch {
@@ -172,7 +173,7 @@ export default function SubscriptionScreen({ navigation }: any) {
   const canBuy = !busy && storeReady;
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.safe} edges={['bottom']}>
       <ScrollView contentContainerStyle={{ padding: 16 }}>
         <Text style={styles.h1}>Planos LifeSnap</Text>
         <Text style={styles.note}>
@@ -180,7 +181,7 @@ export default function SubscriptionScreen({ navigation }: any) {
           Seus registros continuam guardados no seu celular.
         </Text>
         {loading ? (
-          <ActivityIndicator color="#5b6cff" style={{ marginTop: 24 }} />
+          <ActivityIndicator color="#5261f5" style={{ marginTop: 24 }} />
         ) : (
           <>
             <View style={styles.card}>
@@ -196,7 +197,10 @@ export default function SubscriptionScreen({ navigation }: any) {
 
             {!active ? (
               <>
-                <Text style={styles.section}>Escolha um plano · 7 dias grátis</Text>
+                <Text style={styles.section}>Escolha um plano</Text>
+                <Text style={styles.sectionNote}>
+                  Agenda, lembretes e registros à mão são grátis. O que muda entre os planos é quantas leituras a IA faz por mês.
+                </Text>
                 {plans.map(plan => (
                   <Pressable
                     key={plan.sku}
@@ -210,9 +214,14 @@ export default function SubscriptionScreen({ navigation }: any) {
                     <View style={{ flex: 1 }}>
                       <Text style={styles.cardTitle}>{PLAN_INFO[plan.sku]?.name ?? plan.title}</Text>
                       <Text style={styles.cardMeta}>{PLAN_INFO[plan.sku]?.monthly}</Text>
-                      <Text style={styles.cardMeta}>{PLAN_INFO[plan.sku]?.perks}</Text>
+                      {plan.trialDays ? (
+                        <Text style={styles.trial}>{plan.trialDays === 1 ? 'Primeiro dia grátis' : `Primeiros ${plan.trialDays} dias grátis`}</Text>
+                      ) : null}
                     </View>
-                    <Text style={styles.price}>{plan.displayPrice}</Text>
+                    <View style={styles.priceBox}>
+                      <Text style={styles.price}>{plan.displayPrice}</Text>
+                      {plan.period ? <Text style={styles.period}>{plan.period}</Text> : null}
+                    </View>
                   </Pressable>
                 ))}
                 {storeReady && plans.length === 0 ? (
@@ -246,7 +255,7 @@ export default function SubscriptionScreen({ navigation }: any) {
               </>
             ) : null}
 
-            {busy ? <ActivityIndicator color="#5b6cff" style={{ marginVertical: 12 }} /> : null}
+            {busy ? <ActivityIndicator color="#5261f5" style={{ marginVertical: 12 }} /> : null}
             {!storeReady ? <Text style={styles.cardMeta}>A Google Play não está disponível neste aparelho.</Text> : null}
             <Pressable accessibilityRole="button" disabled={!canBuy} style={[styles.secondary, { marginTop: 16 }]} onPress={onRestore}>
               <Text style={styles.secondaryText}>Restaurar compras</Text>
@@ -257,7 +266,7 @@ export default function SubscriptionScreen({ navigation }: any) {
                   <TextInput
                     accessibilityLabel="Código de acesso"
                     placeholder="Código de acesso"
-                    placeholderTextColor="#7d86b3"
+                    placeholderTextColor={colors.placeholder}
                     autoCapitalize="characters"
                     autoCorrect={false}
                     value={code}
@@ -298,7 +307,7 @@ const styles = StyleSheet.create({
   card: { backgroundColor: '#151930', borderColor: '#2d355c', borderWidth: 1, borderRadius: 12, padding: 16, marginBottom: 16 },
   cardTitle: { color: '#fff', fontSize: 17, fontWeight: '600' },
   cardMeta: { color: '#aab1d6', fontSize: 14, marginTop: 4 },
-  button: { backgroundColor: '#5b6cff', borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
+  button: { backgroundColor: '#5261f5', borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
   buttonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
   secondary: { borderColor: '#2d355c', borderWidth: 1, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   secondaryText: { color: '#fff', fontSize: 16 },
@@ -307,13 +316,17 @@ const styles = StyleSheet.create({
   input: { borderColor: '#2d355c', borderWidth: 1, borderRadius: 12, minHeight: 48, color: '#fff', paddingHorizontal: 12, fontSize: 16, marginBottom: 12 },
   link: { minHeight: 44, justifyContent: 'center', alignItems: 'center', marginTop: 8 },
   linkText: { color: '#aab1d6', fontSize: 15, textDecorationLine: 'underline' },
-  fine: { color: '#7d86b3', fontSize: 13, lineHeight: 18, marginTop: 16 },
+  fine: { color: '#9aa0b4', fontSize: 13, lineHeight: 18, marginTop: 16 },
   section: { color: '#fff', fontSize: 17, fontWeight: '700', marginTop: 8, marginBottom: 8 },
+  sectionNote: { color: '#aab1d6', fontSize: 14, lineHeight: 20, marginBottom: 12 },
+  trial: { color: '#7fe0a8', fontSize: 14, marginTop: 4 },
+  priceBox: { alignItems: 'flex-end', marginLeft: 12 },
+  period: { color: '#aab1d6', fontSize: 13, marginTop: 2 },
   planCard: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: '#151930', borderColor: '#5b6cff', borderWidth: 1,
+    flexDirection: 'row', alignItems: 'center', backgroundColor: '#151930', borderColor: '#5261f5', borderWidth: 1,
     borderRadius: 12, padding: 16, marginBottom: 10, minHeight: 64,
   },
-  price: { color: '#fff', fontSize: 17, fontWeight: '700', marginLeft: 12 },
+  price: { color: '#fff', fontSize: 17, fontWeight: '700' },
   packRow: { flexDirection: 'row', gap: 10 },
   pack: {
     flex: 1, backgroundColor: '#151930', borderColor: '#2d355c', borderWidth: 1, borderRadius: 12, padding: 14,

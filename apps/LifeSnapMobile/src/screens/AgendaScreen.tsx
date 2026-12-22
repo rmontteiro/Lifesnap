@@ -183,7 +183,7 @@ export default function AgendaScreen({
           value={quickText}
           onChangeText={setQuickText}
           placeholder="Escreva: “Dentista sexta às 15h”"
-          placeholderTextColor="#6b7299"
+          placeholderTextColor={colors.placeholder}
           accessibilityLabel="Registrar escrevendo uma frase"
           returnKeyType="send"
           onSubmitEditing={sendQuickText}
@@ -277,7 +277,7 @@ const styles = StyleSheet.create({
   quickRow: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginTop: 12, backgroundColor: colors.surface, borderRadius: 24, paddingLeft: 16 },
   quickInput: { flex: 1, color: colors.text, fontSize: 15, minHeight: 44 },
   quickSend: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  quickSendText: { color: colors.primary, fontSize: 20 },
+  quickSendText: { color: colors.link, fontSize: 20 },
   sectionTitle: { color: colors.text, fontSize: 15, fontWeight: '700', marginHorizontal: 16, marginTop: 18 },
   todayTitle: { color: '#8f9bff' },
   warn: { color: colors.warn },

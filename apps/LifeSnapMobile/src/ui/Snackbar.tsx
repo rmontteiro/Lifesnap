@@ -1,6 +1,5 @@
 import React, { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors } from './theme';
 
 /** Short message at the bottom with an optional action ("Desfazer"), gone after a few seconds. */
 export function Snackbar(props: { message: string | null; actionLabel?: string; onAction?: () => void; onHide: () => void; ms?: number }) {
@@ -27,5 +26,5 @@ const styles = StyleSheet.create({
   bar: { position: 'absolute', left: 12, right: 12, bottom: 84, backgroundColor: '#e8eaf6', borderRadius: 12, paddingHorizontal: 16, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', elevation: 6 },
   text: { color: '#151930', fontSize: 14, flex: 1 },
   action: { paddingHorizontal: 8, paddingVertical: 10 },
-  actionText: { color: colors.primary, fontWeight: '800', fontSize: 14 },
+  actionText: { color: '#3d4adb', fontWeight: '800', fontSize: 14 },
 });
