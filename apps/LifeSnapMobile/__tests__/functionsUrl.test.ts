@@ -5,7 +5,7 @@
  * which is what runs on the phone (Node's URL behaves differently and would hide the problem).
  */
 import { httpsCallable } from 'firebase/functions';
-import { getFirebaseFunctions } from '../src/firebase';
+import { getFirebaseApp, getFirebaseFunctions } from '../src/firebase';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({ __esModule: true, default: {} }));
 
@@ -20,7 +20,9 @@ test('analyzeRecord is called on the project server', async () => {
   try {
     const result = await httpsCallable(getFirebaseFunctions(), 'analyzeRecord')({ kind: 'text', text: 'oi' });
     expect(result.data).toEqual({ ok: true });
-    expect(fetchMock.mock.calls[0][0]).toBe('https://us-central1-demo-lifesnap.cloudfunctions.net/analyzeRecord');
+    // The project id comes from the build environment (CI uses the real one).
+    const { projectId } = getFirebaseApp().options;
+    expect(fetchMock.mock.calls[0][0]).toBe(`https://us-central1-${projectId}.cloudfunctions.net/analyzeRecord`);
   } finally {
     (globalThis as any).URL = realURL;
     (globalThis as any).fetch = realFetch;
