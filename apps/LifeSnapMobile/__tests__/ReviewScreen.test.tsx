@@ -14,6 +14,8 @@ jest.mock('../src/records/localRecords', () => ({
     amountMinor: 12050, currency: 'BRL', assigneeUid: 'me', assigneeHint: null, action: 'Pagar', reminder: 'dayBefore', done: false,
   }),
 }));
+// Consent to the AI is covered in privacy.test.tsx.
+jest.mock('../src/privacy/consent', () => ({ hasAiConsent: jest.fn().mockResolvedValue(true), giveAiConsent: jest.fn() }));
 jest.mock('../src/sync/recordsChanged', () => ({ recordsChanged: jest.fn() }));
 jest.mock('../src/api', () => {
   return {

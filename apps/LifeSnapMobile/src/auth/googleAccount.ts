@@ -121,6 +121,18 @@ export async function signOutGoogle(auth: Auth): Promise<void> {
   }
 }
 
+/**
+ * After the account was deleted on the server: removes the app's access to the Google account
+ * (including the Drive permission) and signs out. The login no longer exists, so failures here
+ * must not stop the person from leaving.
+ */
+export async function leaveDeletedAccount(auth: Auth): Promise<void> {
+  configureGoogleSignIn();
+  await GoogleSignin.revokeAccess().catch(() => undefined);
+  await GoogleSignin.signOut().catch(() => undefined);
+  await firebaseSignOut(auth);
+}
+
 /** True when the user signed in with Google (not a temporary session). */
 export function isGoogleUser(user: User | null | undefined): user is User {
   return !!user && !user.isAnonymous && user.providerData.some((p) => p.providerId === 'google.com');

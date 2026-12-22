@@ -9,7 +9,8 @@ const app = getApps()[0] ?? initializeApp({ projectId: 'demo-lifesnap' });
 const db = getFirestore(app);
 const require = createRequire(import.meta.url);
 const { verifyAndStore, refreshFromNotification, subscriptionDocPath, hashToken, tokenDocPath } = require('../functions/lib/billing.js');
-const { analyzeRecord, getSubscriptionStatus } = require('../functions/lib/index.js');
+const { analyzeRecord, deleteMyAccount, getSubscriptionStatus } = require('../functions/lib/index.js');
+const { deleteAccountData } = require('../functions/lib/account.js');
 const { reserveAnalysis, refundAnalysis, monthlyUsagePath, QuotaError } = require('../functions/lib/quota.js');
 const { quotaMonth } = require('../functions/lib/plans.js');
 const { verifyAndGrantCredits, creditsDocPath } = require('../functions/lib/billing.js');
@@ -223,4 +224,38 @@ test('analyzeRecord refuses a PDF over 10 pages before using the plan allowance'
   await assert.rejects(analyzeRecord.run(request(uid, { kind: 'document', mimeType: 'application/pdf', dataBase64 })),
     e => e.code === 'invalid-argument' && e.details?.reason === 'pdf-too-long');
   assert.equal((await db.doc(monthlyUsagePath(uid, quotaMonth(Date.now()))).get()).exists, false);
+});
+
+test('deleting an account erases its data and keeps only an anonymous mark of one-time purchases', async () => {
+  const uid = newUid();
+  const other = newUid();
+  const subToken = `tok-${randomUUID()}`;
+  const creditToken = `tok-${randomUUID()}`;
+  await verifyAndStore({ db, play: fakePlay(active()), uid, packageName: 'lifesnap.apt', purchaseToken: subToken, allowedProducts: products });
+  const creditPlay = { ...fakePlay(active()), getProductPurchase: async () => ({ purchaseState: 0, consumptionState: 0 }), consumeProduct: async () => {} };
+  const credit = { db, play: creditPlay, packageName: 'lifesnap.apt', productId: 'lifesnap_avulsa_10', purchaseToken: creditToken, creditProducts: { lifesnap_avulsa_10: 10 } };
+  await verifyAndGrantCredits({ ...credit, uid });
+  await db.doc(`users/${uid}/usage/2026-12-22`).set({ aiRequests: 3 });
+  await db.doc(`users/${other}/usage/2026-12-22`).set({ aiRequests: 1 });
+
+  const deletedLogins = [];
+  await deleteAccountData({ db, uid, deleteLogin: async id => { deletedLogins.push(id); } });
+
+  assert.deepEqual(deletedLogins, [uid]);
+  assert.equal((await db.doc(`users/${uid}`).listCollections()).length, 0);
+  assert.equal((await db.doc(tokenDocPath(hashToken(subToken))).get()).exists, false);
+  const mark = await db.doc(`playCreditTokens/${hashToken(creditToken)}`).get();
+  assert.equal(mark.get('uid'), null);
+  assert.equal(JSON.stringify(mark.data()).includes(uid), false);
+  await assert.rejects(verifyAndGrantCredits({ ...credit, uid: other }), { reason: 'already-used' });
+  assert.equal((await db.doc(`users/${other}/usage/2026-12-22`).get()).get('aiRequests'), 1);
+
+  // Repeating the request is harmless; other login failures are reported.
+  await deleteAccountData({ db, uid, deleteLogin: async () => { throw Object.assign(new Error('gone'), { code: 'auth/user-not-found' }); } });
+  await assert.rejects(deleteAccountData({ db, uid, deleteLogin: async () => { throw new Error('boom'); } }), /boom/);
+});
+
+test('deleteMyAccount requires sign-in and an explicit confirmation', async () => {
+  await assert.rejects(deleteMyAccount.run(request(null, { confirm: true })), { code: 'unauthenticated' });
+  await assert.rejects(deleteMyAccount.run(request(newUid(), {})), { code: 'invalid-argument' });
 });

@@ -5,6 +5,8 @@ import { canConfirm, highUncertaintyFields, type Category, type ExtractionV1 } f
 import { getLocalRecord, saveConfirmedRecord, type LocalRecord } from '../records/localRecords';
 import { recordsChanged } from '../sync/recordsChanged';
 import { ensureSignedIn, getFirebaseAuth } from '../firebase';
+import { AiConsent } from '../privacy/AiConsent';
+import { giveAiConsent, hasAiConsent } from '../privacy/consent';
 import { api, type DemoMember, type RecordForAnalysis } from '../api';
 import { aiUnavailable, manualExtraction, reviewMembers, type AiUnavailable } from '../review/reviewStart';
 import { amountInput, isDateIso, isTime, parseAmount, shortDateLabel } from '../agenda/agendaLogic';
@@ -74,9 +76,36 @@ export default function ReviewScreen({ route, navigation }: any) {
   const [showDetails, setShowDetails] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  // The content only leaves the phone after the person agreed (LGPD): null = still checking.
+  const needsAi = !!record && !manual && !editId;
+  const [aiChoice, setAiChoice] = useState<'ask' | 'ai' | 'manual' | null>(needsAi ? null : 'ai');
   const [aiNote, setAiNote] = useState<AiUnavailable | null>(null);
 
   useEffect(() => {
+    if (!needsAi) return undefined;
+    let cancelled = false;
+    ensureSignedIn()
+      .then(hasAiConsent)
+      .catch(() => false)
+      .then((ok) => {
+        if (!cancelled) setAiChoice(ok ? 'ai' : 'ask');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsAi]);
+
+  const onAgree = async () => {
+    try {
+      await giveAiConsent(await ensureSignedIn());
+      setAiChoice('ai');
+    } catch (e: any) {
+      Alert.alert('Não foi possível continuar', e?.message ?? 'Tente novamente.');
+    }
+  };
+
+  useEffect(() => {
+    if (aiChoice === null || aiChoice === 'ask') return undefined;
     let cancelled = false;
     (async () => {
       // The person responsible defaults to whoever is signed in; family members from the
@@ -87,8 +116,8 @@ export default function ReviewScreen({ route, navigation }: any) {
       if (editId) {
         saved = await getLocalRecord(editId);
         result = saved ? extractionFromRecord(saved) : manualExtraction();
-      } else if (manual) {
-        result = manualExtraction();
+      } else if (manual || aiChoice === 'manual') {
+        result = manualExtraction(record);
       } else {
         try {
           const res = await (record ? api.analyzeRecord(record) : api.extractDemo(did));
@@ -117,7 +146,7 @@ export default function ReviewScreen({ route, navigation }: any) {
     return () => {
       cancelled = true;
     };
-  }, [did, record, manual, editId, presetDate]);
+  }, [did, record, manual, editId, presetDate, aiChoice]);
 
   const uncertainFields = useMemo(() => (extraction ? highUncertaintyFields(extraction) : []), [extraction]);
   const doubt = (f: FieldKey) => uncertainFields.includes(f);
@@ -184,16 +213,18 @@ export default function ReviewScreen({ route, navigation }: any) {
     }
   };
 
+  if (aiChoice === 'ask') return <AiConsent onAgree={onAgree} onManual={() => setAiChoice('manual')} />;
+
   if (loading || !extraction) {
     return (
       <SafeAreaView style={styles.safe}>
         <ActivityIndicator style={{ marginTop: 48 }} color={colors.primary} />
-        {record ? <Text style={styles.loadingText}>A IA está lendo o registro…</Text> : null}
+        {record && aiChoice === 'ai' ? <Text style={styles.loadingText}>A IA está lendo o registro…</Text> : null}
       </SafeAreaView>
     );
   }
 
-  const heading = editId ? 'Editar registro' : manual || aiNote ? 'Novo registro' : 'Confira o que a IA leu';
+  const heading = editId ? 'Editar registro' : manual || aiChoice === 'manual' || aiNote ? 'Novo registro' : 'Confira o que a IA leu';
 
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>

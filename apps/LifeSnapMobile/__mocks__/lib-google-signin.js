@@ -10,6 +10,7 @@ const GoogleSignin = {
   hasPlayServices: jest.fn().mockResolvedValue(true),
   signIn: jest.fn(),
   signOut: jest.fn().mockResolvedValue(null),
+  revokeAccess: jest.fn().mockResolvedValue(null),
   getTokens: jest.fn(),
   addScopes: jest.fn(),
   getCurrentUser: jest.fn(() => null),

@@ -1,4 +1,5 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore, type DocumentSnapshot } from 'firebase-admin/firestore';
 declare namespace FirebaseFirestore {
   export type { DocumentSnapshot };
@@ -10,6 +11,7 @@ import { defineInt, defineSecret, defineString } from 'firebase-functions/params
 import { onMessagePublished } from 'firebase-functions/v2/pubsub';
 import { GoogleAuth } from 'google-auth-library';
 import { ANDROID_PUBLISHER_SCOPE, CreditPurchaseError, PlayApiError, ReviewerCodeError, creditsDocPath, verifyAndGrantCredits, createPlayApi, isEntitlementActive, redeemReviewerCode, refreshFromNotification, subscriptionDocPath, verifyAndStore, type PlayApi } from './billing';
+import { deleteAccountData } from './account';
 import { InvalidRecordError, parseRecordInput, quotaDay } from './analyze';
 import { CREDIT_PRODUCTS, SUBSCRIPTION_PRODUCT_IDS, quotaMonth } from './plans';
 import { MediaLimitError, enforceMediaLimits } from './mediaLimits';
@@ -296,6 +298,15 @@ export const verifyPlayCredits = onCall(async request => {
     }
     throw error;
   }
+});
+
+/** "Excluir conta" in the app. `confirm: true` avoids an accidental call. It does not cancel the Play subscription. */
+export const deleteMyAccount = onCall(async request => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Authentication required.');
+  if (request.data?.confirm !== true) throw new HttpsError('invalid-argument', 'Confirmation is required.');
+  await deleteAccountData({ db, uid, deleteLogin: id => getAuth().deleteUser(id) });
+  return { deleted: true };
 });
 
 /** Google Play real-time developer notifications (renewals, cancellations, refunds). */

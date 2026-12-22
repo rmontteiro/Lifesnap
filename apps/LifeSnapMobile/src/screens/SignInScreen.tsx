@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { signInAnonymously } from 'firebase/auth';
 import { getFirebaseAuth, usingEmulators } from '../firebase';
+import { openPrivacyPolicy } from '../privacy/links';
 import { GoogleSignInError, signInWithGoogle } from '../auth/googleAccount';
 
 export default function SignInScreen() {
@@ -53,6 +54,9 @@ export default function SignInScreen() {
         <Text style={styles.small}>
           Seus documentos ficam no seu celular. Só o pedido de análise da IA passa pelo nosso servidor.
         </Text>
+        <Pressable onPress={openPrivacyPolicy} accessibilityRole="link">
+          <Text style={styles.link}>Política de privacidade</Text>
+        </Pressable>
         {usingEmulators() ? (
           <Pressable onPress={onEmulator} disabled={busy} accessibilityRole="button">
             <Text style={styles.link}>Entrar sem conta (só no emulador)</Text>

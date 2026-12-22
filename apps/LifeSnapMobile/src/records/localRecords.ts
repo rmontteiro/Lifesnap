@@ -82,6 +82,11 @@ export async function deleteLocalRecord(id: string): Promise<void> {
   await AsyncStorage.setItem(KEY, JSON.stringify(remaining));
 }
 
+/** Erases every record on this phone. */
+export async function clearLocalRecords(): Promise<void> {
+  await AsyncStorage.removeItem(KEY);
+}
+
 /** Adds records that are not on the phone yet (used by the Drive restore). Returns how many were added. */
 export async function mergeLocalRecords(incoming: LocalRecord[]): Promise<number> {
   const current = await listLocalRecords();
