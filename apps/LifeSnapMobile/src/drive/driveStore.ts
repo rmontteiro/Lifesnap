@@ -38,6 +38,9 @@ import {
 const DRIVE_API = 'https://www.googleapis.com/drive/v3';
 const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3';
 
+/** Must be the same in the Content-Type header and in the body, or Drive answers 400. */
+const MULTIPART_BOUNDARY = 'lifesnap_boundary';
+
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const ROOT_ID_KEY = 'lifesnap.drive.rootFolderId';
 const FOLDER_ID_PREFIX = 'lifesnap.drive.folderId.'; // + "2026" or "2026/03"
@@ -62,15 +65,40 @@ interface DriveFile {
 // Low-level Drive helpers
 // ---------------------------------------------------------------------------
 
+/** Error with a message the person can act on, plus the technical reason for support. */
+async function driveError(action: string, resp: Response): Promise<Error> {
+  let reason = '';
+  try {
+    const { error } = (await resp.json()) as { error?: { errors?: Array<{ reason?: string }>; status?: string } };
+    reason = error?.errors?.[0]?.reason ?? error?.status ?? '';
+  } catch {
+    // Not a JSON answer: the HTTP status is all we know.
+  }
+  const code = `(${action}: ${resp.status}${reason ? ` ${reason}` : ''})`;
+  if (reason === 'accessNotConfigured' || reason === 'SERVICE_DISABLED') {
+    return new Error(`O Google Drive ainda não foi ativado para o LifeSnap. ${code}`);
+  }
+  if (reason === 'storageQuotaExceeded') return new Error(`Seu Google Drive está sem espaço. ${code}`);
+  if (reason === 'insufficientPermissions') {
+    return new Error(`O LifeSnap está sem permissão para usar seu Google Drive. ${code}`);
+  }
+  return new Error(`O Google Drive recusou o pedido. ${code}`);
+}
+
 async function driveFetch(url: string, init: RequestInit = {}, retry = true): Promise<Response> {
   const token = await getDriveAccessToken();
-  const resp = await fetch(url, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(init.headers ?? {}),
-    },
-  });
+  let resp: Response;
+  try {
+    resp = await fetch(url, {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(init.headers ?? {}),
+      },
+    });
+  } catch {
+    throw new Error('Sem conexão com o Google Drive. Verifique a internet e tente de novo.');
+  }
   if (resp.status === 401) {
     // Expired token: drop it and try once more with a fresh one.
     await invalidateDriveToken(token);
@@ -83,7 +111,7 @@ async function driveFetch(url: string, init: RequestInit = {}, retry = true): Pr
 async function searchFile(q: string): Promise<DriveFile | null> {
   const url = `${DRIVE_API}/files?q=${encodeURIComponent(q)}&fields=files(id,name,mimeType)&pageSize=1`;
   const resp = await driveFetch(url);
-  if (!resp.ok) throw new Error(`Drive search failed (${resp.status})`);
+  if (!resp.ok) throw await driveError('busca', resp);
   const json = (await resp.json()) as { files?: DriveFile[] };
   return json.files && json.files.length > 0 ? json.files[0] : null;
 }
@@ -98,7 +126,7 @@ async function createFolder(name: string, parentId: string): Promise<DriveFile> 
       parents: [parentId],
     }),
   });
-  if (!resp.ok) throw new Error(`Drive folder create failed (${resp.status})`);
+  if (!resp.ok) throw await driveError('pasta', resp);
   return (await resp.json()) as DriveFile;
 }
 
@@ -220,14 +248,14 @@ export const driveStore = {
           body: payload,
         },
       );
-      if (!resp.ok) throw new Error(`Drive update failed (${resp.status})`);
+      if (!resp.ok) throw await driveError('atualização', resp);
       fileId = existing.fileId;
     } else {
       const resp = await driveFetch(
         `${DRIVE_UPLOAD_API}/files?uploadType=multipart`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'multipart/related; boundary=lifesnap' },
+          headers: { 'Content-Type': `multipart/related; boundary=${MULTIPART_BOUNDARY}` },
           body: buildMultipart(
             {
               name: fileName,
@@ -238,7 +266,7 @@ export const driveStore = {
           ),
         },
       );
-      if (!resp.ok) throw new Error(`Drive upload failed (${resp.status})`);
+      if (!resp.ok) throw await driveError('envio', resp);
       const created = (await resp.json()) as DriveFile;
       fileId = created.id;
     }
@@ -267,7 +295,7 @@ export const driveStore = {
       await deleteEntry(key);
       return null;
     }
-    if (!resp.ok) throw new Error(`Drive download failed (${resp.status})`);
+    if (!resp.ok) throw await driveError('leitura', resp);
     const value = (await resp.json()) as T;
     return {
       key,
@@ -291,7 +319,7 @@ export const driveStore = {
       method: 'DELETE',
     });
     if (!resp.ok && resp.status !== 404) {
-      throw new Error(`Drive delete failed (${resp.status})`);
+      throw await driveError('exclusão', resp);
     }
     await deleteEntry(key);
     return true;
@@ -308,7 +336,7 @@ export const driveStore = {
         `${DRIVE_API}/files?q=${encodeURIComponent(`'${folder.id}' in parents and trashed=false`)}` +
         `&fields=files(id,name,mimeType,size,modifiedTime)&pageSize=1000`;
       const resp = await driveFetch(url);
-      if (!resp.ok) throw new Error(`Drive listing failed (${resp.status})`);
+      if (!resp.ok) throw await driveError('lista', resp);
       const json = (await resp.json()) as { files?: DriveFile[] };
       for (const f of json.files ?? []) {
         if (f.mimeType === FOLDER_MIME) {
@@ -335,14 +363,13 @@ export const driveStore = {
 // ---------------------------------------------------------------------------
 
 function buildMultipart(metadata: Record<string, unknown>, content: string): string {
-  const boundary = 'lifesnap_boundary';
   return (
-    `--${boundary}\r\n` +
+    `--${MULTIPART_BOUNDARY}\r\n` +
     'Content-Type: application/json; charset=UTF-8\r\n\r\n' +
     JSON.stringify(metadata) +
-    `\r\n--${boundary}\r\n` +
+    `\r\n--${MULTIPART_BOUNDARY}\r\n` +
     'Content-Type: application/json\r\n\r\n' +
     content +
-    `\r\n--${boundary}--\r\n`
+    `\r\n--${MULTIPART_BOUNDARY}--\r\n`
   );
 }

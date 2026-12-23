@@ -28,6 +28,8 @@ export interface BackupResult {
   removed: number;
   unchanged: number;
   failed: number;
+  /** Why the first failure happened, to show to the person. */
+  error?: string;
 }
 
 export function recordKey(id: string): string {
@@ -80,8 +82,9 @@ export async function backupRecords(store: BackupStore, now: Date = new Date()):
       await store.put(recordKey(record.id), record, Number.isNaN(when.getTime()) ? now : when);
       uploaded[record.id] = fp;
       result.uploaded++;
-    } catch {
+    } catch (e) {
       result.failed++;
+      result.error ??= e instanceof Error ? e.message : undefined;
     }
   }
 
@@ -91,8 +94,9 @@ export async function backupRecords(store: BackupStore, now: Date = new Date()):
       await store.remove(recordKey(id));
       delete uploaded[id];
       result.removed++;
-    } catch {
+    } catch (e) {
       result.failed++;
+      result.error ??= e instanceof Error ? e.message : undefined;
     }
   }
 
