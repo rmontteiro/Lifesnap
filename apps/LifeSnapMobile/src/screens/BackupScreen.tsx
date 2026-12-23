@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { backupRecords, driveStore, lastBackupAt, restoreRecords } from '../drive';
+import { backupRecords, driveStore, lastBackupAt, restoreRecords, type BackupResult } from '../drive';
 import { DRIVE_ROOT_FOLDER } from '../drive/pathUtils';
 import { listLocalRecords } from '../records/localRecords';
 import { rescheduleReminders } from '../reminders/reminders';
@@ -13,6 +13,10 @@ function formatWhen(d: Date | null): string {
   if (!d) return 'nunca';
   const p = (n: number) => String(n).padStart(2, '0');
   return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} às ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function failureMessage(r: BackupResult): string {
+  return `${r.failed} registro(s) não foram enviados. ${r.error ?? 'Tente de novo.'}`;
 }
 
 export default function BackupScreen() {
@@ -56,7 +60,7 @@ export default function BackupScreen() {
   const backup = () =>
     run(async () => {
       const r = await backupRecords(driveStore);
-      if (r.failed > 0) return `${r.failed} registro(s) não foram enviados. Verifique a internet e tente de novo.`;
+      if (r.failed > 0) return failureMessage(r);
       if (r.uploaded === 0 && r.removed === 0) return 'Tudo já estava no Drive.';
       return `Backup feito: ${r.uploaded} enviado(s)${r.removed ? `, ${r.removed} removido(s)` : ''}.`;
     });
@@ -65,6 +69,7 @@ export default function BackupScreen() {
     run(async () => {
       if (!(await driveStore.connect())) return 'Sem a permissão do Drive o backup fica desligado.';
       const r = await backupRecords(driveStore);
+      if (r.failed > 0) return failureMessage(r);
       return `Backup ligado. ${r.uploaded} registro(s) enviado(s) para "${DRIVE_ROOT_FOLDER}".`;
     });
 
