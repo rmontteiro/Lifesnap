@@ -3,6 +3,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import { api, type DemoDocument } from '../api';
 import { getFirebaseAuth } from '../firebase';
 import { signOutGoogle } from '../auth/googleAccount';
+import { forgetFamily } from '../family/familySync';
 import { colors } from '../ui/theme';
 
 /** Everything that is not used every day: account, subscription, Drive backup, documents waiting on the server. */
@@ -26,7 +27,7 @@ export default function MoreScreen({ navigation }: { navigation: any }) {
   const onSignOut = () =>
     Alert.alert('Sair da conta', 'Seus registros continuam guardados neste celular.', [
       { text: 'Cancelar', style: 'cancel' },
-      { text: 'Sair', onPress: () => signOutGoogle(getFirebaseAuth()).catch(() => undefined) },
+      { text: 'Sair', onPress: () => signOutGoogle(getFirebaseAuth()).then(forgetFamily).catch(() => undefined) },
     ]);
 
   return (

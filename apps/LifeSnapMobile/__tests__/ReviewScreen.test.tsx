@@ -1,3 +1,5 @@
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { Alert, StyleSheet } from 'react-native';
@@ -25,7 +27,6 @@ jest.mock('../src/api', () => {
   return {
     api: {
       analyzeRecord: jest.fn().mockRejectedValue(Object.assign(new Error('internal'), { code: 'functions/internal' })),
-      listMembers: jest.fn().mockRejectedValue(Object.assign(new Error('internal'), { code: 'functions/internal' })),
     },
   };
 });

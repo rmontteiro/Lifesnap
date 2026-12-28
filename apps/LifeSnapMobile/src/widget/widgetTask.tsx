@@ -1,11 +1,11 @@
 import React from 'react';
 import { requestWidgetUpdate, type WidgetTaskHandlerProps } from 'react-native-android-widget';
-import { listLocalRecords } from '../records/localRecords';
+import { listAllRecords } from '../family/familyStore';
 import { TodayWidget, WIDGET_NAME } from './TodayWidget';
 import { widgetLines } from './widgetLogic';
 
 async function renderToday() {
-  const records = await listLocalRecords().catch(() => []);
+  const records = await listAllRecords().catch(() => []);
   const { lines, more } = widgetLines(records, new Date());
   return <TodayWidget lines={lines} more={more} />;
 }

@@ -18,7 +18,7 @@ export const PLAN_INFO: Record<string, { name: string; monthly: string }> = {
 export const SUBSCRIPTION_SKUS = Object.keys(PLAN_INFO);
 
 /**
- * Plans offered for sale. Família stays out until the app can invite people: whoever already has it
+ * Plans offered for sale. Família stays out until invites are tested on real phones and Robson decides: whoever already has it
  * keeps it (and can restore it), because SUBSCRIPTION_SKUS still includes it.
  */
 export const SKUS_FOR_SALE = SUBSCRIPTION_SKUS.filter(sku => sku !== 'lifesnap_familia');

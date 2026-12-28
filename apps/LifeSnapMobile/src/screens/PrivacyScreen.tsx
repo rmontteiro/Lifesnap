@@ -78,7 +78,8 @@ export default function PrivacyScreen() {
       <Text style={styles.section}>Excluir conta</Text>
       <View style={styles.card}>
         <Text style={styles.text}>
-          Apaga do servidor sua conta, os dados da assinatura, o saldo de análises e o histórico de uso. As cópias no seu
+          Apaga do servidor sua conta, os dados da assinatura, o saldo de análises, o histórico de uso e o que
+          você compartilhou com a família. Se você é responsável por uma família, ela é encerrada para todos. As cópias no seu
           Google Drive continuam lá até você apagá-las.
         </Text>
         <Text style={[styles.text, styles.gap]}>Excluir a conta não cancela a assinatura. Cancele antes no Google Play.</Text>

@@ -10,12 +10,12 @@
 <main>
 <h1>Política de Privacidade do LifeSnap</h1>
 <p><strong>Última atualização: 28 de dezembro de 2026</strong></p>
-<p>O LifeSnap guarda seus registros no seu próprio celular. O conteúdo de um registro só passa pelo nosso servidor quando você usa a leitura por IA, e o servidor não o armazena. Esta política explica quais dados o aplicativo LifeSnap para Android trata, para quê, com quem são compartilhados e como você pode apagá-los.</p>
+<p>O LifeSnap guarda seus registros no seu próprio celular. O conteúdo de um registro só passa pelo nosso servidor quando você usa a leitura por IA, e o servidor não o armazena. A exceção é a função Família: os compromissos que você escolher compartilhar ficam guardados no servidor para os outros membros verem. Esta política explica quais dados o aplicativo LifeSnap para Android trata, para quê, com quem são compartilhados e como você pode apagá-los.</p>
 <h2>1. Quem é o responsável</h2>
 <p>O LifeSnap é desenvolvido por Robson Monteiro dos Santos, controlador dos dados pessoais nos termos da Lei Geral de Proteção de Dados (Lei nº 13.709/2018, LGPD).</p>
 <p>Para qualquer assunto de privacidade, escreva para <a href="mailto:rmontteiro.rob@gmail.com">rmontteiro.rob@gmail.com</a>.</p>
 <h2>2. O que fica no seu celular</h2>
-<p>Estes dados ficam no armazenamento do aplicativo e não são guardados em nosso servidor:</p>
+<p>Estes dados ficam no armazenamento do aplicativo e não são guardados em nosso servidor, exceto os campos dos compromissos que você compartilhar com a família (seção 3):</p>
 <ul>
 <li><strong>Registros confirmados:</strong> título, categoria, data, horário, local, valor, responsável, ação, informações complementares, observações e datas anteriores de um compromisso reagendado.</li>
 <li><strong>Agenda, lembretes e widget:</strong> são montados no próprio aparelho a partir dos registros. O título de um registro pode aparecer em notificações e no widget da tela inicial.</li>
@@ -64,7 +64,19 @@
 <td>Sim</td>
 </tr>
 <tr>
-<td>Tentativas erradas de código de acesso</td>
+<td>Família: seu nome, quem são os membros e quem é o responsável</td>
+<td>Ao criar uma família ou entrar em uma com um convite</td>
+<td>Mostrar a família aos membros e controlar o acesso</td>
+<td>Sim</td>
+</tr>
+<tr>
+<td>Compromissos compartilhados: título, categoria, data, horário, local, valor, responsável, pessoa citada, ação e se já foi feito</td>
+<td>Quando você liga “Compartilhar com a família” em um registro</td>
+<td>Mostrar o compromisso aos membros ativos da família</td>
+<td>Sim</td>
+</tr>
+<tr>
+<td>Tentativas erradas de código de acesso ou de convite</td>
 <td>Ao digitar um código inválido</td>
 <td>Evitar abuso</td>
 <td>Sim</td>
@@ -72,7 +84,8 @@
 </tbody>
 </table></div>
 <p>Também mantemos totais mensais de uso da IA por tipo de registro, sem identificar pessoas e sem conteúdo.</p>
-<p>Registros preenchidos à mão não são enviados ao servidor, nem o campo “Informações complementares” de qualquer registro. Observações também não, a menos que você peça ajuda da IA para escrevê-las. Nesse caso, seguem o texto ou o áudio da observação e o título, a data e o horário do compromisso, com as mesmas regras do conteúdo de um registro.</p>
+<p>Os membros ativos da família veem o seu nome e os compromissos compartilhados, e podem marcá-los como feitos ou reagendá-los. Seu e-mail não aparece para eles. O compartilhamento vem desligado em cada registro. Do convite, guardamos só um código derivado (hash), que vale por 48 horas.</p>
+<p>Registros preenchidos à mão não são enviados ao servidor, a menos que você os compartilhe com a família. Nunca é enviado o campo “Informações complementares” de qualquer registro. Observações também não, a menos que você peça ajuda da IA para escrevê-las. Nesse caso, seguem o texto ou o áudio da observação e o título, a data e o horário do compromisso, com as mesmas regras do conteúdo de um registro.</p>
 <h2>4. Como funciona a leitura por IA</h2>
 <p>Antes do primeiro envio, o aplicativo pede sua autorização. Depois disso, ao registrar por foto, áudio, arquivo ou texto, o conteúdo segue por conexão criptografada até o nosso servidor, no Google Cloud. O servidor o repassa à API Gemini, do Google, que devolve uma sugestão de título, categoria, data, valor, responsável e ação.</p>
 <ul>
@@ -110,7 +123,7 @@
 </thead>
 <tbody>
 <tr>
-<td>Login, leitura por IA e assinatura</td>
+<td>Login, leitura por IA, assinatura e família</td>
 <td>Execução do contrato com você (art. 7º, V)</td>
 </tr>
 <tr>
@@ -164,6 +177,14 @@
 <td>Enquanto sua conta existir; depois, sem ligação com sua conta, para impedir que a compra seja usada de novo</td>
 </tr>
 <tr>
+<td>Compromissos compartilhados com a família</td>
+<td>Até você parar de compartilhar, excluir o registro, sair da família ou a família ser encerrada</td>
+</tr>
+<tr>
+<td>Dados da família: nome e lista de membros</td>
+<td>Seu nome, até você sair; depois fica só o registro de que o acesso foi encerrado, até a família ser encerrada</td>
+</tr>
+<tr>
 <td>Registros no celular</td>
 <td>Até você apagá-los, limpar os dados do aplicativo ou desinstalá-lo</td>
 </tr>
@@ -175,7 +196,7 @@
 </table></div>
 <p>Sair da conta não apaga os registros do celular. Depois da exclusão da conta, o Google pode levar até 180 dias para remover os dados de login de seus backups.</p>
 <h2>12. Como excluir sua conta e seus dados</h2>
-<p>No aplicativo, abra Mais › Privacidade e conta › Excluir minha conta. A exclusão no servidor é feita na hora.</p>
+<p>No aplicativo, abra Mais › Privacidade e conta › Excluir minha conta. A exclusão no servidor é feita na hora. Ela também apaga o que você compartilhou com a família; se você for o responsável, a família é encerrada para todos.</p>
 <p>Sem o aplicativo, siga as instruções da página <a href="https://lifesnap-12902.web.app/excluir-conta">Excluir conta</a>. Atendemos o pedido por e-mail em até 15 dias.</p>
 <p>Excluir a conta não cancela a assinatura. Cancele-a também no Google Play. Ao excluir pelo aplicativo, você escolhe se quer apagar também os registros do celular. As cópias no Google Drive ficam sob seu controle, e você mesmo pode apagá-las.</p>
 <h2>13. Seus direitos</h2>

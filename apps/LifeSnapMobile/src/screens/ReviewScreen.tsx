@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LOCATION_PARTS, canConfirm, highUncertaintyFields, type Category, type ExtractionV1, type LocationPart } from '@lifesnap/shared';
 import { getLocalRecord, saveConfirmedRecord, type LocalRecord } from '../records/localRecords';
+import { isShared, readFamilyState, type FamilyState } from '../family/familyStore';
 import { recordsChanged } from '../sync/recordsChanged';
 import { ensureSignedIn, getFirebaseAuth } from '../firebase';
 import { AiConsent } from '../privacy/AiConsent';
@@ -84,6 +85,9 @@ export default function ReviewScreen({ route, navigation }: any) {
   const [reminder, setReminder] = useState<ReminderOption>('default');
   /** Only the person writes here; the AI never fills it. */
   const [additionalInfo, setAdditionalInfo] = useState('');
+  const [family, setFamily] = useState<FamilyState | null>(null);
+  /** Off by default: a record only leaves the phone when the person chooses to share it. */
+  const [shared, setShared] = useState(false);
   const [existing, setExisting] = useState<LocalRecord | null>(null);
   const [amountText, setAmountText] = useState('');
   const [showDetails, setShowDetails] = useState(false);
@@ -128,9 +132,8 @@ export default function ReviewScreen({ route, navigation }: any) {
     if (aiChoice === null || aiChoice === 'ask') return undefined;
     let cancelled = false;
     (async () => {
-      // The person responsible defaults to whoever is signed in; family members from the
-      // server are optional, so the record can be saved even when the server is offline.
-      const membersPromise = api.listMembers().then((r) => r.members).catch(() => [] as DemoMember[]);
+      // The person responsible defaults to whoever is signed in; the family comes from the copy
+      // on the phone, so the record can be saved even when the server is offline.
       let result: ExtractionV1;
       let saved: LocalRecord | null = null;
       if (editId) {
@@ -150,12 +153,16 @@ export default function ReviewScreen({ route, navigation }: any) {
       // A day tapped in the agenda fills the date when the AI did not find one.
       if (presetDate && result.dueDate.value === null) result = { ...result, dueDate: { value: presetDate, uncertainty: 'low' } };
       const user = getFirebaseAuth().currentUser;
-      const fromServer = await membersPromise;
+      const familyState = await readFamilyState();
+      const fromServer = familyState?.info?.members ?? [];
       if (cancelled) return;
       const mems = user ? reviewMembers(user, fromServer) : fromServer;
       setExtraction(result);
       setMembers(mems);
       setExisting(saved);
+      setFamily(familyState);
+      // Reading with the AI again keeps the choice made here.
+      if (saved) setShared(isShared(saved, familyState));
       setAmountText(amountInput(result.amountMinor.value));
       setAssigneeUid(saved?.assigneeUid ?? mems[0]?.uid ?? null);
       setReminder(saved?.reminder ?? 'default');
@@ -300,6 +307,7 @@ export default function ReviewScreen({ route, navigation }: any) {
           reminder,
           additionalInfo,
           done: existing?.done ?? false,
+          family: family?.info ? (shared ? { fid: family.info.fid, uid: family.uid } : null) : undefined,
         });
         recordsChanged();
       } else {
@@ -426,6 +434,25 @@ export default function ReviewScreen({ route, navigation }: any) {
           multiline
         />
 
+        {family?.info ? (
+          <View style={styles.shareRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.shareTitle}>Compartilhar com a família</Text>
+              <Text style={styles.shareText}>
+                Todos da família verão este compromisso. Observações e informações complementares ficam só com você.
+              </Text>
+            </View>
+            <Switch
+              value={shared}
+              onValueChange={(v) => {
+                setEdited(true);
+                setShared(v);
+              }}
+              accessibilityLabel="Compartilhar com a família"
+            />
+          </View>
+        ) : null}
+
         <Pressable style={styles.moreBtn} onPress={() => setShowDetails(!showDetails)} accessibilityRole="button">
           <Text style={styles.moreText}>{showDetails ? 'Menos detalhes ▲' : 'Mais detalhes (categoria, valor, responsável) ▼'}</Text>
         </Pressable>
@@ -501,6 +528,9 @@ export default function ReviewScreen({ route, navigation }: any) {
                 </Pressable>
               ))}
             </View>
+            {family?.info && !shared && assigneeUid !== family.uid && members.some((m) => m.uid === assigneeUid) ? (
+              <Text style={[styles.note, { marginTop: 8 }]}>Para esta pessoa ver o compromisso, ligue “Compartilhar com a família”.</Text>
+            ) : null}
           </View>
         ) : null}
       </ScrollView>
@@ -553,6 +583,9 @@ const styles = StyleSheet.create({
   multiline: { minHeight: 96, textAlignVertical: 'top' },
   area: { gap: 8, marginTop: 8 },
   areaBtn: { minHeight: 44, justifyContent: 'center' },
+  shareRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderRadius: 12, padding: 14, marginTop: 20 },
+  shareTitle: { color: colors.text, fontWeight: '700' },
+  shareText: { color: colors.textMuted, fontSize: 13, lineHeight: 18, marginTop: 2 },
   moreBtn: { marginTop: 20, paddingVertical: 10 },
   moreText: { color: '#8f9bff', fontWeight: '700' },
   checkBtn: { alignSelf: 'flex-start', marginTop: 6, paddingVertical: 4 },

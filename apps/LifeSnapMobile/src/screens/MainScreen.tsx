@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { api, type DemoMember } from '../api';
 import { restoreLocalRecord, type LocalRecord } from '../records/localRecords';
+import { syncFamily, syncFamilyIfMember } from '../family/familySync';
 import { recordsChanged } from '../sync/recordsChanged';
 import { AddSheet } from '../ui/AddSheet';
 import { Snackbar } from '../ui/Snackbar';
@@ -28,13 +28,17 @@ export const TABS: Array<{ value: Tab; icon: string; label: string }> = [
 export default function MainScreen({ navigation, route }: any) {
   const [tab, setTab] = useState<Tab>('agenda');
   const [adding, setAdding] = useState<{ presetDate?: string } | null>(null);
-  const [members, setMembers] = useState<DemoMember[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [undo, setUndo] = useState<LocalRecord | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    api.listMembers().then((r) => setMembers(r.members)).catch(() => setMembers([]));
+    // What the family changed: when the app opens and when it comes back to the screen.
+    syncFamily().catch(() => undefined);
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') syncFamilyIfMember({ minAgeMs: 30000 });
+    });
+    return () => sub?.remove?.();
   }, []);
 
   // Messages handed over by the screen that saved or deleted something.
@@ -78,7 +82,7 @@ export default function MainScreen({ navigation, route }: any) {
         ) : tab === 'summary' ? (
           <SummaryScreen navigation={navigation} reloadKey={reloadKey} />
         ) : tab === 'family' ? (
-          <FamilyScreen route={{ params: { members } }} />
+          <FamilyScreen navigation={navigation} />
         ) : (
           <MoreScreen navigation={navigation} />
         )}

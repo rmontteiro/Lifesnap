@@ -6,7 +6,7 @@ jest.mock('../src/auth/googleAccount', () => ({ signOutGoogle: jest.fn() }));
 jest.mock('../src/sync/recordsChanged', () => ({ recordsChanged: jest.fn() }));
 jest.mock('../src/api', () => ({
   api: {
-    listMembers: jest.fn().mockResolvedValue({ members: [] }),
+    getMyFamily: jest.fn().mockResolvedValue({ family: null, canCreate: false, events: [], eventsSince: null }),
     listDocuments: jest.fn().mockResolvedValue({ documents: [] }),
   },
 }));

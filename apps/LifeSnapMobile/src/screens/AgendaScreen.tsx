@@ -18,7 +18,7 @@ import {
   type AgendaEvent,
 } from '../agenda/agendaLogic';
 import { textRecord } from '../capture/recordPayload';
-import { listLocalRecords } from '../records/localRecords';
+import { listAllRecords, onFamilyChanged } from '../family/familyStore';
 import { MonthGrid } from '../ui/MonthGrid';
 import { categoryColor, colors, memberColor } from '../ui/theme';
 
@@ -52,7 +52,7 @@ export default function AgendaScreen({
   const [events, setEvents] = useState<{ dated: AgendaEvent[]; undated: AgendaEvent[] }>({ dated: [], undated: [] });
 
   const load = useCallback(() => {
-    listLocalRecords()
+    listAllRecords()
       .then((records) => setEvents(recordsToAgendaEvents(records)))
       .catch(() => setEvents({ dated: [], undated: [] }));
   }, []);
@@ -61,6 +61,8 @@ export default function AgendaScreen({
     load();
     return navigation?.addListener?.('focus', load);
   }, [navigation, load, reloadKey]);
+
+  useEffect(() => onFamilyChanged(load), [load]);
 
   const add = (iso?: string) => onAdd?.(iso);
   const open = (ev: AgendaEvent) => navigation?.navigate?.('Detail', { id: ev.id });

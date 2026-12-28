@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { dayLabel, formatAmount, type AgendaEvent } from '../agenda/agendaLogic';
-import { listLocalRecords } from '../records/localRecords';
+import { listAllRecords, onFamilyChanged } from '../family/familyStore';
 import { buildSummary, type Summary } from '../summary/summaryLogic';
 import { categoryColor, colors } from '../ui/theme';
 
@@ -11,7 +11,7 @@ export default function SummaryScreen({ navigation, reloadKey }: { navigation?: 
   const today = new Date();
 
   const load = useCallback(() => {
-    listLocalRecords()
+    listAllRecords()
       .then((records) => setSummary(buildSummary(records, new Date())))
       .catch(() => setSummary(buildSummary([], new Date())));
   }, []);
@@ -20,6 +20,8 @@ export default function SummaryScreen({ navigation, reloadKey }: { navigation?: 
     load();
     return navigation?.addListener?.('focus', load);
   }, [navigation, load, reloadKey]);
+
+  useEffect(() => onFamilyChanged(load), [load]);
 
   const longDate = today.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
   const dateText = longDate.charAt(0).toUpperCase() + longDate.slice(1);

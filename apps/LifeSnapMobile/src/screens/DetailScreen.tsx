@@ -1,9 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { originalSchedule, rescheduleProblem, rescheduleStart } from '../agenda/reschedule';
 import { categoryLabel, formatAmount, isTime, locationLabel, shortDateLabel } from '../agenda/agendaLogic';
-import { deleteLocalRecord, getLocalRecord, rescheduleRecord, setRecordDone, type LocalRecord } from '../records/localRecords';
+import { api } from '../api';
+import { familyProblem } from '../family/familyMessages';
+import { getAnyRecord, isShared, onFamilyChanged, readFamilyState, type FamilyState } from '../family/familyStore';
+import { eventFromRecord, syncFamily } from '../family/familySync';
+import { deleteLocalRecord, rescheduleRecord, setRecordDone, type LocalRecord } from '../records/localRecords';
 import { REMINDER_OPTIONS, reminderTime } from '../reminders/reminderLogic';
 import { recordsChanged } from '../sync/recordsChanged';
 import { DateField, TimeField } from '../ui/DateTimeFields';
@@ -15,17 +19,21 @@ const SOURCE_LABELS: Record<LocalRecord['source'], string> = {
   document: 'Arquivo',
   text: 'Texto',
   manual: 'Preenchido à mão',
+  family: 'Compartilhado pela família',
 };
 
 /** One record: everything about it, its notes, and the actions Feito, Reagendar, Editar and Excluir (which can be undone). */
 export default function DetailScreen({ route, navigation }: any) {
   const id: string = route?.params?.id;
   const [record, setRecord] = useState<LocalRecord | null | undefined>(undefined);
+  const [family, setFamily] = useState<FamilyState | null>(null);
+  const [busy, setBusy] = useState(false);
   /** New day and time being chosen; null when not rescheduling. */
   const [moving, setMoving] = useState<{ date: string; time: string | null } | null>(null);
 
   const load = useCallback(() => {
-    getLocalRecord(id).then(setRecord).catch(() => setRecord(null));
+    readFamilyState().then(setFamily).catch(() => setFamily(null));
+    getAnyRecord(id).then(setRecord).catch(() => setRecord(null));
   }, [id]);
 
   useEffect(() => {
@@ -33,18 +41,42 @@ export default function DetailScreen({ route, navigation }: any) {
     return navigation?.addListener?.('focus', load);
   }, [navigation, load]);
 
+  useEffect(() => onFamilyChanged(load), [load]);
+
   if (record === undefined) {
     return <ActivityIndicator style={{ marginTop: 48 }} color={colors.primary} />;
   }
   if (record === null) {
     return (
       <View style={styles.safe}>
-        <Text style={styles.missing}>Este registro não está mais no celular.</Text>
+        <Text style={styles.missing}>Este registro não está mais na agenda.</Text>
       </View>
     );
   }
 
+  /** Shared by someone else: it lives on the server, so changing it needs the internet. */
+  const fromFamily = record.source === 'family';
+  const nameOf = (uid?: string | null) => (uid && uid === family?.uid ? 'Você' : family?.info?.members.find((m) => m.uid === uid)?.displayName ?? null);
+  const inFamily = async (action: () => Promise<unknown>): Promise<boolean> => {
+    setBusy(true);
+    try {
+      await action();
+      // The change is already saved; if this fails, the next sync shows it.
+      await syncFamily().catch(() => undefined);
+      return true;
+    } catch (e) {
+      Alert.alert('Não foi possível alterar', familyProblem(e));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const toggleDone = async () => {
+    if (fromFamily) {
+      await inFamily(() => api.updateFamilyEvent(record.id, { done: !record.done }));
+      return;
+    }
     const updated = await setRecordDone(record.id, !record.done);
     if (updated) setRecord(updated);
     recordsChanged();
@@ -53,6 +85,10 @@ export default function DetailScreen({ route, navigation }: any) {
   const problem = moving ? rescheduleProblem(record, moving.date, moving.time, new Date()) : null;
   const confirmMove = async () => {
     if (!moving || problem) return;
+    if (fromFamily) {
+      if (await inFamily(() => api.updateFamilyEvent(record.id, { dueDate: moving.date, dueTime: moving.time }))) setMoving(null);
+      return;
+    }
     const updated = await rescheduleRecord(record.id, moving.date, moving.time);
     if (updated) setRecord(updated);
     setMoving(null);
@@ -65,6 +101,28 @@ export default function DetailScreen({ route, navigation }: any) {
     // pop: go back to the existing Main instead of stacking another one on top of this screen.
     navigation.navigate('Main', { undo: record }, { pop: true });
   };
+
+  const takeOut = () =>
+    Alert.alert('Tirar da família?', 'O compromisso sai da agenda de todos. Quem o registrou continua com ele no próprio celular.', [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Tirar',
+        style: 'destructive',
+        onPress: async () => {
+          if (await inFamily(() => api.deleteFamilyEvent(record.id))) navigation.navigate('Main', {}, { pop: true });
+        },
+      },
+    ]);
+
+  const sent = family?.pushed[record.id];
+  const familyLabel = fromFamily
+    ? `Compartilhado por ${nameOf(record.sharedBy) ?? 'alguém da família'}`
+    : isShared(record, family)
+      ? sent?.hash === JSON.stringify(eventFromRecord(record))
+        ? 'Compartilhado com a família'
+        : 'Será compartilhado assim que houver conexão'
+      : null;
+  const canTakeOut = fromFamily && (family?.info?.role === 'owner' || record.sharedBy === family?.uid);
 
   const when = reminderTime(record, new Date());
   const reminderLabel = record.reminder === 'none'
@@ -82,9 +140,11 @@ export default function DetailScreen({ route, navigation }: any) {
     ['Valor', formatAmount(record.amountMinor, record.currency)],
     ['Categoria', categoryLabel(record.category)],
     ['Pessoa citada', record.assigneeHint],
+    ['Responsável', family?.info ? nameOf(record.assigneeUid) : null],
+    ['Família', familyLabel],
     ['Informações complementares', record.additionalInfo ?? null],
     ['Lembrete', record.done ? 'Sem lembrete (feito)' : reminderLabel],
-    ['Registrado por', SOURCE_LABELS[record.source] ?? record.source],
+    ['Registrado por', fromFamily ? null : SOURCE_LABELS[record.source] ?? record.source],
   ];
 
   return (
@@ -102,23 +162,27 @@ export default function DetailScreen({ route, navigation }: any) {
           </View>
         ))}
 
-        <Text style={styles.section}>Observações</Text>
-        {notes.length === 0 ? <Text style={styles.notesHint}>Anote algo que aconteceu ou que precisa acontecer.</Text> : null}
-        {notes.map((n) => (
-          <Pressable
-            key={n.id}
-            style={styles.note}
-            onPress={() => navigation.navigate('Note', { recordId: record.id, noteId: n.id })}
-            accessibilityRole="button"
-            accessibilityHint="Abre a observação para alterar ou excluir"
-          >
-            <Text style={styles.noteText}>{n.text}</Text>
-            <Text style={styles.noteDate}>{`${new Date(n.createdAt).toLocaleDateString('pt-BR')}${n.updatedAt ? ' · alterada' : ''}`}</Text>
-          </Pressable>
-        ))}
-        <Pressable style={styles.addNote} onPress={() => navigation.navigate('Note', { recordId: record.id })} accessibilityRole="button">
-          <Text style={styles.addNoteText}>+ Adicionar observação</Text>
-        </Pressable>
+        {fromFamily ? null : (
+          <>
+            <Text style={styles.section}>Observações</Text>
+            {notes.length === 0 ? <Text style={styles.notesHint}>Anote algo que aconteceu ou que precisa acontecer.</Text> : null}
+            {notes.map((n) => (
+              <Pressable
+                key={n.id}
+                style={styles.note}
+                onPress={() => navigation.navigate('Note', { recordId: record.id, noteId: n.id })}
+                accessibilityRole="button"
+                accessibilityHint="Abre a observação para alterar ou excluir"
+              >
+                <Text style={styles.noteText}>{n.text}</Text>
+                <Text style={styles.noteDate}>{`${new Date(n.createdAt).toLocaleDateString('pt-BR')}${n.updatedAt ? ' · alterada' : ''}`}</Text>
+              </Pressable>
+            ))}
+            <Pressable style={styles.addNote} onPress={() => navigation.navigate('Note', { recordId: record.id })} accessibilityRole="button">
+              <Text style={styles.addNoteText}>+ Adicionar observação</Text>
+            </Pressable>
+          </>
+        )}
       </ScrollView>
       {moving ? (
         <View style={styles.actions}>
@@ -134,19 +198,27 @@ export default function DetailScreen({ route, navigation }: any) {
           {problem ? <Text style={styles.moveHint}>{problem}</Text> : null}
           <View style={styles.actionRow}>
             <Action label="Cancelar" onPress={() => setMoving(null)} />
-            <Action label="Confirmar" onPress={confirmMove} primary disabled={!!problem} />
+            <Action label="Confirmar" onPress={confirmMove} primary disabled={!!problem || busy} />
           </View>
         </View>
       ) : (
         <View style={styles.actions}>
           <View style={styles.actionRow}>
-            <Action label={record.done ? 'Desfazer feito' : record.category === 'bill' ? 'Marcar como pago' : 'Marcar como feito'} onPress={toggleDone} primary />
+            <Action label={record.done ? 'Desfazer feito' : record.category === 'bill' ? 'Marcar como pago' : 'Marcar como feito'} onPress={toggleDone} primary disabled={busy} />
             {record.done ? null : <Action label="Reagendar" onPress={() => setMoving(rescheduleStart(record, new Date()))} />}
           </View>
-          <View style={styles.actionRow}>
-            <Action label="Editar" onPress={() => navigation.navigate('Review', { editId: record.id })} />
-            <Action label="Excluir" onPress={remove} danger />
-          </View>
+          {fromFamily ? (
+            canTakeOut ? (
+              <View style={styles.actionRow}>
+                <Action label="Tirar da família" onPress={takeOut} danger disabled={busy} />
+              </View>
+            ) : null
+          ) : (
+            <View style={styles.actionRow}>
+              <Action label="Editar" onPress={() => navigation.navigate('Review', { editId: record.id })} />
+              <Action label="Excluir" onPress={remove} danger />
+            </View>
+          )}
         </View>
       )}
     </SafeAreaView>
