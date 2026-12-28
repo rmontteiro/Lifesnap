@@ -85,9 +85,9 @@
 </table></div>
 <p>Também mantemos totais mensais de uso da IA por tipo de registro, sem identificar pessoas e sem conteúdo.</p>
 <p>Os membros ativos da família veem o seu nome e os compromissos compartilhados, e podem marcá-los como feitos ou reagendá-los. Seu e-mail não aparece para eles. O compartilhamento vem desligado em cada registro. Do convite, guardamos só um código derivado (hash), que vale por 48 horas.</p>
-<p>Registros preenchidos à mão não são enviados ao servidor, a menos que você os compartilhe com a família. Nunca é enviado o campo “Informações complementares” de qualquer registro. Observações também não, a menos que você peça ajuda da IA para escrevê-las. Nesse caso, seguem o texto ou o áudio da observação e o título, a data e o horário do compromisso, com as mesmas regras do conteúdo de um registro.</p>
+<p>Registros preenchidos à mão não são enviados ao servidor, a menos que você os compartilhe com a família. O texto do campo “Informações complementares” não é enviado; a IA pode sugerir esse texto, como o link de uma reunião, ao ler um registro que você enviou. Observações também não, a menos que você peça ajuda da IA para escrevê-las. Nesse caso, seguem o texto ou o áudio da observação e o título, a data e o horário do compromisso, com as mesmas regras do conteúdo de um registro.</p>
 <h2>4. Como funciona a leitura por IA</h2>
-<p>Antes do primeiro envio, o aplicativo pede sua autorização. Depois disso, ao registrar por foto, áudio, arquivo ou texto, o conteúdo segue por conexão criptografada até o nosso servidor, no Google Cloud. O servidor o repassa à API Gemini, do Google, que devolve uma sugestão de título, categoria, data, valor, responsável e ação.</p>
+<p>Antes do primeiro envio, o aplicativo pede sua autorização. Depois disso, ao registrar por foto, áudio, arquivo ou texto, o conteúdo segue por conexão criptografada até o nosso servidor, no Google Cloud. O servidor o repassa à API Gemini, do Google, que devolve uma sugestão de título, categoria, data, horário, local, valor, responsável, ação e dados para participar do compromisso, como link e senha de uma reunião.</p>
 <ul>
 <li><strong>Você decide.</strong> A IA apenas sugere. Nada entra na agenda antes de você revisar e salvar.</li>
 <li><strong>Sem armazenamento por nós.</strong> O conteúdo e a sugestão existem no servidor só durante a leitura.</li>

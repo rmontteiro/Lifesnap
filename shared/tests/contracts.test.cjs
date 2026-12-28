@@ -64,3 +64,14 @@ test('the place is optional and any part can come alone', () => {
   assert.equal(canConfirm(doubtful, ['amountMinor']), false);
   assert.equal(canConfirm(doubtful, ['amountMinor', 'location.city']), true);
 });
+test('additional information is optional, and a doubtful one must be reviewed', () => {
+  const { highUncertaintyFields } = require('../dist/index.js');
+  const info = (value, uncertainty) => ({ ...sample, additionalInfo: { text: { value, uncertainty } } });
+  assert.equal(isExtractionV1(info('Senha: 1234', 'low')), true);
+  assert.equal(isExtractionV1({ ...sample, additionalInfo: 'Senha: 1234' }), false);
+  assert.deepEqual(highUncertaintyFields(info('Senha: 1234', 'low')), ['amountMinor']);
+  const doubtful = info('Senha: 1234', 'high');
+  assert.deepEqual(highUncertaintyFields(doubtful), ['additionalInfo', 'amountMinor']);
+  assert.equal(canConfirm(doubtful, ['amountMinor']), false);
+  assert.equal(canConfirm(doubtful, ['additionalInfo', 'amountMinor']), true);
+});

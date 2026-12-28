@@ -52,6 +52,8 @@ interface ExtractionV1 {
  action: Field<string>;
  // Ausente sem local e em extrações antigas. Cada parte é opcional; address = endereço ou nome do lugar.
  location?: Partial<Record<'address' | 'neighborhood' | 'city' | 'state' | 'country', Field<string>>>;
+ // Link da reunião, senha, sala etc., um item por linha. Ausente quando não há e em extrações antigas.
+ additionalInfo?: { text: Field<string> };
 }
 ```
 Validar esquema em runtime, datas reais, inteiros não negativos e moeda ISO; missing implica null; incerteza é indicação heurística, não probabilidade calibrada. Responsável efetivo selecionado entre membros ativos, nunca inferido como UID. Campos ausentes não inventados. Confirmação exige título e data válidos, revisão explícita de campos incertos, transação que cria evento e muda estado; repetição retorna evento existente. Não gerar instruções médicas. Extração com chave idempotente por documento, lease de processamento e tentativas limitadas; não prometer exatamente uma chamada externa em caso de falha ambígua.

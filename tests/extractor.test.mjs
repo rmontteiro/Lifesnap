@@ -113,3 +113,17 @@ test('the place keeps only the parts that were read, and is absent when there is
     assert.equal('location' in y, false);
   }
 });
+
+test('meeting access info keeps one item per line and links are never cut', async () => {
+  const link = `Link da reunião: https://teams.microsoft.com/l/meetup-join/${'a'.repeat(400)}`;
+  const calls = [];
+  const meeting = value => ({ ...goodBill, additionalInfo: { value, uncertainty: 'low' } });
+  const x = await extractWithGemini(fakeClient(JSON.stringify(meeting(` ${link}\n\n Senha:  1234 `)), calls), 'm', { kind: 'text', text: 'x' }, '2026-12-28');
+  assert.ok(isExtractionV1(x));
+  assert.deepEqual(x.additionalInfo, { text: { value: `${link}\nSenha: 1234`, uncertainty: 'low' } });
+  assert.ok(calls[0].config.responseJsonSchema.required.includes('additionalInfo'));
+  assert.equal(normalizeExtraction(meeting(`https://x.com/${'a'.repeat(3000)}\nSala 3`)).additionalInfo.text.value, 'Sala 3');
+  for (const additionalInfo of [undefined, null, 'Sala 3', { value: null, uncertainty: 'missing' }, { value: ' ', uncertainty: 'low' }]) {
+    assert.equal('additionalInfo' in normalizeExtraction({ ...goodBill, additionalInfo }), false);
+  }
+});

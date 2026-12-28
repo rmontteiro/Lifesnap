@@ -12,6 +12,7 @@ jest.mock('../src/capture/nativeCapture', () => ({
 jest.mock('../src/api', () => ({ api: { organizeNote: jest.fn() } }));
 import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Linking } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { addDays, toDateIso } from '../src/agenda/agendaLogic';
 import { api } from '../src/api';
@@ -71,10 +72,23 @@ test('additional information is shown only in the records that have it', async (
     { id: 'r2', title: 'Antigo', dueDate: nextWeek, source: 'text' },
   ]));
   const withInfo = await render(<DetailScreen route={{ params: { id: 'r1' } }} navigation={{ navigate: jest.fn() }} />);
-  expect(texts(withInfo)).toContain('Portão azul');
+  expect(JSON.stringify(withInfo.toJSON())).toContain('Portão azul');
   const old = await render(<DetailScreen route={{ params: { id: 'r2' } }} navigation={{ navigate: jest.fn() }} />);
   expect(texts(old)).not.toContain('Informações complementares');
   await act(async () => { withInfo.unmount(); old.unmount(); });
+});
+
+test('the meeting link opens from the record', async () => {
+  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  await AsyncStorage.setItem('lifesnap.records.v1', JSON.stringify([
+    { id: 'r1', title: 'Reunião', dueDate: nextWeek, source: 'photo', additionalInfo: 'Link da reunião: https://meet.google.com/abc-defg-hij\nSenha: 1234' },
+  ]));
+  const r = await render(<DetailScreen route={{ params: { id: 'r1' } }} navigation={{ navigate: jest.fn() }} />);
+  const link = r.root.findAll(n => n.props.accessibilityRole === 'link' && typeof n.props.onPress === 'function')[0];
+  await act(async () => { link.props.onPress(); });
+  expect(openURL).toHaveBeenCalledWith('https://meet.google.com/abc-defg-hij');
+  await act(async () => { r.unmount(); });
+  openURL.mockRestore();
 });
 
 test('a record already done has nothing to reschedule', async () => {

@@ -222,6 +222,22 @@ test('additional information starts empty after the AI reading, is optional, and
   await act(async () => { r.unmount(); });
 });
 
+test('the meeting link the AI read is suggested, checked when doubtful, and saved', async () => {
+  const info = 'Link da reunião: https://meet.google.com/abc-defg-hij\nSenha: 1234';
+  (api.analyzeRecord as jest.Mock).mockResolvedValueOnce({ extraction: { ...dentist, additionalInfo: { text: { value: info, uncertainty: 'high' } } } });
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { r = ReactTestRenderer.create(<ReviewScreen route={textRoute('rec-14')} navigation={{ navigate: jest.fn() }} />); });
+  expect(field(r, 'Informações complementares').props.value).toBe(info);
+  expect(texts(r)).toContain('Confira os campos em amarelo: Informações complementares.');
+  expect(saveButton(r).props.disabled).toBe(true);
+  const check = r.root.findAll(n => n.props.accessibilityLabel === 'Está certo' && typeof n.props.onPress === 'function')[0];
+  await act(async () => { check.props.onPress(); });
+  expect(saveButton(r).props.disabled).toBe(false);
+  await act(async () => { await saveButton(r).props.onPress(); });
+  expect(saveConfirmedRecord).toHaveBeenCalledWith(expect.objectContaining({ additionalInfo: info }));
+  await act(async () => { r.unmount(); });
+});
+
 test('editing a record shows and keeps its additional information', async () => {
   const old = await getLocalRecord('rec-9');
   (getLocalRecord as jest.Mock).mockResolvedValueOnce({ ...old, additionalInfo: 'Portão azul' });
@@ -296,11 +312,11 @@ describe('account without a plan', () => {
     await act(async () => { press(r, 'Tentar de novo com a IA'); });
     expect(api.analyzeRecord).toHaveBeenCalledTimes(1);
     expect(alert).toHaveBeenCalledWith('Ler com a IA de novo?', expect.any(String), expect.any(Array));
-    (api.analyzeRecord as jest.Mock).mockResolvedValueOnce(answer);
+    (api.analyzeRecord as jest.Mock).mockResolvedValueOnce({ ...answer, extraction: { ...answer.extraction, additionalInfo: { text: low('Sala 3') } } });
     await act(async () => { alert.mock.calls[0][2]![1].onPress!(); });
     expect(api.analyzeRecord).toHaveBeenCalledTimes(2);
-    // The AI has nothing to put in this field, so the reading keeps it.
-    expect(field(r, 'Informações complementares').props.value).toBe('Portão azul');
+    // The suggestion goes below what was typed.
+    expect(field(r, 'Informações complementares').props.value).toBe('Portão azul\nSala 3');
     await act(async () => { r.unmount(); });
     alert.mockRestore();
   });
