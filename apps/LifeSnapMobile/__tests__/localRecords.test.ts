@@ -44,3 +44,10 @@ test('a record keeps its time and reminder, can be marked done and put back afte
   await restoreLocalRecord(before);
   expect(await getLocalRecord('r9')).toEqual(before);
 });
+
+test('the place is saved with only the filled parts; without one the record is still valid', async () => {
+  const base = { source: 'text' as const, reviewedUncertainFields: ['amountMinor'], assigneeUid: 'u1', confirmedBy: 'u1' };
+  const withPlace = await saveConfirmedRecord({ ...base, id: 'p1', extraction: { ...extraction, location: { address: { value: 'Praia de Taparica', uncertainty: 'low' } } } });
+  expect(withPlace.location).toEqual({ address: 'Praia de Taparica' });
+  expect((await saveConfirmedRecord({ ...base, id: 'p2', extraction })).location).toBeNull();
+});

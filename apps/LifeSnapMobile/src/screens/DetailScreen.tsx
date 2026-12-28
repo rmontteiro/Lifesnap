@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { categoryLabel, formatAmount, isTime, shortDateLabel } from '../agenda/agendaLogic';
+import { categoryLabel, formatAmount, isTime, locationLabel, shortDateLabel } from '../agenda/agendaLogic';
 import { deleteLocalRecord, getLocalRecord, setRecordDone, type LocalRecord } from '../records/localRecords';
 import { REMINDER_OPTIONS, reminderTime } from '../reminders/reminderLogic';
 import { recordsChanged } from '../sync/recordsChanged';
@@ -62,6 +62,7 @@ export default function DetailScreen({ route, navigation }: any) {
 
   const rows: Array<[string, string | null]> = [
     ['Quando', `${shortDateLabel(record.dueDate, new Date())}${isTime(record.dueTime) ? ` às ${record.dueTime}` : ' · dia inteiro'}`],
+    ['Local', locationLabel(record.location)],
     ['O que fazer', record.action],
     ['Valor', formatAmount(record.amountMinor, record.currency)],
     ['Categoria', categoryLabel(record.category)],

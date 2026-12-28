@@ -5,6 +5,8 @@
  * feature: daily / weekly / biweekly / monthly views over a cursor date.
  */
 
+import { LOCATION_PARTS, type RecordLocation } from '@lifesnap/shared';
+
 export type Lapso = 'daily' | 'weekly' | 'biweekly' | 'monthly';
 
 export interface AgendaEvent {
@@ -25,6 +27,7 @@ export interface AgendaEvent {
   /** Already done (bill paid, appointment attended). */
   done?: boolean;
   assigneeUid?: string | null;
+  location?: RecordLocation | null;
 }
 
 export const LAPSO_OPTIONS: Array<{ value: Lapso; label: string }> = [
@@ -221,6 +224,7 @@ export interface AgendaRecordInput {
   dueTime?: string | null;
   done?: boolean;
   assigneeUid?: string | null;
+  location?: RecordLocation | null;
 }
 
 /** Turns the confirmed records saved on the phone into agenda events. */
@@ -241,6 +245,7 @@ export function recordsToAgendaEvents(records: AgendaRecordInput[]): { dated: Ag
       time: isTime(r.dueTime) ? r.dueTime : null,
       done: !!r.done,
       assigneeUid: r.assigneeUid ?? null,
+      location: r.location ?? null,
     };
     if (/^\d{4}-\d{2}-\d{2}$/.test(ev.date) && !Number.isNaN(fromDateIso(ev.date).getTime())) dated.push(ev);
     else undated.push(ev);
@@ -264,6 +269,19 @@ const CATEGORY_LABELS: Record<string, string> = {
 export function categoryLabel(category?: string | null): string | null {
   if (!category) return null;
   return CATEGORY_LABELS[category] ?? category;
+}
+
+/** "Praia de Taparica, Vila Velha, ES": the filled parts, without repeating one already in the address. */
+export function locationLabel(location?: RecordLocation | null): string | null {
+  const parts: string[] = [];
+  const seen = new Set<string>();
+  for (const part of LOCATION_PARTS) {
+    const value = location?.[part]?.trim();
+    if (!value || seen.has(value.toLowerCase())) continue;
+    parts.push(value);
+    for (const piece of [value, ...value.split(/,|\s[-–]\s|\//)]) seen.add(piece.trim().toLowerCase());
+  }
+  return parts.length > 0 ? parts.join(', ') : null;
 }
 
 /** "R$ 120,50" from an amount in cents. */
