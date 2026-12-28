@@ -24,6 +24,14 @@ test('a confirmed record is stored on the phone, newest first, and can be delete
   expect((await listLocalRecords()).map(r => r.id)).toEqual(['r1']);
 });
 
+test('additional information is trimmed, replaced on edit, and absent when empty', async () => {
+  const base = { id: 'i1', source: 'text' as const, extraction, reviewedUncertainFields: ['amountMinor'], assigneeUid: 'u1', confirmedBy: 'u1' };
+  expect((await saveConfirmedRecord({ ...base, additionalInfo: ' Portão azul\nFalar com a Rita ' })).additionalInfo).toBe('Portão azul\nFalar com a Rita');
+  expect((await saveConfirmedRecord({ ...base, additionalInfo: 'Portão verde' })).additionalInfo).toBe('Portão verde');
+  expect(await saveConfirmedRecord({ ...base, additionalInfo: '  ' })).not.toHaveProperty('additionalInfo');
+  expect(await saveConfirmedRecord(base)).not.toHaveProperty('additionalInfo');
+});
+
 test('uncertain fields must be reviewed before saving', async () => {
   await expect(saveConfirmedRecord({ id: 'x', source: 'text', extraction, reviewedUncertainFields: [], assigneeUid: 'u', confirmedBy: 'u' }))
     .rejects.toThrow(/Revise/);

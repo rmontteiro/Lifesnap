@@ -209,6 +209,29 @@ test('editing a record keeps its place', async () => {
   await act(async () => { r.unmount(); });
 });
 
+test('additional information starts empty after the AI reading, is optional, and is saved when typed', async () => {
+  (api.analyzeRecord as jest.Mock).mockResolvedValueOnce({ extraction: dentist });
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { r = ReactTestRenderer.create(<ReviewScreen route={textRoute('rec-13')} navigation={{ navigate: jest.fn() }} />); });
+  expect(field(r, 'Informações complementares').props.value).toBe('');
+  expect(saveButton(r).props.disabled).toBe(false);
+  await act(async () => { field(r, 'Informações complementares').props.onChangeText('Portão azul'); });
+  await act(async () => { await saveButton(r).props.onPress(); });
+  expect(saveConfirmedRecord).toHaveBeenCalledWith(expect.objectContaining({ additionalInfo: 'Portão azul' }));
+  await act(async () => { r.unmount(); });
+});
+
+test('editing a record shows and keeps its additional information', async () => {
+  const old = await getLocalRecord('rec-9');
+  (getLocalRecord as jest.Mock).mockResolvedValueOnce({ ...old, additionalInfo: 'Portão azul' });
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { r = ReactTestRenderer.create(<ReviewScreen route={{ params: { editId: 'rec-9' } }} navigation={{ navigate: jest.fn() }} />); });
+  expect(field(r, 'Informações complementares').props.value).toBe('Portão azul');
+  await act(async () => { await saveButton(r).props.onPress(); });
+  expect(saveConfirmedRecord).toHaveBeenCalledWith(expect.objectContaining({ additionalInfo: 'Portão azul' }));
+  await act(async () => { r.unmount(); });
+});
+
 test('leaving asks first once something was typed, and never after saving', async () => {
   const navigation = { navigate: jest.fn(() => expect(leavingIsBlocked()).toBe(false)) };
   let r!: ReactTestRenderer.ReactTestRenderer;
@@ -266,6 +289,7 @@ describe('account without a plan', () => {
     const { r, focus } = await open();
     const title = r.root.findAll(n => n.props.accessibilityLabel === 'Título' && typeof n.props.onChangeText === 'function')[0];
     await act(async () => { title.props.onChangeText('Meu título'); });
+    await act(async () => { field(r, 'Informações complementares').props.onChangeText('Portão azul'); });
     await act(async () => { press(r, 'Ver planos ou usar código'); });
     await act(async () => { focus.current(); });
     await act(async () => { press(r, 'Tentar de novo com a IA'); });
@@ -274,6 +298,8 @@ describe('account without a plan', () => {
     (api.analyzeRecord as jest.Mock).mockResolvedValueOnce(answer);
     await act(async () => { alert.mock.calls[0][2]![1].onPress!(); });
     expect(api.analyzeRecord).toHaveBeenCalledTimes(2);
+    // The AI has nothing to put in this field, so the reading keeps it.
+    expect(field(r, 'Informações complementares').props.value).toBe('Portão azul');
     await act(async () => { r.unmount(); });
     alert.mockRestore();
   });

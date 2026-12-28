@@ -82,6 +82,8 @@ export default function ReviewScreen({ route, navigation }: any) {
   const [members, setMembers] = useState<DemoMember[]>([]);
   const [assigneeUid, setAssigneeUid] = useState<string | null>(null);
   const [reminder, setReminder] = useState<ReminderOption>('default');
+  /** Only the person writes here; the AI never fills it. */
+  const [additionalInfo, setAdditionalInfo] = useState('');
   const [existing, setExisting] = useState<LocalRecord | null>(null);
   const [amountText, setAmountText] = useState('');
   const [showDetails, setShowDetails] = useState(false);
@@ -157,6 +159,8 @@ export default function ReviewScreen({ route, navigation }: any) {
       setAmountText(amountInput(result.amountMinor.value));
       setAssigneeUid(saved?.assigneeUid ?? mems[0]?.uid ?? null);
       setReminder(saved?.reminder ?? 'default');
+      // Reading with the AI again keeps what was typed here, since the AI has nothing to put in its place.
+      if (saved) setAdditionalInfo(saved.additionalInfo ?? '');
       setShowDetails(highUncertaintyFields(result).some((f) => DETAIL_FIELDS.includes(f)));
       setShowArea(AREA_PARTS.some((part) => !!result.location?.[part]?.value));
       setLoading(false);
@@ -169,9 +173,10 @@ export default function ReviewScreen({ route, navigation }: any) {
   const retryAi = useCallback(() => {
     setLoading(true);
     setAiNote(null);
-    setEdited(false);
+    // What is written in "Informações complementares" stays, so leaving still has to ask first.
+    setEdited(additionalInfo.trim() !== '');
     setAttempt((n) => n + 1);
-  }, []);
+  }, [additionalInfo]);
 
   const onRetryAi = () => {
     if (!edited) {
@@ -293,6 +298,7 @@ export default function ReviewScreen({ route, navigation }: any) {
           confirmedBy: uid,
           dueTime,
           reminder,
+          additionalInfo,
           done: existing?.done ?? false,
         });
         recordsChanged();
@@ -405,6 +411,20 @@ export default function ReviewScreen({ route, navigation }: any) {
             </Pressable>
           ))}
         </View>
+
+        <Text style={styles.label}>Informações complementares (opcional)</Text>
+        <TextInput
+          style={[styles.input, styles.multiline]}
+          value={additionalInfo}
+          onChangeText={(v) => {
+            setEdited(true);
+            setAdditionalInfo(v);
+          }}
+          placeholder="O que mais for importante e não couber nos outros campos"
+          placeholderTextColor={colors.placeholder}
+          accessibilityLabel="Informações complementares"
+          multiline
+        />
 
         <Pressable style={styles.moreBtn} onPress={() => setShowDetails(!showDetails)} accessibilityRole="button">
           <Text style={styles.moreText}>{showDetails ? 'Menos detalhes ▲' : 'Mais detalhes (categoria, valor, responsável) ▼'}</Text>
@@ -530,6 +550,7 @@ const styles = StyleSheet.create({
   memberChip: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   memberDot: { width: 10, height: 10, borderRadius: 5 },
   input: { backgroundColor: colors.surface, borderRadius: 10, color: colors.text, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
+  multiline: { minHeight: 96, textAlignVertical: 'top' },
   area: { gap: 8, marginTop: 8 },
   areaBtn: { minHeight: 44, justifyContent: 'center' },
   moreBtn: { marginTop: 20, paddingVertical: 10 },
