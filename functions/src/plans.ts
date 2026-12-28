@@ -22,11 +22,14 @@ export interface PlanDefinition {
   includedMembers?: number;
 }
 
+/** People (owner included) covered by the Família plan before add-ons. */
+export const FAMILY_INCLUDED_MEMBERS = 4;
+
 export const PLANS: Record<string, PlanDefinition> = {
   lifesnap_basic: { id: 'basic', productId: 'lifesnap_basic', monthlyQuota: 100 },
   lifesnap_pleno: { id: 'pleno', productId: 'lifesnap_pleno', monthlyQuota: 300 },
   lifesnap_gold: { id: 'gold', productId: 'lifesnap_gold', monthlyQuota: 750 },
-  lifesnap_familia: { id: 'familia', productId: 'lifesnap_familia', monthlyQuota: 750, includedMembers: 4 }
+  lifesnap_familia: { id: 'familia', productId: 'lifesnap_familia', monthlyQuota: 750, includedMembers: FAMILY_INCLUDED_MEMBERS }
 };
 
 export const FAMILY_EXTRA_MEMBER_PRODUCT = 'lifesnap_familia_membro';

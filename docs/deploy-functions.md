@@ -82,8 +82,8 @@ firebase deploy --only functions,firestore,storage,hosting
 firebase functions:list
 ```
 
-Deve listar `analyzeRecord`, `getSubscriptionStatus`, `redeemReviewerAccess`, `verifyPlaySubscription`, `deleteMyAccount` e as
-demais. No app: Assinatura › **Tenho um código de acesso** › digite o código do passo 5. Depois registre algo
+Deve listar `analyzeRecord`, `getSubscriptionStatus`, `redeemReviewerAccess`, `verifyPlaySubscription`, `deleteMyAccount`, as da
+família (`getMyFamily`, `createFamilyInvite`, `acceptFamilyInvite`…) e as demais. No app: Assinatura › **Tenho um código de acesso** › digite o código do passo 5. Depois registre algo
 por foto, áudio ou texto: a IA deve preencher os campos.
 
 ## Problemas comuns

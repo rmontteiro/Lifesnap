@@ -1,6 +1,7 @@
 import { httpsCallable } from 'firebase/functions';
 import { getFirebaseFunctions, ensureSignedIn } from './firebase';
-import type { Category, ConfirmedEventV1, ExtractionV1 } from '@lifesnap/shared';
+import type { Category, ConfirmedEventV1, ExtractionV1, RecordLocation } from '@lifesnap/shared';
+import { readFamilyState } from './family/familyStore';
 
 export interface DemoDocument {
   id: string;
@@ -13,6 +14,48 @@ export interface DemoMember {
   uid: string;
   role: 'owner' | 'member';
   displayName: string | null;
+}
+
+export interface FamilyInvite {
+  id: string;
+  expiresAt: number;
+}
+
+export interface FamilyInfo {
+  fid: string;
+  role: 'owner' | 'member';
+  /** People the owner's plan covers; 0 when the plan is not active. */
+  maxMembers: number;
+  /** Members use the AI allowance of the owner's plan. */
+  sharedAi: boolean;
+  members: DemoMember[];
+  /** Invites not used yet, only for the owner. Never with the code. */
+  invites: FamilyInvite[];
+}
+
+/** What is sent to the family about one record. */
+export interface FamilyEventInput {
+  title: string;
+  category: Category | null;
+  dueDate: string;
+  dueTime: string | null;
+  timezone: string;
+  amountMinor: number | null;
+  currency: string | null;
+  assigneeUid: string | null;
+  assigneeHint: string | null;
+  action: string | null;
+  location: RecordLocation | null;
+  done: boolean;
+}
+
+export interface FamilyEvent extends FamilyEventInput {
+  id: string;
+  recordId: string;
+  sharedBy: string;
+  /** Goes up at each change. */
+  rev: number;
+  updatedAt: number;
 }
 
 // Family id used by the mobile demo client. The emulator seed script creates
@@ -57,13 +100,18 @@ export interface SubscriptionStatus {
 
 export { isSubscriptionRequired } from './serverErrors';
 
+/** Tells the server which family the person is in, so members use the allowance of the Família plan. */
+async function withFamily(data: object): Promise<Record<string, unknown>> {
+  const fid = (await readFamilyState())?.info?.fid;
+  return fid ? { ...data, fid } : { ...data };
+}
+
 export const api = {
   // Server-side AI for every kind of record. The result comes back to the phone, which stores it locally.
-  analyzeRecord: (record: RecordForAnalysis) =>
-    call<{ kind: string; extraction: ExtractionV1 }>('analyzeRecord', record as unknown as Record<string, unknown>),
+  analyzeRecord: async (record: RecordForAnalysis) =>
+    call<{ kind: string; extraction: ExtractionV1 }>('analyzeRecord', await withFamily(record)),
   // Suggests the text of a note. `note` is null when the AI understood nothing. Nothing is stored on the server.
-  organizeNote: (draft: NoteDraft) =>
-    call<{ note: string | null }>('organizeNote', draft as unknown as Record<string, unknown>),
+  organizeNote: async (draft: NoteDraft) => call<{ note: string | null }>('organizeNote', await withFamily(draft)),
   getSubscriptionStatus: () => call<SubscriptionStatus>('getSubscriptionStatus', {}),
   // Send the Google Play purchase token after buying (or when restoring purchases).
   verifyPlaySubscription: (purchaseToken: string) =>
@@ -76,6 +124,21 @@ export const api = {
     call<Omit<SubscriptionStatus, 'required'>>('redeemReviewerAccess', { code }),
   // Erases the account and its data on the server. Records on the phone are not touched.
   deleteMyAccount: () => call<{ deleted: boolean }>('deleteMyAccount', { confirm: true }),
+  // The caller's family, its members and shared items (null when the person is in none).
+  getMyFamily: () =>
+    call<{ family: FamilyInfo | null; canCreate: boolean; events: FamilyEvent[]; eventsSince: string | null }>('getMyFamily', {}),
+  // The first invite also creates the family. The code comes only in this answer.
+  createFamilyInvite: () => call<{ inviteId: string; code: string; expiresAt: number }>('createFamilyInvite', {}),
+  revokeFamilyInvite: (inviteId: string) => call<{ revoked: boolean }>('revokeFamilyInvite', { inviteId }),
+  acceptFamilyInvite: (code: string) => call<{ fid: string }>('acceptFamilyInvite', { code }),
+  removeFamilyMember: (uid: string) => call<{ removed: boolean }>('removeFamilyMember', { uid }),
+  // For the owner, this ends the family for everybody.
+  leaveFamily: () => call<{ left: boolean }>('leaveFamily', { confirm: true }),
+  saveFamilyEvent: (recordId: string, event: FamilyEventInput) =>
+    call<{ eventId: string; rev: number }>('saveFamilyEvent', { recordId, event }),
+  updateFamilyEvent: (eventId: string, changes: { done?: boolean; dueDate?: string; dueTime?: string | null }) =>
+    call<{ rev: number }>('updateFamilyEvent', { eventId, changes }),
+  deleteFamilyEvent: (eventId: string) => call<{ deleted: boolean }>('deleteFamilyEvent', { eventId }),
   // With `text`, Gemini reads the typed document; without it, the backend reads the uploaded
   // file at families/{fid}/documents/{did}/original (or returns empty fields to fill by hand).
   extractDemo: (did: string, text?: string) =>
@@ -97,8 +160,6 @@ export const api = {
     ),
   listDocuments: () =>
     call<{ documents: DemoDocument[] }>('listDemoDocuments', { fid: DEMO_FAMILY_ID }),
-  listMembers: () =>
-    call<{ members: DemoMember[] }>('listDemoMembers', { fid: DEMO_FAMILY_ID }),
 };
 
 export type { Category, ExtractionV1 };

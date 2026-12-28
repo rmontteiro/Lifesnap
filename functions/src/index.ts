@@ -12,6 +12,7 @@ import { onMessagePublished } from 'firebase-functions/v2/pubsub';
 import { GoogleAuth } from 'google-auth-library';
 import { ANDROID_PUBLISHER_SCOPE, CreditPurchaseError, PlayApiError, ReviewerCodeError, creditsDocPath, verifyAndGrantCredits, createPlayApi, isEntitlementActive, redeemReviewerCode, refreshFromNotification, subscriptionDocPath, verifyAndStore, type PlayApi } from './billing';
 import { deleteAccountData } from './account';
+import { FamilyError, acceptInvite, createInvite, deleteEvent, leaveFamily as leaveFamilyOf, readFamily, removeMember, revokeInvite, saveEvent, updateEvent, type FamilyFailure } from './family';
 import { InvalidRecordError, parseRecordInput, quotaDay } from './analyze';
 import { organizeNoteWithGemini, parseNoteInput } from './note';
 import { CREDIT_PRODUCTS, SUBSCRIPTION_PRODUCT_IDS, quotaMonth } from './plans';
@@ -332,6 +333,75 @@ export const deleteMyAccount = onCall(async request => {
   if (!uid) throw new HttpsError('unauthenticated', 'Authentication required.');
   if (request.data?.confirm !== true) throw new HttpsError('invalid-argument', 'Confirmation is required.');
   await deleteAccountData({ db, uid, deleteLogin: id => getAuth().deleteUser(id) });
+  return { deleted: true };
+});
+
+// ---------------------------------------------------------------------------
+// Family: invites, members and shared items (see family.ts). The family always comes from the
+// caller's own membership, never from an id sent by the phone.
+// ---------------------------------------------------------------------------
+const familyErrors: Record<FamilyFailure, [ConstructorParameters<typeof HttpsError>[0], string]> = {
+  'family-plan-required': ['permission-denied', 'The family owner needs an active family plan.'],
+  'family-full': ['permission-denied', quotaMessages['family-full']],
+  'owner-only': ['permission-denied', 'Only the family owner can do this.'],
+  'already-in-family': ['failed-precondition', 'This account is already in a family.'],
+  'not-in-family': ['permission-denied', 'This account is not in a family.'],
+  'invite-invalid': ['not-found', 'Invalid invite code.'],
+  'invite-used': ['failed-precondition', 'This invite was already used.'],
+  'invite-expired': ['failed-precondition', 'This invite has expired.'],
+  'too-many-attempts': ['resource-exhausted', 'Too many attempts. Try again tomorrow.'],
+  'member-not-found': ['not-found', 'Member not found.'],
+  'event-invalid': ['invalid-argument', 'Invalid item.'],
+  'event-not-found': ['not-found', 'Item not found.'],
+  'too-many-events': ['resource-exhausted', 'This family has too many shared items.']
+};
+
+/** A signed-in callable whose refusals reach the app as `details.reason`. */
+const familyCall = <T>(run: (uid: string, data: Record<string, unknown>, name: unknown) => Promise<T>) =>
+  onCall({ maxInstances: 10 }, async request => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError('unauthenticated', 'Authentication required.');
+    try {
+      return await run(uid, (request.data ?? {}) as Record<string, unknown>, request.auth?.token?.name);
+    } catch (error) {
+      if (!(error instanceof FamilyError)) throw error;
+      const [code, message] = familyErrors[error.reason];
+      throw new HttpsError(code, message, { reason: error.reason });
+    }
+  });
+
+export const getMyFamily = familyCall(uid => readFamily({ db, uid, billingEnforced: billingEnforced() }));
+
+/** Returns the invite code. It is shown once: the server keeps only its hash. */
+export const createFamilyInvite = familyCall((uid, _data, displayName) =>
+  createInvite({ db, uid, displayName, billingEnforced: billingEnforced() }));
+
+export const revokeFamilyInvite = familyCall(async (uid, data) => {
+  await revokeInvite({ db, uid, inviteId: data.inviteId });
+  return { revoked: true };
+});
+
+export const acceptFamilyInvite = familyCall((uid, data, displayName) =>
+  acceptInvite({ db, uid, displayName, code: data.code, day: quotaDay(Date.now()), billingEnforced: billingEnforced() }));
+
+export const removeFamilyMember = familyCall(async (uid, data) => {
+  await removeMember({ db, uid, memberUid: data.uid });
+  return { removed: true };
+});
+
+/** A member leaves; the owner ends the family. `confirm: true` avoids an accidental call. */
+export const leaveFamily = familyCall(async (uid, data) => {
+  if (data.confirm !== true) throw new HttpsError('invalid-argument', 'Confirmation is required.');
+  await leaveFamilyOf({ db, uid });
+  return { left: true };
+});
+
+export const saveFamilyEvent = familyCall((uid, data) => saveEvent({ db, uid, recordId: data.recordId, event: data.event }));
+
+export const updateFamilyEvent = familyCall((uid, data) => updateEvent({ db, uid, eventId: data.eventId, changes: data.changes }));
+
+export const deleteFamilyEvent = familyCall(async (uid, data) => {
+  await deleteEvent({ db, uid, eventId: data.eventId });
   return { deleted: true };
 });
 

@@ -2,9 +2,8 @@ import { api } from '../api';
 import { getFirebaseAuth } from '../firebase';
 import { leaveDeletedAccount } from '../auth/googleAccount';
 import { clearBackupState } from '../drive/recordBackup';
+import { forgetFamily } from '../family/familySync';
 import { clearLocalRecords } from '../records/localRecords';
-import { rescheduleReminders } from '../reminders/reminders';
-import { refreshWidget } from '../widget/widgetTask';
 import { withdrawAiConsent } from './consent';
 
 /**
@@ -18,8 +17,8 @@ export async function deleteAccount(uid: string, options: { eraseRecords: boolea
   await clearBackupState();
   if (options.eraseRecords) {
     await clearLocalRecords();
-    await rescheduleReminders().catch(() => undefined);
-    await refreshWidget().catch(() => undefined);
   }
+  // Also rebuilds the reminders and the widget.
+  await forgetFamily();
   await leaveDeletedAccount(getFirebaseAuth());
 }

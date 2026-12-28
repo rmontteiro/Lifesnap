@@ -59,6 +59,8 @@ Play Console; o servidor conhece apenas as cotas (`functions/src/plans.ts`).
 - Quando a cota do mês acaba, o servidor usa os créditos avulsos; sem créditos, recusa com `monthly-limit`.
 - Família: membros ativos de `families/{fid}` usam a cota do dono quando o app envia `fid` no `analyzeRecord`.
   Se a família tiver mais membros ativos do que o plano cobre, o servidor recusa com `family-full`.
+  Os convites estão em `docs/technical-contracts.md` (Família v1.0). O app ainda não oferece o plano: para pôr à venda, tire o filtro de
+  `SKUS_FOR_SALE` em `src/billing/playBilling.ts` depois de testar os convites em dois celulares.
 - Se a chamada à IA falhar, a análise é devolvida (cota ou crédito).
 - O servidor grava só a contagem de tokens por tipo de registro em `aiUsageStats/{mês}`, nunca o conteúdo,
   para medir o custo real por análise no painel.

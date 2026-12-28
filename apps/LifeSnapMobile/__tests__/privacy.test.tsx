@@ -10,7 +10,6 @@ jest.mock('../src/firebase', () => ({
 jest.mock('../src/api', () => ({
   api: {
     analyzeRecord: jest.fn().mockRejectedValue(new Error('offline')),
-    listMembers: jest.fn().mockResolvedValue({ members: [] }),
     deleteMyAccount: jest.fn().mockResolvedValue({ deleted: true }),
   },
 }));

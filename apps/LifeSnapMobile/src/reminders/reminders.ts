@@ -1,6 +1,7 @@
 import notifee, { AlarmType, AndroidImportance, AuthorizationStatus, TriggerType } from 'react-native-notify-kit';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { listLocalRecords, type LocalRecord } from '../records/localRecords';
+import { listAllRecords } from '../family/familyStore';
+import type { LocalRecord } from '../records/localRecords';
 import { reminderBody, reminderTime } from './reminderLogic';
 
 /**
@@ -35,7 +36,7 @@ export async function ensureNotificationPermission(): Promise<boolean> {
 /** Cancels every LifeSnap reminder and schedules them again from the saved records. Never throws. */
 export async function rescheduleReminders(now = new Date()): Promise<number> {
   try {
-    const records = await listLocalRecords();
+    const records = await listAllRecords();
     const plan = plannedReminders(records, now);
     const existing = (await notifee.getTriggerNotificationIds()).filter(id => id.startsWith(ID_PREFIX));
     if (existing.length > 0) await notifee.cancelTriggerNotifications(existing);
