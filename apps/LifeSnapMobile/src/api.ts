@@ -2,6 +2,7 @@ import { httpsCallable } from 'firebase/functions';
 import { getFirebaseFunctions, ensureSignedIn } from './firebase';
 import type { Category, ConfirmedEventV1, ExtractionV1, RecordLocation } from '@lifesnap/shared';
 import { readFamilyState } from './family/familyStore';
+import type { FamilyRole } from './family/roles';
 
 export interface DemoDocument {
   id: string;
@@ -12,24 +13,25 @@ export interface DemoDocument {
 
 export interface DemoMember {
   uid: string;
-  role: 'owner' | 'member';
+  role: FamilyRole;
   displayName: string | null;
 }
 
 export interface FamilyInvite {
   id: string;
+  role: FamilyRole;
   expiresAt: number;
 }
 
 export interface FamilyInfo {
   fid: string;
-  role: 'owner' | 'member';
+  role: FamilyRole;
   /** People the owner's plan covers; 0 when the plan is not active. */
   maxMembers: number;
   /** Members use the AI allowance of the owner's plan. */
   sharedAi: boolean;
   members: DemoMember[];
-  /** Invites not used yet, only for the owner. Never with the code. */
+  /** Invites not used yet, only for the owner and administrators. Never with the code. */
   invites: FamilyInvite[];
 }
 
@@ -49,6 +51,19 @@ export interface FamilyEventInput {
   done: boolean;
 }
 
+export interface FamilyComment {
+  id: string;
+  uid: string;
+  text: string;
+  at: number;
+}
+
+export interface FamilyChange {
+  uid: string;
+  action: 'shared' | 'edited' | 'rescheduled' | 'done' | 'undone';
+  at: number;
+}
+
 export interface FamilyEvent extends FamilyEventInput {
   id: string;
   recordId: string;
@@ -56,6 +71,9 @@ export interface FamilyEvent extends FamilyEventInput {
   /** Goes up at each change. */
   rev: number;
   updatedAt: number;
+  comments?: FamilyComment[];
+  /** Oldest first. */
+  history?: FamilyChange[];
 }
 
 // Family id used by the mobile demo client. The emulator seed script creates
@@ -128,7 +146,9 @@ export const api = {
   getMyFamily: () =>
     call<{ family: FamilyInfo | null; canCreate: boolean; events: FamilyEvent[]; eventsSince: string | null }>('getMyFamily', {}),
   // The first invite also creates the family. The code comes only in this answer.
-  createFamilyInvite: () => call<{ inviteId: string; code: string; expiresAt: number }>('createFamilyInvite', {}),
+  createFamilyInvite: (role: FamilyRole) =>
+    call<{ inviteId: string; code: string; expiresAt: number; role: FamilyRole }>('createFamilyInvite', { role }),
+  setFamilyMemberRole: (uid: string, role: FamilyRole) => call<{ role: FamilyRole }>('setFamilyMemberRole', { uid, role }),
   revokeFamilyInvite: (inviteId: string) => call<{ revoked: boolean }>('revokeFamilyInvite', { inviteId }),
   acceptFamilyInvite: (code: string) => call<{ fid: string }>('acceptFamilyInvite', { code }),
   removeFamilyMember: (uid: string) => call<{ removed: boolean }>('removeFamilyMember', { uid }),
@@ -136,9 +156,12 @@ export const api = {
   leaveFamily: () => call<{ left: boolean }>('leaveFamily', { confirm: true }),
   saveFamilyEvent: (recordId: string, event: FamilyEventInput) =>
     call<{ eventId: string; rev: number }>('saveFamilyEvent', { recordId, event }),
-  updateFamilyEvent: (eventId: string, changes: { done?: boolean; dueDate?: string; dueTime?: string | null }) =>
+  updateFamilyEvent: (eventId: string, changes: Partial<FamilyEventInput>) =>
     call<{ rev: number }>('updateFamilyEvent', { eventId, changes }),
   deleteFamilyEvent: (eventId: string) => call<{ deleted: boolean }>('deleteFamilyEvent', { eventId }),
+  addFamilyComment: (eventId: string, text: string) => call<{ commentId: string }>('addFamilyComment', { eventId, text }),
+  deleteFamilyComment: (eventId: string, commentId: string) =>
+    call<{ deleted: boolean }>('deleteFamilyComment', { eventId, commentId }),
   // With `text`, Gemini reads the typed document; without it, the backend reads the uploaded
   // file at families/{fid}/documents/{did}/original (or returns empty fields to fill by hand).
   extractDemo: (did: string, text?: string) =>

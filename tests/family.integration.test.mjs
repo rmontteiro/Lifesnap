@@ -43,7 +43,7 @@ after(async () => {
 });
 
 test('every family function requires sign-in, and items require a family', async () => {
-  for (const name of ['getMyFamily', 'createFamilyInvite', 'revokeFamilyInvite', 'acceptFamilyInvite', 'removeFamilyMember', 'leaveFamily', 'saveFamilyEvent', 'updateFamilyEvent', 'deleteFamilyEvent']) {
+  for (const name of ['getMyFamily', 'createFamilyInvite', 'revokeFamilyInvite', 'acceptFamilyInvite', 'removeFamilyMember', 'leaveFamily', 'saveFamilyEvent', 'updateFamilyEvent', 'deleteFamilyEvent', 'setFamilyMemberRole', 'addFamilyComment', 'deleteFamilyComment']) {
     await assert.rejects(call(name, null), { code: 'unauthenticated' }, name);
   }
   const uid = newUid();
@@ -70,7 +70,7 @@ test('the invite code is never stored, only its hash, and neither is any email',
   const everything = JSON.stringify([stored, (await db.doc(`families/${fid}`).get()).data(), (await db.doc(`families/${fid}/members/${member}`).get()).data()]);
   assert.equal(everything.includes(code) || everything.includes(code.replaceAll('-', '')) || everything.includes('segredo'), false);
   const seen = await call('getMyFamily', boss);
-  assert.deepEqual(seen.family.invites, [{ id: inviteId, expiresAt }]);
+  assert.deepEqual(seen.family.invites, [{ id: inviteId, role: 'editor', expiresAt }]);
   assert.deepEqual((await call('getMyFamily', member)).family.invites, []);
 });
 
@@ -85,7 +85,7 @@ test('a code typed in lower case, with spaces, adds an active member and is cons
   assert.equal(saved.consumedBy, member);
   assert.ok(saved.consumedAt);
   const mine = (await call('getMyFamily', member)).family;
-  assert.deepEqual([mine.role, mine.sharedAi, mine.members.map(m => [m.uid, m.role])], ['member', true, [[boss, 'owner'], [member, 'member']]]);
+  assert.deepEqual([mine.role, mine.sharedAi, mine.members.map(m => [m.uid, m.role])], ['editor', true, [[boss, 'owner'], [member, 'editor']]]);
   // Repeating after a lost answer works for the same person only.
   assert.deepEqual(await call('acceptFamilyInvite', member, { code }), { fid });
   await assert.rejects(call('acceptFamilyInvite', newUid(), { code }), reason('invite-used'));
@@ -128,14 +128,14 @@ test('the plan size counts members and pending invites, and is checked again whe
 test('members cannot invite, remove or cancel invites, and one person has one family', async () => {
   const { boss, member } = await pair();
   await plan(member);
-  await assert.rejects(invite(member), reason('owner-only'));
-  await assert.rejects(call('removeFamilyMember', member, { uid: boss }), reason('owner-only'));
+  await assert.rejects(invite(member), reason('role-not-allowed'));
+  await assert.rejects(call('removeFamilyMember', member, { uid: boss }), reason('role-not-allowed'));
   const pending = await invite(boss);
-  await assert.rejects(call('revokeFamilyInvite', member, { inviteId: pending.inviteId }), reason('owner-only'));
+  await assert.rejects(call('revokeFamilyInvite', member, { inviteId: pending.inviteId }), reason('role-not-allowed'));
   const other = await invite(await owner());
   await assert.rejects(call('acceptFamilyInvite', member, { code: other.code }), reason('already-in-family'));
   await assert.rejects(call('acceptFamilyInvite', boss, { code: other.code }), reason('already-in-family'));
-  await assert.rejects(call('removeFamilyMember', boss, { uid: boss }), reason('member-not-found'));
+  await assert.rejects(call('removeFamilyMember', boss, { uid: boss }), reason('role-not-allowed'));
 });
 
 test('members see and change shared items; other families cannot', async () => {
@@ -148,13 +148,13 @@ test('members see and change shared items; other families cannot', async () => {
   const [seen] = (await call('getMyFamily', member)).events;
   assert.equal(JSON.stringify(seen).includes('particular'), false);
   assert.deepEqual([seen.id, seen.sharedBy, seen.recordId, seen.assigneeUid, seen.location], [eventId, boss, 'rec-1', member, { city: 'Vitória' }]);
-  assert.deepEqual(await call('updateFamilyEvent', member, { eventId, changes: { done: true, title: 'outro' } }), { rev: 2 });
-  await call('updateFamilyEvent', member, { eventId, changes: { dueDate: '2099-02-01' } });
+  assert.deepEqual(await call('updateFamilyEvent', member, { eventId, changes: { done: true, sharedBy: member, extra: 'x' } }), { rev: 2 });
+  await call('updateFamilyEvent', member, { eventId, changes: { dueDate: '2099-02-01', dueTime: null } });
   const [moved] = (await call('getMyFamily', boss)).events;
-  assert.deepEqual([moved.title, moved.done, moved.dueDate, moved.dueTime, moved.rev], ['Dentista', true, '2099-02-01', null, 3]);
+  assert.deepEqual([moved.title, moved.done, moved.dueDate, moved.dueTime, moved.rev, moved.sharedBy, moved.extra], ['Dentista', true, '2099-02-01', null, 3, boss, undefined]);
   await assert.rejects(call('updateFamilyEvent', stranger, { eventId, changes: { done: false } }), reason('event-not-found'));
   assert.deepEqual((await call('getMyFamily', stranger)).events, []);
-  await assert.rejects(call('deleteFamilyEvent', member, { eventId }), reason('owner-only'));
+  await assert.rejects(call('deleteFamilyEvent', member, { eventId }), reason('role-not-allowed'));
   // Another member's record id never overwrites someone else's item.
   const own = await call('saveFamilyEvent', member, { recordId: 'rec-1', event });
   assert.notEqual(own.eventId, eventId);
@@ -220,4 +220,133 @@ test('deleting an account leaves the family, or ends it when the person owns it'
   assert.deepEqual((await call('getMyFamily', boss)).events, []);
   await deleteAccountData({ db, uid: boss, deleteLogin: async () => {} });
   assert.equal((await db.doc(`families/${fid}`).get()).exists, false);
+});
+
+/** A family with one member of each role, all through real invites. */
+const everyRole = async () => {
+  const boss = await owner({ maxMembers: 6 });
+  const people = { owner: boss };
+  for (const role of ['admin', 'editor', 'commenter', 'viewer']) {
+    people[role] = newUid();
+    const { code } = await call('createFamilyInvite', boss, { role });
+    await call('acceptFamilyInvite', people[role], { code });
+  }
+  return people;
+};
+const allowed = async (promise) => {
+  try { await promise; return true; } catch (error) { assert.equal(error.details?.reason, 'role-not-allowed'); return false; }
+};
+
+test('each role can do exactly what the approved table says', async () => {
+  const people = await everyRole();
+  const { eventId } = await call('saveFamilyEvent', people.owner, { recordId: 'r', event });
+  const table = {};
+  for (const [role, uid] of Object.entries(people)) {
+    const mine = await call('getMyFamily', uid);
+    assert.deepEqual([mine.family.role, mine.events.length], [role, 1]);
+    table[role] = [
+      await allowed(call('addFamilyComment', uid, { eventId, text: 'oi' })),
+      await allowed(call('updateFamilyEvent', uid, { eventId, changes: { done: true } })),
+      await allowed(call('updateFamilyEvent', uid, { eventId, changes: { title: 'Novo título' } })),
+      await allowed(call('saveFamilyEvent', uid, { recordId: 'mine', event })),
+      await allowed(call('createFamilyInvite', uid, { role: 'viewer' })),
+    ];
+    if (table[role][4]) {
+      const { invites } = (await call('getMyFamily', uid)).family;
+      await call('revokeFamilyInvite', uid, { inviteId: invites[0].id });
+    }
+    if (table[role][3]) await call('deleteFamilyEvent', uid, { eventId: `${uid}-mine` });
+  }
+  assert.deepEqual(table, {
+    owner: [true, true, true, true, true],
+    admin: [true, true, true, true, true],
+    editor: [true, true, true, true, false],
+    commenter: [true, false, false, false, false],
+    viewer: [false, false, false, false, false]
+  });
+});
+
+test('roles: only the owner chooses administrators, and nobody touches the owner', async () => {
+  const { owner: boss, admin, editor, viewer } = await everyRole();
+  const set = (by, uid, role) => call('setFamilyMemberRole', by, { uid, role });
+  await set(admin, viewer, 'commenter');
+  assert.equal((await call('getMyFamily', viewer)).family.role, 'commenter');
+  await assert.rejects(set(admin, viewer, 'admin'), reason('owner-only'));
+  await assert.rejects(call('createFamilyInvite', admin, { role: 'admin' }), reason('owner-only'));
+  await assert.rejects(set(admin, boss, 'viewer'), reason('role-not-allowed'));
+  await assert.rejects(set(boss, boss, 'viewer'), reason('role-not-allowed'));
+  await assert.rejects(set(editor, viewer, 'editor'), reason('role-not-allowed'));
+  await assert.rejects(set(editor, editor, 'admin'), reason('role-not-allowed'));
+  for (const bad of ['owner', 'member', 'x', undefined]) await assert.rejects(set(boss, viewer, bad), reason('role-invalid'));
+  await assert.rejects(set(boss, newUid(), 'editor'), reason('member-not-found'));
+  await set(boss, editor, 'admin');
+  await assert.rejects(set(admin, editor, 'viewer'), reason('owner-only'));
+  await assert.rejects(call('removeFamilyMember', admin, { uid: boss }), reason('role-not-allowed'));
+  await call('removeFamilyMember', admin, { uid: editor });
+  assert.equal((await call('getMyFamily', editor)).family, null);
+});
+
+test('invites of an administrator use the plan of the owner and die with the role', async () => {
+  const { boss, member: admin } = await pair({ maxMembers: 4 });
+  await call('setFamilyMemberRole', boss, { uid: admin, role: 'admin' });
+  const first = await call('createFamilyInvite', admin, { role: 'viewer' });
+  const guest = newUid();
+  await call('acceptFamilyInvite', guest, { code: first.code });
+  assert.equal((await call('getMyFamily', guest)).family.role, 'viewer');
+  const second = await invite(admin);
+  await call('setFamilyMemberRole', boss, { uid: admin, role: 'editor' });
+  assert.deepEqual((await call('getMyFamily', boss)).family.invites, []);
+  await assert.rejects(call('acceptFamilyInvite', newUid(), { code: second.code }), reason('invite-invalid'));
+  await call('setFamilyMemberRole', boss, { uid: admin, role: 'admin' });
+  const third = await invite(admin);
+  await call('removeFamilyMember', boss, { uid: admin });
+  await assert.rejects(call('acceptFamilyInvite', admin, { code: third.code }), reason('invite-invalid'));
+});
+
+test('members from before the roles existed are editors', async () => {
+  const { boss, member, fid } = await pair();
+  await db.doc(`families/${fid}/members/${member}`).update({ role: 'member' });
+  assert.equal((await call('getMyFamily', member)).family.role, 'editor');
+  assert.equal((await call('getMyFamily', boss)).family.members[1].role, 'editor');
+  await call('saveFamilyEvent', member, { recordId: 'r', event });
+});
+
+test('someone who can no longer edit still takes back what they shared', async () => {
+  const { boss, member } = await pair();
+  const { eventId } = await call('saveFamilyEvent', member, { recordId: 'r', event });
+  await call('setFamilyMemberRole', boss, { uid: member, role: 'viewer' });
+  await assert.rejects(call('saveFamilyEvent', member, { recordId: 'r', event }), reason('role-not-allowed'));
+  await call('deleteFamilyEvent', member, { eventId });
+  assert.deepEqual((await call('getMyFamily', boss)).events, []);
+});
+
+test('comments: seen by all, survive edits, deleted by the author or who manages, and leave with the person', async () => {
+  const { owner: boss, editor, commenter, viewer } = await everyRole();
+  const { eventId } = await call('saveFamilyEvent', boss, { recordId: 'r', event });
+  const a = await call('addFamilyComment', commenter, { eventId, text: ' Eu levo ' });
+  const b = await call('addFamilyComment', editor, { eventId, text: 'Combinado' });
+  await call('saveFamilyEvent', boss, { recordId: 'r', event: { ...event, title: 'Dentista da Ana' } });
+  const read = async uid => (await call('getMyFamily', uid)).events[0];
+  assert.deepEqual((await read(viewer)).comments.map(c => [c.uid, c.text]), [[commenter, 'Eu levo'], [editor, 'Combinado']]);
+  assert.equal((await read(viewer)).rev, 2, 'a comment is not a change of the item');
+  await assert.rejects(call('deleteFamilyComment', commenter, { eventId, commentId: b.commentId }), reason('role-not-allowed'));
+  await call('deleteFamilyComment', commenter, { eventId, commentId: a.commentId });
+  await call('addFamilyComment', commenter, { eventId, text: 'De novo' });
+  await call('deleteFamilyComment', boss, { eventId, commentId: b.commentId });
+  await call('removeFamilyMember', boss, { uid: commenter });
+  assert.deepEqual((await read(viewer)).comments, []);
+  for (const bad of ['', '  ', 'x'.repeat(501), 3, null]) await assert.rejects(call('addFamilyComment', boss, { eventId, text: bad }), reason('comment-invalid'));
+  await assert.rejects(call('addFamilyComment', boss, { eventId: 'nada', text: 'oi' }), reason('event-not-found'));
+});
+
+test('the history says who did what, without repeating what did not change, and is limited', async () => {
+  const { boss, member } = await pair();
+  const { eventId } = await call('saveFamilyEvent', boss, { recordId: 'r', event });
+  await call('saveFamilyEvent', boss, { recordId: 'r', event });
+  await call('updateFamilyEvent', member, { eventId, changes: { done: true } });
+  await call('updateFamilyEvent', member, { eventId, changes: { title: 'Outro', dueDate: '2099-03-01' } });
+  const history = async () => (await call('getMyFamily', boss)).events[0].history;
+  assert.deepEqual((await history()).map(h => [h.uid, h.action]), [[boss, 'shared'], [member, 'done'], [member, 'rescheduled'], [member, 'edited']]);
+  for (let i = 0; i < family.MAX_HISTORY; i++) await call('updateFamilyEvent', member, { eventId, changes: { done: i % 2 === 1 } });
+  assert.equal((await history()).length, family.MAX_HISTORY);
 });

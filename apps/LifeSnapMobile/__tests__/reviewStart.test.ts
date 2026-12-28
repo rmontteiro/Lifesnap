@@ -22,7 +22,7 @@ test('explains why the AI did not answer', () => {
 test('the signed-in person is always offered as responsible, first', () => {
   const list = reviewMembers({ uid: 'me', displayName: 'Robson' }, [
     { uid: 'me', role: 'owner', displayName: 'Robson' },
-    { uid: 'ana', role: 'member', displayName: 'Ana' },
+    { uid: 'ana', role: 'editor', displayName: 'Ana' },
   ]);
   expect(list.map(m => m.uid)).toEqual(['me', 'ana']);
   expect(reviewMembers({ uid: 'x' }, [])[0].displayName).toBe('Eu');

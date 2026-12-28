@@ -5,10 +5,12 @@ import { SKUS_FOR_SALE } from '../billing/playBilling';
 import { expiryLabel, familyProblem, inviteMessage } from '../family/familyMessages';
 import { readFamilyState, type FamilyState } from '../family/familyStore';
 import { syncFamily } from '../family/familySync';
+import { ROLES, can, canChangeRole, canRemove, grantableRoles, type FamilyRole } from '../family/roles';
 import { getFirebaseAuth } from '../firebase';
+import { Sheet } from '../ui/Sheet';
 import { colors, memberColor } from '../ui/theme';
 
-/** Family: join with a code, see who is in it and, for the person responsible, invite and remove people. */
+/** Family panel: join with a code, see who is in it and, for who manages, invite, choose roles and remove people. */
 export default function FamilyScreen({ navigation }: { navigation?: any }) {
   const [state, setState] = useState<FamilyState | null>(null);
   const [loading, setLoading] = useState(true);
@@ -16,7 +18,9 @@ export default function FamilyScreen({ navigation }: { navigation?: any }) {
   const [busy, setBusy] = useState(false);
   const [code, setCode] = useState('');
   /** Only this phone, only now: the server cannot show the code again. */
-  const [newInvite, setNewInvite] = useState<{ inviteId: string; code: string; expiresAt: number } | null>(null);
+  const [newInvite, setNewInvite] = useState<{ inviteId: string; code: string; expiresAt: number; role: FamilyRole } | null>(null);
+  /** Open sheet: the role of a new invite, or one member. */
+  const [sheet, setSheet] = useState<'invite' | DemoMember | null>(null);
   const me = getFirebaseAuth().currentUser;
 
   const refresh = useCallback(async () => {
@@ -56,13 +60,23 @@ export default function FamilyScreen({ navigation }: { navigation?: any }) {
     await api.acceptFamilyInvite(code.trim());
     setCode('');
   });
-  const onInvite = () => run('Não foi possível convidar', async () => setNewInvite(await api.createFamilyInvite()));
+  const onInvite = (role: FamilyRole) => {
+    setSheet(null);
+    return run('Não foi possível convidar', async () => setNewInvite(await api.createFamilyInvite(role)));
+  };
+  const onRole = (m: DemoMember, role: FamilyRole) => {
+    setSheet(null);
+    if (role === m.role) return undefined;
+    return run('Não foi possível mudar o papel', async () => { await api.setFamilyMemberRole(m.uid, role); });
+  };
   const onSend = () => {
     if (newInvite) Share.share({ message: inviteMessage(newInvite.code, newInvite.expiresAt) }).catch(() => undefined);
   };
-  const onRemove = (m: DemoMember) =>
-    confirm(`Remover ${m.displayName ?? 'esta pessoa'}?`, 'A pessoa perde o acesso na hora, e os compromissos que ela compartilhou saem da agenda da família.', 'Remover',
+  const onRemove = (m: DemoMember) => {
+    setSheet(null);
+    confirm(`Remover ${m.displayName ?? 'esta pessoa'}?`, 'A pessoa perde o acesso na hora, e os compromissos e comentários dela saem da família.', 'Remover',
       () => api.removeFamilyMember(m.uid));
+  };
   const onCancelInvite = (invite: FamilyInvite) =>
     run('Não foi possível cancelar', async () => {
       await api.revokeFamilyInvite(invite.id);
@@ -71,12 +85,14 @@ export default function FamilyScreen({ navigation }: { navigation?: any }) {
 
   const family = state?.info ?? null;
   const owner = family?.role === 'owner';
+  const manages = can(family?.role, 'manage');
+  const myRole = family?.role ?? 'owner';
   const onLeave = () =>
     confirm(
       owner ? 'Encerrar a família?' : 'Sair da família?',
       owner
         ? 'Todos perdem o acesso, e os compromissos compartilhados são apagados do servidor. Cada pessoa mantém no celular os que ela mesma registrou.'
-        : 'Você deixa de ver os compromissos da família, e os que você compartilhou saem da agenda dela. Seus registros continuam no seu celular.',
+        : 'Você deixa de ver os compromissos da família, e os compromissos e comentários que você compartilhou saem dela. Seus registros continuam no seu celular.',
       owner ? 'Encerrar' : 'Sair',
       async () => {
         await api.leaveFamily();
@@ -99,7 +115,7 @@ export default function FamilyScreen({ navigation }: { navigation?: any }) {
       <Text style={styles.cardTitle}>Convite pronto</Text>
       <Text style={styles.code} selectable accessibilityLabel={`Código do convite: ${newInvite.code.split('').join(' ')}`}>{newInvite.code}</Text>
       <Text style={styles.cardMeta}>
-        Vale para uma pessoa, até {expiryLabel(newInvite.expiresAt)}. Envie agora: por segurança, o código não aparece de novo.
+        {`Papel: ${ROLES[newInvite.role]?.label}. `}Vale para uma pessoa, até {expiryLabel(newInvite.expiresAt)}. Envie agora: por segurança, o código não aparece de novo.
       </Text>
       {button('Enviar convite', onSend)}
     </View>
@@ -134,7 +150,7 @@ export default function FamilyScreen({ navigation }: { navigation?: any }) {
             {state?.canCreate ? (
               <>
                 <Text style={styles.cardMeta}>Crie um código e envie a quem você quer na família.</Text>
-                {button('Criar convite', onInvite)}
+                {button('Criar convite', () => setSheet('invite'))}
               </>
             ) : (
               <>
@@ -147,40 +163,57 @@ export default function FamilyScreen({ navigation }: { navigation?: any }) {
       ) : (
         <>
           <Text style={styles.note}>
-            Cada pessoa tem uma cor na agenda. Para dividir um compromisso, ligue “Compartilhar com a família” ao salvar ou editar.
+            {can(family.role, 'edit')
+              ? 'Para dividir um compromisso, ligue “Compartilhar com a família” ao salvar ou editar.'
+              : `Seu papel é ${ROLES[myRole].label}. ${ROLES[myRole].help}`}
             {family.sharedAi && !owner ? ' A leitura por IA usa o plano da família.' : ''}
           </Text>
           {inviteCard}
-          {family.members.map((m) => (
-            <View key={m.uid} style={[styles.card, styles.row]}>
-              <View style={[styles.avatar, { backgroundColor: memberColor(m.uid) }]}>
-                <Text style={styles.avatarText}>{(m.displayName ?? '?').slice(0, 1).toUpperCase()}</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.cardTitle}>{`${m.displayName ?? 'Sem nome'}${m.uid === me?.uid ? ' (você)' : ''}`}</Text>
-                <Text style={styles.cardMeta}>{m.role === 'owner' ? 'Responsável pela família' : 'Membro'}</Text>
-              </View>
-              {owner && m.uid !== me?.uid ? <TextAction label="Remover" hint={`Remover ${m.displayName ?? 'esta pessoa'}`} onPress={() => onRemove(m)} disabled={busy} /> : null}
-            </View>
-          ))}
+          <Text style={styles.section}>
+            {manages && family.maxMembers >= 2
+              ? `Membros · ${family.members.length + family.invites.length} de ${family.maxMembers} vagas usadas`
+              : `Membros (${family.members.length})`}
+          </Text>
+          {family.members.map((m) => {
+            const opens = m.uid !== me?.uid && (canChangeRole(myRole, m.role) || canRemove(myRole, m.role));
+            return (
+              <Pressable
+                key={m.uid}
+                style={[styles.card, styles.row]}
+                onPress={() => setSheet(m)}
+                disabled={!opens || busy}
+                accessibilityRole={opens ? 'button' : undefined}
+                accessibilityLabel={`${m.displayName ?? 'Sem nome'}, ${ROLES[m.role]?.label}${opens ? '. Mudar papel ou remover' : ''}`}
+              >
+                <View style={[styles.avatar, { backgroundColor: memberColor(m.uid) }]}>
+                  <Text style={styles.avatarText}>{(m.displayName ?? '?').slice(0, 1).toUpperCase()}</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.cardTitle}>{`${m.displayName ?? 'Sem nome'}${m.uid === me?.uid ? ' (você)' : ''}`}</Text>
+                  <Text style={styles.cardMeta}>{ROLES[m.role]?.label ?? 'Membro'}</Text>
+                </View>
+                {opens ? <Text style={styles.chevron}>›</Text> : null}
+              </Pressable>
+            );
+          })}
 
-          {owner ? (
+          {manages ? (
             <>
               {family.invites.map((i) => (
                 <View key={i.id} style={[styles.card, styles.row]}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.cardTitle}>Convite em aberto</Text>
+                    <Text style={styles.cardTitle}>{`Convite em aberto · ${ROLES[i.role]?.label}`}</Text>
                     <Text style={styles.cardMeta}>Vale até {expiryLabel(i.expiresAt)}</Text>
                   </View>
                   <TextAction label="Cancelar" hint="Cancelar este convite" onPress={() => onCancelInvite(i)} disabled={busy} />
                 </View>
               ))}
               {family.maxMembers < 2 ? (
-                <Text style={styles.note}>Seu plano Família não está ativo. A família continua, mas não dá para convidar.</Text>
+                <Text style={styles.note}>O plano Família não está ativo. A família continua, mas não dá para convidar.</Text>
               ) : full ? (
-                <Text style={styles.note}>{`Seu plano cobre até ${family.maxMembers} pessoas, contando os convites em aberto.`}</Text>
+                <Text style={styles.note}>{'Todas as vagas do plano estão usadas, contando os convites em aberto.'}</Text>
               ) : (
-                button('Convidar outra pessoa', onInvite)
+                button('Convidar outra pessoa', () => setSheet('invite'))
               )}
             </>
           ) : null}
@@ -190,14 +223,42 @@ export default function FamilyScreen({ navigation }: { navigation?: any }) {
           </View>
         </>
       )}
+
+      <Sheet
+        visible={sheet !== null}
+        title={sheet === 'invite' ? 'O que a pessoa poderá fazer?' : sheet?.displayName ?? 'Membro'}
+        onClose={() => setSheet(null)}
+      >
+        {sheet === 'invite' || (sheet && canChangeRole(myRole, sheet.role))
+          ? grantableRoles(myRole).map((role) => {
+              const current = sheet !== 'invite' && sheet?.role === role;
+              return (
+                <Pressable
+                  key={role}
+                  style={[styles.role, current && styles.roleCurrent]}
+                  onPress={() => (sheet === 'invite' ? onInvite(role) : sheet && onRole(sheet, role))}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: current }}
+                  accessibilityLabel={`${ROLES[role].label}. ${ROLES[role].help}`}
+                >
+                  <Text style={styles.cardTitle}>{`${ROLES[role].label}${current ? ' ✓' : ''}`}</Text>
+                  <Text style={styles.cardMeta}>{ROLES[role].help}</Text>
+                </Pressable>
+              );
+            })
+          : null}
+        {sheet && sheet !== 'invite' && canRemove(myRole, sheet.role) ? (
+          <TextAction label="Remover da família" onPress={() => onRemove(sheet)} disabled={busy} danger />
+        ) : null}
+      </Sheet>
     </ScrollView>
   );
 }
 
-function TextAction({ label, hint, onPress, disabled }: { label: string; hint?: string; onPress: () => void; disabled?: boolean }) {
+function TextAction({ label, hint, onPress, disabled, danger }: { label: string; hint?: string; onPress: () => void; disabled?: boolean; danger?: boolean }) {
   return (
     <Pressable style={styles.textAction} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={hint ?? label}>
-      <Text style={styles.textActionLabel}>{label}</Text>
+      <Text style={[styles.textActionLabel, danger && styles.dangerLabel]}>{label}</Text>
     </Pressable>
   );
 }
@@ -218,6 +279,11 @@ const styles = StyleSheet.create({
   primary: { backgroundColor: colors.primary, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
   primaryText: { color: colors.text, fontWeight: '700', fontSize: 16 },
   disabled: { opacity: 0.5 },
+  section: { color: colors.textSoft, fontWeight: '700', marginTop: 8, marginBottom: 8 },
+  chevron: { color: colors.textMuted, fontSize: 24 },
+  role: { borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 8, minHeight: 48 },
+  roleCurrent: { borderColor: colors.link },
+  dangerLabel: { color: '#ff8a80' },
   textAction: { minHeight: 44, minWidth: 44, justifyContent: 'center', paddingHorizontal: 6 },
   textActionLabel: { color: colors.link, fontWeight: '700' },
 });

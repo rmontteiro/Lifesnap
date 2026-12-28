@@ -1,5 +1,6 @@
-import { createHash, randomInt } from 'node:crypto';
-import { FieldValue, type DocumentReference, type Firestore, type Transaction } from 'firebase-admin/firestore';
+import { createHash, randomInt, randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { FieldValue, type DocumentReference, type DocumentSnapshot, type Firestore, type Transaction } from 'firebase-admin/firestore';
 import { isEntitlementActive, subscriptionDocPath } from './billing';
 import { FAMILY_INCLUDED_MEMBERS } from './plans';
 
@@ -11,22 +12,54 @@ import { FAMILY_INCLUDED_MEMBERS } from './plans';
  * through these functions; the Firestore rules deny invites and shared items to every phone.
  *
  *   families/{fid}                       ownerUid, status (active | deleting)
- *   families/{fid}/members/{uid}         role, status (active | revoked), displayName, joinedAt
- *   families/{fid}/invites/{iid}         tokenHash, status, expiresAt, consumedAt, consumedBy
- *   families/{fid}/events/{uid}-{id}     an item one member chose to share, and its revision `rev`
+ *   families/{fid}/members/{uid}         role (see FAMILY_ROLES), status (active | revoked), displayName, joinedAt
+ *   families/{fid}/invites/{iid}         tokenHash, role, status, createdBy, expiresAt, consumedAt, consumedBy
+ *   families/{fid}/events/{uid}-{id}     an item one member chose to share, its revision `rev`, comments and history
  *   familyInviteCodes/{tokenHash}        fid, iid: finds the invite from the code typed
  *   users/{uid}/family/current           fid: a person is in one family at a time
  */
 
 export type FamilyFailure =
-  | 'family-plan-required' | 'family-full' | 'owner-only' | 'already-in-family' | 'not-in-family'
+  | 'family-plan-required' | 'family-full' | 'owner-only' | 'role-not-allowed' | 'role-invalid' | 'already-in-family' | 'not-in-family'
   | 'invite-invalid' | 'invite-used' | 'invite-expired' | 'too-many-attempts'
-  | 'member-not-found' | 'event-invalid' | 'event-not-found' | 'too-many-events';
+  | 'member-not-found' | 'event-invalid' | 'event-not-found' | 'too-many-events'
+  | 'comment-invalid' | 'too-many-comments';
 
 export class FamilyError extends Error {
   constructor(readonly reason: FamilyFailure) {
     super(reason);
   }
+}
+
+/** From the one who can do everything to the one who only sees. */
+export const FAMILY_ROLES = ['owner', 'admin', 'editor', 'commenter', 'viewer'] as const;
+export type FamilyRole = (typeof FAMILY_ROLES)[number];
+export type FamilyAction = 'manage' | 'edit' | 'comment';
+
+/** What each role can do. Seeing the shared items is what being a member means. */
+const CAN: Record<FamilyRole, readonly FamilyAction[]> = {
+  owner: ['manage', 'edit', 'comment'],
+  admin: ['manage', 'edit', 'comment'],
+  editor: ['edit', 'comment'],
+  commenter: ['comment'],
+  viewer: []
+};
+
+/** Members from before the roles existed ('member') are editors; anything unknown can only see. */
+export function roleOf(stored: unknown): FamilyRole {
+  if (stored === 'member') return 'editor';
+  return FAMILY_ROLES.includes(stored as FamilyRole) ? (stored as FamilyRole) : 'viewer';
+}
+
+function requireAction(role: FamilyRole, action: FamilyAction): void {
+  if (!CAN[role].includes(action)) throw new FamilyError('role-not-allowed');
+}
+
+/** A role that `by` may give: nobody becomes owner, and only the owner chooses administrators. */
+function grantableRole(role: unknown, by: FamilyRole): FamilyRole {
+  if (role === 'owner' || !FAMILY_ROLES.includes(role as FamilyRole)) throw new FamilyError('role-invalid');
+  if (role === 'admin' && by !== 'owner') throw new FamilyError('owner-only');
+  return role as FamilyRole;
 }
 
 export const INVITE_HOURS = 48;
@@ -36,6 +69,10 @@ export const MAX_INVITE_ATTEMPTS = 10;
 export const MAX_FAMILY_EVENTS = 1000;
 /** Shared items older than this are no longer sent to the phones. */
 export const FAMILY_EVENT_PAST_DAYS = 90;
+export const MAX_COMMENTS = 50;
+export const MAX_COMMENT_CHARS = 500;
+/** Last changes kept with each item. */
+export const MAX_HISTORY = 20;
 
 const HOUR = 36e5;
 /** No 0/O, 1/I/L or U: easy to read aloud and to type. 12 characters = 59 bits. */
@@ -72,7 +109,8 @@ export function familyCapacity(sub: Record<string, unknown> | undefined, now: nu
 
 export interface Membership {
   fid: string;
-  role: 'owner' | 'member';
+  role: FamilyRole;
+  ownerUid: string;
   family: DocumentReference;
 }
 
@@ -91,7 +129,7 @@ async function membershipOf(db: Firestore, uid: string, tx?: Read): Promise<Memb
   const family = db.doc(`families/${fid}`);
   const [familySnap, member] = await Promise.all([get(family), get(family.collection('members').doc(uid))]);
   if (familySnap.get('status') !== 'active' || member.get('status') !== 'active') return null;
-  return { fid, family, role: member.get('role') === 'owner' ? 'owner' : 'member' };
+  return { fid, family, role: roleOf(member.get('role')), ownerUid: familySnap.get('ownerUid') };
 }
 
 async function requireMembership(db: Firestore, uid: string, tx?: Read): Promise<Membership> {
@@ -109,10 +147,10 @@ const pendingInvites = (family: DocumentReference) => family.collection('invites
 // Invites
 // ---------------------------------------------------------------------------
 
-/** Creates a one-time invite. The first one also creates the family, with the caller as its owner. */
+/** Creates a one-time invite for a role (editor when none is given). The first one also creates the family, with the caller as its owner. */
 export async function createInvite(args: {
-  db: Firestore; uid: string; displayName: unknown; billingEnforced: boolean; now?: number;
-}): Promise<{ inviteId: string; code: string; expiresAt: number }> {
+  db: Firestore; uid: string; displayName: unknown; role?: unknown; billingEnforced: boolean; now?: number;
+}): Promise<{ inviteId: string; code: string; expiresAt: number; role: FamilyRole }> {
   const { db, uid } = args;
   const now = args.now ?? Date.now();
   await finishDeparture(db, uid);
@@ -120,8 +158,12 @@ export async function createInvite(args: {
   const tokenHash = inviteCodeHash(code) as string;
   return db.runTransaction(async tx => {
     const membership = await membershipOf(db, uid, tx);
-    if (membership && membership.role !== 'owner') throw new FamilyError('owner-only');
-    const capacity = familyCapacity((await tx.get(db.doc(subscriptionDocPath(uid)))).data(), now, args.billingEnforced);
+    const by = membership?.role ?? 'owner';
+    requireAction(by, 'manage');
+    const role = grantableRole(args.role ?? 'editor', by);
+    // The plan is always the owner's, also when an administrator invites.
+    const sub = await tx.get(db.doc(subscriptionDocPath(membership?.ownerUid ?? uid)));
+    const capacity = familyCapacity(sub.data(), now, args.billingEnforced);
     if (capacity < 2) throw new FamilyError('family-plan-required');
     const family = membership?.family ?? db.collection('families').doc();
     if (membership) {
@@ -142,9 +184,9 @@ export async function createInvite(args: {
     }
     const invite = family.collection('invites').doc();
     const expiresAt = now + INVITE_HOURS * HOUR;
-    tx.set(invite, { tokenHash, status: 'pending', createdBy: uid, createdAt: FieldValue.serverTimestamp(), expiresAt, consumedAt: null });
+    tx.set(invite, { tokenHash, role, status: 'pending', createdBy: uid, createdAt: FieldValue.serverTimestamp(), expiresAt, consumedAt: null });
     tx.set(db.doc(codePath(tokenHash)), { fid: family.id, iid: invite.id });
-    return { inviteId: invite.id, code, expiresAt };
+    return { inviteId: invite.id, code, expiresAt, role };
   });
 }
 
@@ -153,7 +195,7 @@ export async function revokeInvite(args: { db: Firestore; uid: string; inviteId:
   if (typeof inviteId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(inviteId)) throw new FamilyError('invite-invalid');
   await db.runTransaction(async tx => {
     const { family, role } = await requireMembership(db, uid, tx);
-    if (role !== 'owner') throw new FamilyError('owner-only');
+    requireAction(role, 'manage');
     const invite = await tx.get(family.collection('invites').doc(inviteId));
     if (invite.get('status') !== 'pending') return;
     tx.update(invite.ref, { status: 'revoked' });
@@ -195,10 +237,13 @@ export async function acceptInvite(args: {
     const [sub, members] = await Promise.all([
       tx.get(db.doc(subscriptionDocPath(familySnap.get('ownerUid')))), tx.get(activeMembers(family))
     ]);
+    // Whoever invited must still be allowed to: a removed administrator cannot come back with an old code.
+    const inviter = members.docs.find(m => m.id === invite.get('createdBy'));
+    if (!inviter || !CAN[roleOf(inviter.get('role'))].includes('manage')) throw new FamilyError('invite-invalid');
     const capacity = familyCapacity(sub.data(), now, args.billingEnforced);
     if (capacity < 2) throw new FamilyError('family-plan-required');
     if (members.size >= capacity) throw new FamilyError('family-full');
-    tx.set(memberRef, { status: 'active', role: 'member', displayName: cleanName(args.displayName), joinedAt: FieldValue.serverTimestamp() });
+    tx.set(memberRef, { status: 'active', role: roleOf(invite.get('role') ?? 'editor'), displayName: cleanName(args.displayName), joinedAt: FieldValue.serverTimestamp() });
     tx.update(invite.ref, { status: 'consumed', consumedAt: FieldValue.serverTimestamp(), consumedBy: uid });
     tx.set(db.doc(familyPointerPath(uid)), { fid });
     return { fid };
@@ -212,13 +257,28 @@ export async function acceptInvite(args: {
 // Members
 // ---------------------------------------------------------------------------
 
-/** Access ends at once (status revoked); then what this person had shared leaves the family. */
+/** Open invites of someone who can no longer invite. */
+async function revokeInvitesBy(db: Firestore, family: DocumentReference, uid: string): Promise<void> {
+  const pending = await pendingInvites(family).get();
+  const batch = db.batch();
+  for (const invite of pending.docs) if (invite.get('createdBy') === uid) batch.update(invite.ref, { status: 'revoked' });
+  await batch.commit();
+}
+
+/** Access ends at once (status revoked); then what this person had shared, and their comments, leave the family. */
 async function revokeMember(db: Firestore, family: DocumentReference, uid: string): Promise<void> {
   const batch = db.batch();
-  batch.set(family.collection('members').doc(uid), { status: 'revoked', role: 'member', revokedAt: FieldValue.serverTimestamp() });
+  batch.set(family.collection('members').doc(uid), { status: 'revoked', role: 'viewer', revokedAt: FieldValue.serverTimestamp() });
   batch.delete(db.doc(familyPointerPath(uid)));
   await batch.commit();
   await deleteAll(db, (await family.collection('events').where('sharedBy', '==', uid).get()).docs.map(d => d.ref));
+  for (const doc of (await family.collection('events').where('commentUids', 'array-contains', uid).get()).docs) {
+    await db.runTransaction(async tx => {
+      const current = await tx.get(doc.ref);
+      if (current.exists) tx.update(doc.ref, commentFields(commentsOf(current).filter(c => c.uid !== uid)));
+    });
+  }
+  await revokeInvitesBy(db, family, uid);
 }
 
 async function deleteAll(db: Firestore, refs: DocumentReference[]): Promise<void> {
@@ -229,11 +289,32 @@ async function deleteAll(db: Firestore, refs: DocumentReference[]): Promise<void
 
 export async function removeMember(args: { db: Firestore; uid: string; memberUid: unknown }): Promise<void> {
   const { db, uid, memberUid } = args;
-  const { family, role } = await requireMembership(db, uid);
-  if (role !== 'owner') throw new FamilyError('owner-only');
+  const { family, role, ownerUid } = await requireMembership(db, uid);
+  requireAction(role, 'manage');
+  if (memberUid === ownerUid) throw new FamilyError('role-not-allowed');
   if (typeof memberUid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(memberUid) || memberUid === uid) throw new FamilyError('member-not-found');
   if ((await family.collection('members').doc(memberUid).get()).get('status') !== 'active') throw new FamilyError('member-not-found');
   await revokeMember(db, family, memberUid);
+}
+
+/** Changes what a member can do. Only the owner makes administrators or changes the role of one. */
+export async function setMemberRole(args: { db: Firestore; uid: string; memberUid: unknown; role: unknown }): Promise<{ role: FamilyRole }> {
+  const { db, uid, memberUid } = args;
+  if (typeof memberUid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(memberUid)) throw new FamilyError('member-not-found');
+  const { family, role, before } = await db.runTransaction(async tx => {
+    const membership = await requireMembership(db, uid, tx);
+    requireAction(membership.role, 'manage');
+    const newRole = grantableRole(args.role, membership.role);
+    const target = await tx.get(membership.family.collection('members').doc(memberUid));
+    if (target.get('status') !== 'active') throw new FamilyError('member-not-found');
+    const current = roleOf(target.get('role'));
+    if (current === 'owner') throw new FamilyError('role-not-allowed');
+    if (current === 'admin' && membership.role !== 'owner') throw new FamilyError('owner-only');
+    tx.update(target.ref, { role: newRole });
+    return { family: membership.family, role: newRole, before: current };
+  });
+  if (before === 'admin' && role !== 'admin') await revokeInvitesBy(db, family, memberUid);
+  return { role };
 }
 
 /**
@@ -329,6 +410,31 @@ export function parseFamilyEvent(raw: unknown): FamilyEventInput {
   };
 }
 
+export interface FamilyComment { id: string; uid: string; text: string; at: number }
+export interface FamilyChange { uid: string; action: 'shared' | 'edited' | 'rescheduled' | 'done' | 'undone'; at: number }
+
+const commentsOf = (event: DocumentSnapshot): FamilyComment[] => event.get('comments') ?? [];
+/** `commentUids` finds the comments of someone who leaves. */
+const commentFields = (comments: FamilyComment[]) => ({ comments, commentUids: [...new Set(comments.map(c => c.uid))] });
+
+/** The history of an item after a change: who did what and when, never the old contents. */
+function historyAfter(current: DocumentSnapshot, next: Record<string, unknown>, uid: string, at: number): FamilyChange[] {
+  if (!current.exists) return [{ uid, action: 'shared', at }];
+  const old = current.data() as Record<string, unknown>;
+  const changed = Object.keys(next).filter(key => !isDeepStrictEqual(next[key] ?? null, old[key] ?? null));
+  const actions: FamilyChange['action'][] = [];
+  if (changed.includes('done')) actions.push(next.done ? 'done' : 'undone');
+  if (changed.includes('dueDate') || changed.includes('dueTime')) actions.push('rescheduled');
+  if (changed.some(key => !['done', 'dueDate', 'dueTime'].includes(key))) actions.push('edited');
+  return [...((old.history as FamilyChange[] | undefined) ?? []), ...actions.map(action => ({ uid, action, at }))].slice(-MAX_HISTORY);
+}
+
+/** Whoever is responsible must be in the family now; otherwise it goes to `fallback`. */
+async function activeAssignee(tx: Transaction, family: DocumentReference, assigneeUid: string | null, fallback: string): Promise<string> {
+  if (!assigneeUid || !/^[A-Za-z0-9_-]{1,128}$/.test(assigneeUid)) return fallback;
+  return (await tx.get(family.collection('members').doc(assigneeUid))).get('status') === 'active' ? assigneeUid : fallback;
+}
+
 const eventsSince = (now: number) => new Date(now - FAMILY_EVENT_PAST_DAYS * 24 * HOUR).toISOString().slice(0, 10);
 
 /** Shares one of the caller's own records, or sends its new version. */
@@ -339,20 +445,20 @@ export async function saveEvent(args: { db: Firestore; uid: string; recordId: un
   const event = parseFamilyEvent(args.event);
   const eventId = `${uid}-${recordId}`;
   return db.runTransaction(async tx => {
-    const { family } = await requireMembership(db, uid, tx);
+    const { family, role } = await requireMembership(db, uid, tx);
+    requireAction(role, 'edit');
     const ref = family.collection('events').doc(eventId);
-    const [current, assignee] = await Promise.all([
-      tx.get(ref), event.assigneeUid && !event.assigneeUid.includes('/') ? tx.get(family.collection('members').doc(event.assigneeUid)) : null
-    ]);
+    const current = await tx.get(ref);
+    const next = { ...event, assigneeUid: await activeAssignee(tx, family, event.assigneeUid, uid) };
     if (!current.exists) {
       const count = await tx.get(family.collection('events').where('dueDate', '>=', eventsSince(now)).count());
       if (count.data().count >= MAX_FAMILY_EVENTS) throw new FamilyError('too-many-events');
     }
     const rev = Number(current.get('rev') ?? 0) + 1;
     tx.set(ref, {
-      ...event,
-      // Whoever is responsible must be in the family now; otherwise it goes to who shared it.
-      assigneeUid: assignee?.get('status') === 'active' ? event.assigneeUid : uid,
+      ...next,
+      ...commentFields(commentsOf(current)),
+      history: historyAfter(current, next, uid, now),
       sharedBy: uid, recordId, status: 'confirmed', rev, updatedBy: uid, updatedAt: now
     });
     return { eventId, rev };
@@ -361,30 +467,61 @@ export async function saveEvent(args: { db: Firestore; uid: string; recordId: un
 
 const checkEventId = (id: unknown): string => (typeof id === 'string' && /^[A-Za-z0-9_-]{1,240}$/.test(id) ? id : invalid());
 
-/** Any active member can mark a shared item as done or move it to another day or time. */
+/** Who edits (editor or above) can change any shared item. Fields that are not sent stay as they are. */
 export async function updateEvent(args: { db: Firestore; uid: string; eventId: unknown; changes: unknown; now?: number }): Promise<{ rev: number }> {
   const { db, uid } = args;
+  const now = args.now ?? Date.now();
   const eventId = checkEventId(args.eventId);
   const raw = (args.changes ?? {}) as Record<string, unknown>;
-  const changes: Partial<Pick<FamilyEventInput, 'done' | 'dueDate' | 'dueTime'>> = {};
-  if (raw.done !== undefined) changes.done = typeof raw.done === 'boolean' ? raw.done : invalid();
-  if (raw.dueDate !== undefined) {
-    changes.dueDate = isDate(raw.dueDate) ? raw.dueDate : invalid();
-    changes.dueTime = optional(raw.dueTime, isTime);
-  }
-  if (Object.keys(changes).length === 0) return invalid();
+  if (typeof raw !== 'object' || (raw.done !== undefined && typeof raw.done !== 'boolean')) return invalid();
   return db.runTransaction(async tx => {
-    const { family } = await requireMembership(db, uid, tx);
+    const { family, role } = await requireMembership(db, uid, tx);
+    requireAction(role, 'edit');
     const ref = family.collection('events').doc(eventId);
     const current = await tx.get(ref);
     if (!current.exists || !current.get('sharedBy')) throw new FamilyError('event-not-found');
+    const event = parseFamilyEvent({ ...current.data(), ...raw });
+    const next = { ...event, assigneeUid: await activeAssignee(tx, family, event.assigneeUid, current.get('sharedBy')) };
     const rev = Number(current.get('rev') ?? 0) + 1;
-    tx.update(ref, { ...changes, rev, updatedBy: uid, updatedAt: args.now ?? Date.now() });
+    tx.update(ref, { ...next, history: historyAfter(current, next, uid, now), rev, updatedBy: uid, updatedAt: now });
     return { rev };
   });
 }
 
-/** Stops sharing. Only who shared it or the owner can; the record on the person's phone is not touched. */
+/** Adds a comment that the whole family sees. It does not change the item itself (`rev`). */
+export async function addComment(args: { db: Firestore; uid: string; eventId: unknown; text: unknown; now?: number }): Promise<{ commentId: string }> {
+  const { db, uid } = args;
+  const eventId = checkEventId(args.eventId);
+  if (!text(MAX_COMMENT_CHARS)(args.text)) throw new FamilyError('comment-invalid');
+  const comment: FamilyComment = { id: randomUUID(), uid, text: args.text.trim(), at: args.now ?? Date.now() };
+  await db.runTransaction(async tx => {
+    const { family, role } = await requireMembership(db, uid, tx);
+    requireAction(role, 'comment');
+    const current = await tx.get(family.collection('events').doc(eventId));
+    if (!current.exists || !current.get('sharedBy')) throw new FamilyError('event-not-found');
+    const comments = commentsOf(current);
+    if (comments.length >= MAX_COMMENTS) throw new FamilyError('too-many-comments');
+    tx.update(current.ref, commentFields([...comments, comment]));
+  });
+  return { commentId: comment.id };
+}
+
+/** Each person deletes their own comments; the owner and administrators delete any. */
+export async function deleteComment(args: { db: Firestore; uid: string; eventId: unknown; commentId: unknown }): Promise<void> {
+  const { db, uid, commentId } = args;
+  const eventId = checkEventId(args.eventId);
+  await db.runTransaction(async tx => {
+    const { family, role } = await requireMembership(db, uid, tx);
+    const current = await tx.get(family.collection('events').doc(eventId));
+    const comments = current.exists ? commentsOf(current) : [];
+    const comment = comments.find(c => c.id === commentId);
+    if (!comment) return;
+    if (comment.uid !== uid) requireAction(role, 'manage');
+    tx.update(current.ref, commentFields(comments.filter(c => c !== comment)));
+  });
+}
+
+/** Stops sharing. Who shared it always can, whatever their role; the owner and administrators can too; the record on the person's phone is not touched. */
 export async function deleteEvent(args: { db: Firestore; uid: string; eventId: unknown }): Promise<void> {
   const { db, uid } = args;
   const eventId = checkEventId(args.eventId);
@@ -394,7 +531,7 @@ export async function deleteEvent(args: { db: Firestore; uid: string; eventId: u
     const current = await tx.get(ref);
     // Documents without `sharedBy` belong to the document flow and have their own deletion.
     if (!current.exists || !current.get('sharedBy')) return;
-    if (current.get('sharedBy') !== uid && role !== 'owner') throw new FamilyError('owner-only');
+    if (current.get('sharedBy') !== uid) requireAction(role, 'manage');
     tx.delete(ref);
   });
 }
@@ -403,7 +540,7 @@ export async function deleteEvent(args: { db: Firestore; uid: string; eventId: u
 // What the phone shows
 // ---------------------------------------------------------------------------
 
-/** The caller's family with its members and shared items, or null. Invites come without their codes, only for the owner. */
+/** The caller's family with its members and shared items, or null. Invites come without their codes, only for who manages. */
 export async function readFamily(args: { db: Firestore; uid: string; billingEnforced: boolean; now?: number }) {
   const { db, uid } = args;
   const now = args.now ?? Date.now();
@@ -412,12 +549,11 @@ export async function readFamily(args: { db: Firestore; uid: string; billingEnfo
     const sub = (await db.doc(subscriptionDocPath(uid)).get()).data();
     return { family: null, canCreate: familyCapacity(sub, now, args.billingEnforced) >= 2, events: [], eventsSince: null };
   }
-  const { family, fid, role } = membership;
+  const { family, fid, role, ownerUid } = membership;
   const since = eventsSince(now);
-  const [ownerUid, members, invites, events] = await Promise.all([
-    family.get().then(s => s.get('ownerUid') as string),
+  const [members, invites, events] = await Promise.all([
     activeMembers(family).get(),
-    role === 'owner' ? pendingInvites(family).get() : null,
+    CAN[role].includes('manage') ? pendingInvites(family).get() : null,
     family.collection('events').where('dueDate', '>=', since).get()
   ]);
   const sub = (await db.doc(subscriptionDocPath(ownerUid)).get()).data();
@@ -430,17 +566,17 @@ export async function readFamily(args: { db: Firestore; uid: string; billingEnfo
       /** Members use the owner's allowance (same rule as quota.ts). */
       sharedAi: isEntitlementActive(sub, now) && sub?.plan === 'familia',
       members: members.docs
-        .map(m => ({ uid: m.id, role: m.get('role') as string, displayName: (m.get('displayName') as string | null) ?? null }))
+        .map(m => ({ uid: m.id, role: roleOf(m.get('role')), displayName: (m.get('displayName') as string | null) ?? null }))
         .sort((a, b) => Number(b.role === 'owner') - Number(a.role === 'owner') || a.uid.localeCompare(b.uid)),
       invites: (invites?.docs ?? [])
         .filter(i => i.get('expiresAt') > now)
-        .map(i => ({ id: i.id, expiresAt: i.get('expiresAt') as number }))
+        .map(i => ({ id: i.id, role: roleOf(i.get('role') ?? 'editor'), expiresAt: i.get('expiresAt') as number }))
         .sort((a, b) => a.expiresAt - b.expiresAt)
     },
     canCreate: false,
     eventsSince: since,
     events: events.docs.filter(d => d.get('sharedBy')).map(d => {
-      const { status: _status, updatedBy: _by, ...event } = d.data();
+      const { status: _status, updatedBy: _by, commentUids: _uids, ...event } = d.data();
       return { ...event, id: d.id };
     })
   };

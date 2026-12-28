@@ -1,9 +1,10 @@
-import { api, type FamilyEvent, type FamilyEventInput } from '../api';
+import { api, type FamilyEvent } from '../api';
 import { getFirebaseAuth } from '../firebase';
 import { listLocalRecords, updateRecord, type LocalRecord } from '../records/localRecords';
 import { rescheduleReminders } from '../reminders/reminders';
 import { refreshWidget } from '../widget/widgetTask';
-import { clearFamilyState, isShared, notifyFamilyChanged, readFamilyState, writeFamilyState, type FamilyState } from './familyStore';
+import { clearFamilyState, eventFromRecord, isShared, notifyFamilyChanged, readFamilyState, writeFamilyState, type FamilyState } from './familyStore';
+import { can } from './roles';
 
 /**
  * Keeps the phone and the family in step. Records stay on the phone; only the ones the person chose
@@ -11,24 +12,6 @@ import { clearFamilyState, isShared, notifyFamilyChanged, readFamilyState, write
  * records, sends what I changed and removes what I stopped sharing. If it fails (offline), nothing
  * is lost: the next one compares everything again.
  */
-
-/** Only these fields leave the phone: notes, "Informações complementares" and reminders do not. */
-export function eventFromRecord(r: LocalRecord): FamilyEventInput {
-  return {
-    title: r.title,
-    category: r.category ?? null,
-    dueDate: r.dueDate,
-    dueTime: r.dueTime ?? null,
-    timezone: r.timezone ?? 'America/Sao_Paulo',
-    amountMinor: r.amountMinor ?? null,
-    currency: r.currency ?? null,
-    assigneeUid: r.assigneeUid ?? null,
-    assigneeHint: r.assigneeHint ?? null,
-    action: r.action ?? null,
-    location: r.location ?? null,
-    done: !!r.done,
-  };
-}
 
 const hashOf = (r: LocalRecord) => JSON.stringify(eventFromRecord(r));
 
@@ -86,6 +69,7 @@ async function syncOnce(): Promise<void> {
   const same = saved?.uid === uid && !!res.family && saved.info?.fid === res.family.fid;
   const state: FamilyState = {
     uid, info: res.family, canCreate: res.canCreate, records: [], pushed: same ? saved.pushed : {},
+    activity: Object.fromEntries(res.events.map(e => [e.id, { comments: e.comments ?? [], history: e.history ?? [] }])),
   };
   const { pushed } = state;
   const since = res.eventsSince ?? '';
@@ -144,7 +128,7 @@ async function syncOnce(): Promise<void> {
         delete pushed[r.id];
       } else if (onServer && (!known || (known.rev !== onServer.rev && known.hash === hashOf(r)))) {
         await adopt(r, onServer);
-      } else if (!known || known.hash !== hashOf(r)) {
+      } else if ((!known || known.hash !== hashOf(r)) && can(res.family.role, 'edit')) {
         await push(r);
       }
     }

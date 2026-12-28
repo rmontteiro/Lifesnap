@@ -163,32 +163,49 @@ B1 e B2 estão resolvidos no papel: acesso a documentos, eventos e imagens só p
 
 ---
 
-# LifeSnap — Família v1.0 (convites, membros e compromissos compartilhados)
+# LifeSnap — Família v1.1 (convites, papéis e compromissos compartilhados)
 
 Data: 28/12/2026 | Status: implementado em `functions/src/family.ts` e testado no emulador (`tests/family.integration.test.mjs`). Prevalece sobre as versões acima no que diz respeito à família.
 
 ## Dados no Firestore
 - `families/{fid}`: ownerUid, status (active/deleting), timezone, createdAt.
-- `families/{fid}/members/{uid}`: role (owner/member), status (active/revoked), displayName (da conta Google), joinedAt. Ao revogar, o nome é apagado. **Nunca** há e-mail.
-- `families/{fid}/invites/{iid}`: tokenHash (SHA-256), status (pending/consumed/revoked/expired), createdBy, expiresAt (ms), consumedAt, consumedBy.
-- `families/{fid}/events/{uid}-{recordId}`: cópia de um registro que a pessoa escolheu compartilhar, mais sharedBy, recordId, assigneeUid, done, rev, updatedBy, updatedAt. Observações, informações complementares e lembretes não saem do celular.
+- `families/{fid}/members/{uid}`: role (owner/admin/editor/commenter/viewer; o antigo `member` vale como editor), status (active/revoked), displayName (da conta Google), joinedAt. Ao revogar, o nome é apagado. **Nunca** há e-mail.
+- `families/{fid}/invites/{iid}`: tokenHash (SHA-256), role, status (pending/consumed/revoked/expired), createdBy, expiresAt (ms), consumedAt, consumedBy.
+- `families/{fid}/events/{uid}-{recordId}`: cópia de um registro que a pessoa escolheu compartilhar, mais sharedBy, recordId, assigneeUid, done, rev, updatedBy, updatedAt, `comments` (até 50, com 500 caracteres cada), `commentUids` e `history` (últimas 20 alterações: quem, o quê e quando, sem o conteúdo antigo). Observações, informações complementares e lembretes não saem do celular.
 - `familyInviteCodes/{tokenHash}`: fid e iid, para achar o convite pelo código digitado.
 - `users/{uid}/family/current`: fid. Cada pessoa participa de uma família por vez.
 
 As regras do Firestore continuam negando tudo isso ao cliente, exceto a leitura da própria família e dos membros ativos. O servidor descobre a família pela associação de quem chama, nunca por um id enviado pelo celular.
 
+## Papéis (aprovados pelo Robson em 28/12/2026)
+| Papel | Ver | Comentar | Marcar feito e reagendar | Criar e editar | Convidar e remover |
+|---|---|---|---|---|---|
+| Responsável (`owner`) | Sim | Sim | Sim | Sim | Sim |
+| Administrador (`admin`) | Sim | Sim | Sim | Sim | Sim, menos o responsável |
+| Editor (`editor`, padrão) | Sim | Sim | Sim | Sim | Não |
+| Comentador (`commenter`) | Sim | Sim | Não | Não | Não |
+| Visualizador (`viewer`) | Sim | Não | Não | Não | Não |
+
+- O servidor confere o papel em cada chamada (`CAN` em `functions/src/family.ts`). O app (`src/family/roles.ts`) só esconde os botões.
+- Só o responsável nomeia administradores ou muda o papel de um. Ninguém recebe o papel de responsável.
+- Convites de administrador usam o plano do responsável e deixam de valer se ele perder o papel ou for removido.
+- Quem perde o direito de editar ainda pode retirar o que compartilhou.
+
 ## Funções
 | Função | Quem pode | O que faz |
 |---|---|---|
-| `getMyFamily` | conta autenticada | família, membros ativos, convites em aberto (só para o responsável, sem o código) e compromissos dos últimos 90 dias em diante |
-| `createFamilyInvite` | responsável com plano Família | cria o convite; o primeiro também cria a família. O código só aparece nesta resposta |
-| `revokeFamilyInvite` | responsável | cancela um convite em aberto |
+| `getMyFamily` | conta autenticada | família, membros ativos, convites em aberto (só para responsável e administradores, sem o código) e compromissos dos últimos 90 dias em diante |
+| `createFamilyInvite` | responsável com plano Família e administradores | cria o convite para um papel; o primeiro também cria a família. O código só aparece nesta resposta |
+| `setFamilyMemberRole` | responsável e administradores | troca o papel de um membro |
+| `revokeFamilyInvite` | responsável e administradores | cancela um convite em aberto |
 | `acceptFamilyInvite` | conta autenticada sem família | confere o hash, cria o membro ativo e consome o convite na mesma transação |
-| `removeFamilyMember` | responsável | marca o membro como revogado e apaga o que ele havia compartilhado |
+| `removeFamilyMember` | responsável e administradores | marca o membro como revogado e apaga o que ele compartilhou e comentou |
 | `leaveFamily` | membro ativo | o membro sai; se for o responsável, a família é apagada para todos |
-| `saveFamilyEvent` | membro ativo | compartilha ou atualiza um registro **próprio** |
-| `updateFamilyEvent` | membro ativo | marca como feito ou reagenda qualquer compromisso compartilhado |
-| `deleteFamilyEvent` | quem compartilhou ou o responsável | tira da família; o registro no celular de quem criou não muda |
+| `saveFamilyEvent` | editor ou acima | compartilha ou atualiza um registro **próprio** |
+| `updateFamilyEvent` | editor ou acima | altera qualquer compromisso compartilhado; campos não enviados ficam como estão |
+| `addFamilyComment` | comentador ou acima | comenta em um compromisso |
+| `deleteFamilyComment` | autor, responsável e administradores | apaga um comentário |
+| `deleteFamilyEvent` | quem compartilhou, responsável e administradores | tira da família; o registro no celular de quem criou não muda |
 
 As recusas chegam ao app em `details.reason` (ex.: `invite-expired`, `family-full`, `family-plan-required`).
 
