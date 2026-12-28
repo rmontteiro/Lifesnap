@@ -9,6 +9,21 @@ import type { ReminderOption } from '../reminders/reminderLogic';
 
 const KEY = 'lifesnap.records.v1';
 
+/** One move to another day or time: where the record was before, and when the person moved it. */
+export interface Reschedule {
+  fromDate: string;
+  fromTime: string | null;
+  at: string;
+}
+
+/** Something that happened, or needs to happen, about the record. */
+export interface RecordNote {
+  id: string;
+  text: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export interface LocalRecord extends ConfirmedEventV1 {
   id: string;
   source: 'photo' | 'audio' | 'document' | 'text' | 'manual';
@@ -18,6 +33,10 @@ export interface LocalRecord extends ConfirmedEventV1 {
   reminder?: ReminderOption | null;
   /** Bill paid / appointment attended. */
   done?: boolean;
+  /** Oldest first, so the first entry holds the original date. Absent when never rescheduled. */
+  reschedules?: Reschedule[];
+  /** Oldest first. Absent in records without notes. */
+  notes?: RecordNote[];
 }
 
 export async function listLocalRecords(): Promise<LocalRecord[]> {
@@ -52,7 +71,12 @@ export async function saveConfirmedRecord(args: {
     ...event, id: args.id, source: args.source, confirmedAt: (args.now ?? new Date()).toISOString(),
     dueTime: args.dueTime ?? null, reminder: args.reminder ?? 'default', done: !!args.done,
   };
-  const others = (await listLocalRecords()).filter(r => r.id !== args.id);
+  const all = await listLocalRecords();
+  // Editing rebuilds the record from the form, which does not show the history or the notes: keep them.
+  const previous = all.find(r => r.id === args.id);
+  if (previous?.reschedules) record.reschedules = previous.reschedules;
+  if (previous?.notes) record.notes = previous.notes;
+  const others = all.filter(r => r.id !== args.id);
   await AsyncStorage.setItem(KEY, JSON.stringify([record, ...others]));
   return record;
 }
@@ -67,14 +91,44 @@ export async function restoreLocalRecord(record: LocalRecord): Promise<void> {
   await AsyncStorage.setItem(KEY, JSON.stringify([record, ...others]));
 }
 
-/** Marks a record as done (or not done again). */
-export async function setRecordDone(id: string, done: boolean): Promise<LocalRecord | null> {
+async function updateRecord(id: string, change: (record: LocalRecord) => Partial<LocalRecord>): Promise<LocalRecord | null> {
   const all = await listLocalRecords();
   const record = all.find(r => r.id === id);
   if (!record) return null;
-  const updated = { ...record, done };
+  const updated = { ...record, ...change(record) };
   await AsyncStorage.setItem(KEY, JSON.stringify(all.map(r => (r.id === id ? updated : r))));
   return updated;
+}
+
+/** Marks a record as done (or not done again). */
+export function setRecordDone(id: string, done: boolean): Promise<LocalRecord | null> {
+  return updateRecord(id, () => ({ done }));
+}
+
+/** Moves a record to another day or time, keeping where it was in its history. */
+export function rescheduleRecord(id: string, dueDate: string, dueTime: string | null, now = new Date()): Promise<LocalRecord | null> {
+  return updateRecord(id, r => ({
+    dueDate,
+    dueTime,
+    reschedules: [...(r.reschedules ?? []), { fromDate: r.dueDate, fromTime: r.dueTime ?? null, at: now.toISOString() }],
+  }));
+}
+
+/** Adds a note, or changes the one with `noteId`. */
+export function saveRecordNote(id: string, text: string, noteId?: string, now = new Date()): Promise<LocalRecord | null> {
+  const at = now.toISOString();
+  return updateRecord(id, r => {
+    const notes = r.notes ?? [];
+    return {
+      notes: noteId
+        ? notes.map(n => (n.id === noteId ? { ...n, text: text.trim(), updatedAt: at } : n))
+        : [...notes, { id: `note-${now.getTime()}`, text: text.trim(), createdAt: at }],
+    };
+  });
+}
+
+export function deleteRecordNote(id: string, noteId: string): Promise<LocalRecord | null> {
+  return updateRecord(id, r => ({ notes: (r.notes ?? []).filter(n => n.id !== noteId) }));
 }
 
 export async function deleteLocalRecord(id: string): Promise<void> {

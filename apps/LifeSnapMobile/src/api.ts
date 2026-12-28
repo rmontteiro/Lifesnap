@@ -35,6 +35,11 @@ export type RecordForAnalysis =
       fields: Partial<Record<'title' | 'category' | 'dueDate' | 'amount' | 'person' | 'action' | 'notes', string>>;
     };
 
+/** A draft (typed or dictated) of a note about a scheduled item, sent for the AI to write it clearly. */
+export type NoteDraft = ({ kind: 'text'; text: string } | { kind: 'audio'; mimeType: string; dataBase64: string }) & {
+  event: { title: string; dueDate: string; dueTime: string | null };
+};
+
 export interface SubscriptionStatus {
   required: boolean;
   active: boolean;
@@ -56,6 +61,9 @@ export const api = {
   // Server-side AI for every kind of record. The result comes back to the phone, which stores it locally.
   analyzeRecord: (record: RecordForAnalysis) =>
     call<{ kind: string; extraction: ExtractionV1 }>('analyzeRecord', record as unknown as Record<string, unknown>),
+  // Suggests the text of a note. `note` is null when the AI understood nothing. Nothing is stored on the server.
+  organizeNote: (draft: NoteDraft) =>
+    call<{ note: string | null }>('organizeNote', draft as unknown as Record<string, unknown>),
   getSubscriptionStatus: () => call<SubscriptionStatus>('getSubscriptionStatus', {}),
   // Send the Google Play purchase token after buying (or when restoring purchases).
   verifyPlaySubscription: (purchaseToken: string) =>

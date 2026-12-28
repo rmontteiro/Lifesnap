@@ -109,7 +109,7 @@ function validTime(value: unknown): string | null {
 }
 
 /** "terça-feira, 2026-12-22": the model needs the weekday to resolve dates such as "sexta". */
-function todayLabel(today: string): string {
+export function todayLabel(today: string): string {
   const date = new Date(`${today}T12:00:00Z`);
   if (Number.isNaN(date.getTime())) return today;
   return `${date.toLocaleDateString('pt-BR', { weekday: 'long', timeZone: 'UTC' })}, ${today}`;
@@ -178,6 +178,14 @@ export interface TokenUsage {
   thoughts: number;
 }
 
+export function tokenUsage(meta: GeminiUsageMetadata = {}): TokenUsage {
+  return {
+    input: Number(meta.promptTokenCount ?? 0),
+    output: Number(meta.candidatesTokenCount ?? 0),
+    thoughts: Number(meta.thoughtsTokenCount ?? 0)
+  };
+}
+
 /** Minimal surface of the @google/genai client, so tests can inject a fake. */
 export interface GenerateContentClient {
   models: {
@@ -224,12 +232,7 @@ export async function extractWithGeminiDetailed(
       temperature: 0
     }
   });
-  const meta = response.usageMetadata ?? {};
-  const usage: TokenUsage = {
-    input: Number(meta.promptTokenCount ?? 0),
-    output: Number(meta.candidatesTokenCount ?? 0),
-    thoughts: Number(meta.thoughtsTokenCount ?? 0)
-  };
+  const usage = tokenUsage(response.usageMetadata);
   let parsed: unknown = null;
   try {
     parsed = JSON.parse(response.text ?? '');
