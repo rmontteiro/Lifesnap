@@ -28,16 +28,34 @@ export function manualExtraction(record?: RecordForAnalysis): ExtractionV1 {
   };
 }
 
-export type AiUnavailable = { reason: 'subscription' | 'limit' | 'offline'; message: string };
+export type AiUnavailable = {
+  reason: 'subscription' | 'limit' | 'offline';
+  message: string;
+  /** The person can solve it in the subscription screen (plan, access code or extra analyses). */
+  seePlans?: boolean;
+  /** Sending the same record again can work (a file over the limits never will). */
+  canRetry?: boolean;
+};
+
+/** Refusals about the plan, not about the file. */
+const PLAN_LIMITS = ['monthly-limit', 'family-full'];
 
 /** Explains, in the person's words, why the AI did not fill the fields. */
 export function aiUnavailable(error: unknown): AiUnavailable {
   if (isSubscriptionRequired(error)) {
-    return { reason: 'subscription', message: 'A leitura por IA faz parte da assinatura. Preencha os campos abaixo ou assine para a IA preencher.' };
+    return {
+      reason: 'subscription',
+      message: 'A IA não leu este registro porque sua conta está sem plano ativo. Ative um plano ou um código de acesso, ou preencha os campos abaixo.',
+      seePlans: true,
+      canRetry: true,
+    };
   }
   const limit = serverLimitMessage(error);
-  if (limit) return { reason: 'limit', message: `${limit} Preencha os campos abaixo.` };
-  return { reason: 'offline', message: 'A IA não está disponível agora. Preencha os campos abaixo; o registro fica salvo no celular.' };
+  if (limit) {
+    const plan = PLAN_LIMITS.includes((error as { details?: { reason?: string } }).details?.reason ?? '');
+    return { reason: 'limit', message: `${limit} Ou preencha os campos abaixo.`, seePlans: plan, canRetry: plan };
+  }
+  return { reason: 'offline', message: 'A IA não está disponível agora. Preencha os campos abaixo; o registro fica salvo no celular.', canRetry: true };
 }
 
 /** The signed-in person first (records are kept on this phone), then any family members the server knows. */
