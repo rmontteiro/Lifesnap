@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { canConfirm, highUncertaintyFields, type Category, type ExtractionV1 } from '@lifesnap/shared';
+import { LOCATION_PARTS, canConfirm, highUncertaintyFields, type Category, type ExtractionV1, type LocationPart } from '@lifesnap/shared';
 import { getLocalRecord, saveConfirmedRecord, type LocalRecord } from '../records/localRecords';
 import { recordsChanged } from '../sync/recordsChanged';
 import { ensureSignedIn, getFirebaseAuth } from '../firebase';
@@ -31,12 +31,20 @@ const FIELD_LABELS: Record<string, string> = {
   currency: 'Moeda',
   assigneeHint: 'Pessoa sugerida',
   action: 'O que fazer',
+  'location.address': 'Endereço ou nome do lugar',
+  'location.neighborhood': 'Bairro',
+  'location.city': 'Cidade',
+  'location.state': 'Estado ou província',
+  'location.country': 'País',
 };
+
+/** Shown after tapping "Bairro, cidade, estado e país"; the address (or name of the place) is always visible. */
+const AREA_PARTS = LOCATION_PARTS.filter((p) => p !== 'address');
 
 /** Fields that live under "Mais detalhes"; the sheet opens by itself when the AI doubts one of them. */
 const DETAIL_FIELDS = ['category', 'amountMinor', 'currency', 'assigneeHint', 'action'];
 
-type FieldKey = Exclude<keyof ExtractionV1, 'schemaVersion'>;
+type FieldKey = Exclude<keyof ExtractionV1, 'schemaVersion' | 'location'>;
 
 function extractionFromRecord(r: LocalRecord): ExtractionV1 {
   const f = <T,>(value: T | null | undefined) => (value === null || value === undefined || value === ''
@@ -52,6 +60,7 @@ function extractionFromRecord(r: LocalRecord): ExtractionV1 {
     currency: f(r.currency),
     assigneeHint: f(r.assigneeHint),
     action: f(r.action),
+    location: Object.fromEntries(LOCATION_PARTS.map((part) => [part, f(r.location?.[part])])),
   };
 }
 
@@ -76,6 +85,7 @@ export default function ReviewScreen({ route, navigation }: any) {
   const [existing, setExisting] = useState<LocalRecord | null>(null);
   const [amountText, setAmountText] = useState('');
   const [showDetails, setShowDetails] = useState(false);
+  const [showArea, setShowArea] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [edited, setEdited] = useState(false);
@@ -148,6 +158,7 @@ export default function ReviewScreen({ route, navigation }: any) {
       setAssigneeUid(saved?.assigneeUid ?? mems[0]?.uid ?? null);
       setReminder(saved?.reminder ?? 'default');
       setShowDetails(highUncertaintyFields(result).some((f) => DETAIL_FIELDS.includes(f)));
+      setShowArea(AREA_PARTS.some((part) => !!result.location?.[part]?.value));
       setLoading(false);
     })();
     return () => {
@@ -206,6 +217,41 @@ export default function ReviewScreen({ route, navigation }: any) {
     setEdited(true);
     setExtraction((prev) => (prev ? { ...prev, [field]: { ...prev[field], uncertainty: 'low' } } : prev));
   };
+
+  const setLocation = (part: LocationPart, value: string) => {
+    setEdited(true);
+    setExtraction((prev) =>
+      prev
+        ? { ...prev, location: { ...prev.location, [part]: value === '' ? { value: null, uncertainty: 'missing' } : { value, uncertainty: 'low' } } }
+        : prev,
+    );
+  };
+
+  const doubtfulParts = LOCATION_PARTS.filter((part) => uncertainFields.includes(`location.${part}`));
+
+  /** "Está certo" for every part of the place the AI doubted. */
+  const checkLocation = () => {
+    setEdited(true);
+    setExtraction((prev) => {
+      if (!prev) return prev;
+      const location = { ...prev.location };
+      for (const part of doubtfulParts) location[part] = { value: location[part]?.value ?? null, uncertainty: 'low' };
+      return { ...prev, location };
+    });
+  };
+
+  const locationInput = (part: LocationPart, placeholder: string) => (
+    <TextInput
+      key={part}
+      style={[styles.input, doubtfulParts.includes(part) && styles.doubt]}
+      value={extraction?.location?.[part]?.value ?? ''}
+      onChangeText={(v) => setLocation(part, v)}
+      placeholder={placeholder}
+      placeholderTextColor={colors.placeholder}
+      accessibilityLabel={FIELD_LABELS[`location.${part}`]}
+      autoCapitalize="words"
+    />
+  );
 
   const setAmount = (text: string) => {
     setAmountText(text);
@@ -330,6 +376,17 @@ export default function ReviewScreen({ route, navigation }: any) {
             }}
           />
         ) : null}
+
+        <Text style={styles.label}>Local (opcional)</Text>
+        {locationInput('address', 'Endereço ou nome do lugar')}
+        {showArea ? (
+          <View style={styles.area}>{AREA_PARTS.map((part) => locationInput(part, FIELD_LABELS[`location.${part}`]))}</View>
+        ) : (
+          <Pressable style={styles.areaBtn} onPress={() => setShowArea(true)} accessibilityRole="button">
+            <Text style={styles.moreText}>+ Bairro, cidade, estado e país</Text>
+          </Pressable>
+        )}
+        {doubtfulParts.length > 0 ? <CheckButton onPress={checkLocation} /> : null}
 
         <Text style={styles.label}>Lembrete</Text>
         <View style={styles.chips}>
@@ -473,6 +530,8 @@ const styles = StyleSheet.create({
   memberChip: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   memberDot: { width: 10, height: 10, borderRadius: 5 },
   input: { backgroundColor: colors.surface, borderRadius: 10, color: colors.text, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
+  area: { gap: 8, marginTop: 8 },
+  areaBtn: { minHeight: 44, justifyContent: 'center' },
   moreBtn: { marginTop: 20, paddingVertical: 10 },
   moreText: { color: '#8f9bff', fontWeight: '700' },
   checkBtn: { alignSelf: 'flex-start', marginTop: 6, paddingVertical: 4 },

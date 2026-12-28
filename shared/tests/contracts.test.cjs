@@ -43,3 +43,24 @@ test('the time is optional, and must be HH:MM when present', () => {
   assert.equal(at('15h'), false);
   assert.equal(at('24:00'), false);
 });
+test('the place is optional and any part can come alone', () => {
+  const { buildConfirmedEvent, highUncertaintyFields } = require('../dist/index.js');
+  const low = value => ({ value, uncertainty: 'low' });
+  const at = location => isExtractionV1({ ...sample, location });
+  assert.equal(at(undefined), true);
+  assert.equal(at({}), true);
+  for (const part of ['address', 'neighborhood', 'city', 'state', 'country']) assert.equal(at({ [part]: low('X') }), true);
+  assert.equal(at(null), false);
+  assert.equal(at({ city: 'Vila Velha' }), false);
+  assert.equal(at({ city: { value: 'Vila Velha', uncertainty: 'missing' } }), false);
+
+  const event = location => buildConfirmedEvent({ ...sample, location }, 'd', 'America/Sao_Paulo', 'u', 'm').location;
+  assert.equal(event(undefined), null);
+  assert.equal(event({ city: low('  ') }), null);
+  assert.deepEqual(event({ address: low('Praia de Taparica '), city: { value: null, uncertainty: 'missing' } }), { address: 'Praia de Taparica' });
+
+  const doubtful = { ...sample, location: { address: low('Praia'), city: { value: 'Vila Velha', uncertainty: 'high' } } };
+  assert.deepEqual(highUncertaintyFields(doubtful), ['amountMinor', 'location.city']);
+  assert.equal(canConfirm(doubtful, ['amountMinor']), false);
+  assert.equal(canConfirm(doubtful, ['amountMinor', 'location.city']), true);
+});

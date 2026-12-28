@@ -1,6 +1,16 @@
 export type Uncertainty = 'low' | 'high' | 'missing';
 export interface Field<T> { value: T | null; uncertainty: Uncertainty }
 export type Category = 'bill' | 'prescription' | 'school' | 'other';
+/** Parts of a place, from the most specific to the widest. Each one can be filled alone. */
+export const LOCATION_PARTS = ['address', 'neighborhood', 'city', 'state', 'country'] as const;
+export type LocationPart = (typeof LOCATION_PARTS)[number];
+/**
+ * `address` is the full address or the name of the place ("Praia de Taparica").
+ * It is one nested object on purpose: app versions that do not know it look for doubtful fields only
+ * at the top level, so a doubtful city never locks their Save button.
+ */
+export type ExtractedLocation = Partial<Record<LocationPart, Field<string>>>;
+export type RecordLocation = Partial<Record<LocationPart, string>>;
 export interface ExtractionV1 {
   schemaVersion: 1;
   category: Field<Category>;
@@ -12,6 +22,8 @@ export interface ExtractionV1 {
   currency: Field<string>;
   assigneeHint: Field<string>;
   action: Field<string>;
+  /** Optional: absent when no place was given and in extractions made before this field existed. */
+  location?: ExtractedLocation;
 }
 const categories = new Set<Category>(['bill', 'prescription', 'school', 'other']);
 const validField = <T>(field: unknown, predicate: (value: unknown) => value is T): field is Field<T> => {
@@ -31,6 +43,11 @@ const dateValue = (v: unknown): v is string => {
 const timeValue = (v: unknown): v is string => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 const amountValue = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
 const currencyValue = (v: unknown): v is string => typeof v === 'string' && /^[A-Z]{3}$/.test(v);
+const validLocation = (v: unknown): v is ExtractedLocation => {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+  const location = v as Record<string, unknown>;
+  return LOCATION_PARTS.every(part => location[part] === undefined || validField(location[part], stringValue));
+};
 export function isExtractionV1(input: unknown): input is ExtractionV1 {
   if (!input || typeof input !== 'object') return false;
   const x = input as Record<string, unknown>;
@@ -39,13 +56,29 @@ export function isExtractionV1(input: unknown): input is ExtractionV1 {
     validField(x.title, stringValue) && validField(x.dueDate, dateValue) &&
     (x.dueTime === undefined || validField(x.dueTime, timeValue)) &&
     validField(x.amountMinor, amountValue) && validField(x.currency, currencyValue) &&
-    validField(x.assigneeHint, stringValue) && validField(x.action, stringValue);
+    validField(x.assigneeHint, stringValue) && validField(x.action, stringValue) &&
+    (x.location === undefined || validLocation(x.location));
 }
+/** Names of the fields to review; the parts of the place come as "location.city". */
 export function highUncertaintyFields(x: ExtractionV1): string[] {
-  return Object.entries(x)
-    .filter(([key, value]) => key !== 'schemaVersion' && (value as Field<unknown>).uncertainty === 'high')
-    .map(([key]) => key)
-    .sort();
+  const { schemaVersion: _version, location, ...fields } = x;
+  const doubtful = Object.entries(fields)
+    .filter(([, value]) => value?.uncertainty === 'high')
+    .map(([key]) => key);
+  const doubtfulParts = LOCATION_PARTS
+    .filter(part => location?.[part]?.uncertainty === 'high')
+    .map(part => `location.${part}`);
+  return [...doubtful, ...doubtfulParts].sort();
+}
+
+/** The filled parts of the place, or null when none was given. */
+export function confirmedLocation(location: ExtractedLocation | undefined): RecordLocation | null {
+  const result: RecordLocation = {};
+  for (const part of LOCATION_PARTS) {
+    const value = location?.[part]?.value?.trim();
+    if (value) result[part] = value;
+  }
+  return Object.keys(result).length > 0 ? result : null;
 }
 
 export function canConfirm(x: ExtractionV1, reviewedUncertainFields: string[]): boolean {
@@ -69,6 +102,8 @@ export interface ConfirmedEventV1 {
   assigneeUid: string;
   assigneeHint: string | null;
   action: string | null;
+  /** Absent in events confirmed before this field existed. */
+  location?: RecordLocation | null;
   status: 'confirmed';
   confirmedBy: string;
 }
@@ -94,6 +129,7 @@ export function buildConfirmedEvent(
     assigneeUid,
     assigneeHint: x.assigneeHint.value,
     action: x.action.value,
+    location: confirmedLocation(x.location),
     status: 'confirmed',
     confirmedBy
   };

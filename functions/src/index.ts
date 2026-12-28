@@ -393,6 +393,7 @@ export const listDemoEvents = onCall(async request => {
       amountMinor: d.get('amountMinor') ?? null,
       currency: d.get('currency') ?? null,
       assigneeHint: d.get('assigneeHint') ?? null,
+      location: d.get('location') ?? null,
       sourceDocumentId: d.get('sourceDocumentId') ?? d.id,
     }));
   return { events };
