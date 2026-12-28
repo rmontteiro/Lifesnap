@@ -93,3 +93,12 @@ test('shows the plan and how many analyses are left this month', async () => {
   expect(texts(r)).toContain('3 análise(s) avulsa(s)');
   await act(async () => { r.unmount(); });
 });
+
+test('with no plan for sale yet, the access code field is already open', async () => {
+  (IAP.fetchProducts as jest.Mock).mockResolvedValue([]);
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { r = ReactTestRenderer.create(<SubscriptionScreen />); });
+  expect(texts(r)).toContain('Os planos ainda não estão à venda');
+  expect(r.root.findAll(n => n.props.accessibilityLabel === 'Código de acesso' && typeof n.props.onChangeText === 'function').length).toBeGreaterThan(0);
+  await act(async () => { r.unmount(); });
+});

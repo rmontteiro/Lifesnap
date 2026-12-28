@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { canConfirm, highUncertaintyFields, type Category, type ExtractionV1 } from '@lifesnap/shared';
@@ -85,6 +85,9 @@ export default function ReviewScreen({ route, navigation }: any) {
   const needsAi = !!record && !manual && !editId;
   const [aiChoice, setAiChoice] = useState<'ask' | 'ai' | 'manual' | null>(needsAi ? null : 'ai');
   const [aiNote, setAiNote] = useState<AiUnavailable | null>(null);
+  /** Goes up each time the same record is sent to the AI again. */
+  const [attempt, setAttempt] = useState(0);
+  const openedPlans = useRef(false);
 
   useEffect(() => {
     if (!needsAi) return undefined;
@@ -150,7 +153,41 @@ export default function ReviewScreen({ route, navigation }: any) {
     return () => {
       cancelled = true;
     };
-  }, [did, record, manual, editId, presetDate, aiChoice]);
+  }, [did, record, manual, editId, presetDate, aiChoice, attempt]);
+
+  const retryAi = useCallback(() => {
+    setLoading(true);
+    setAiNote(null);
+    setEdited(false);
+    setAttempt((n) => n + 1);
+  }, []);
+
+  const onRetryAi = () => {
+    if (!edited) {
+      retryAi();
+      return;
+    }
+    Alert.alert('Ler com a IA de novo?', 'O que você preencheu aqui será trocado pela leitura da IA.', [
+      { text: 'Continuar aqui', style: 'cancel' },
+      { text: 'Ler com a IA', onPress: retryAi },
+    ]);
+  };
+
+  const openPlans = () => {
+    openedPlans.current = true;
+    navigation.navigate('Subscription');
+  };
+
+  // Back from the subscription screen: read the same photo or audio again, unless something was typed.
+  useEffect(
+    () =>
+      navigation?.addListener?.('focus', () => {
+        if (!openedPlans.current) return;
+        openedPlans.current = false;
+        if (!edited) retryAi();
+      }),
+    [navigation, edited, retryAi],
+  );
 
   const uncertainFields = useMemo(() => (extraction ? highUncertaintyFields(extraction) : []), [extraction]);
   const doubt = (f: FieldKey) => uncertainFields.includes(f);
@@ -251,9 +288,14 @@ export default function ReviewScreen({ route, navigation }: any) {
         {aiNote ? (
           <View style={styles.banner}>
             <Text style={styles.bannerText}>{aiNote.message}</Text>
-            {aiNote.reason === 'subscription' ? (
-              <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Subscription')}>
-                <Text style={styles.bannerLink}>Ver assinatura</Text>
+            {aiNote.seePlans ? (
+              <Pressable accessibilityRole="button" style={styles.bannerAction} onPress={openPlans}>
+                <Text style={styles.bannerLink}>Ver planos ou usar código</Text>
+              </Pressable>
+            ) : null}
+            {aiNote.canRetry ? (
+              <Pressable accessibilityRole="button" style={styles.bannerAction} onPress={onRetryAi}>
+                <Text style={styles.bannerLink}>Tentar de novo com a IA</Text>
               </Pressable>
             ) : null}
           </View>
@@ -417,6 +459,7 @@ const styles = StyleSheet.create({
   note: { color: colors.textMuted, marginBottom: 8, lineHeight: 20 },
   banner: { backgroundColor: '#332b17', borderRadius: 10, padding: 12, marginBottom: 12 },
   bannerText: { color: '#f2e3b3', fontSize: 14, lineHeight: 20 },
+  bannerAction: { minHeight: 44, justifyContent: 'center' },
   bannerLink: { color: '#8f9bff', fontWeight: '700', marginTop: 6 },
   titleInput: { color: colors.text, fontSize: 22, fontWeight: '700', borderBottomWidth: 1, borderBottomColor: colors.border, paddingVertical: 10, marginBottom: 12 },
   doubt: { backgroundColor: '#332b17', borderColor: '#d8b64c', borderWidth: 1, borderRadius: 10, paddingHorizontal: 10 },

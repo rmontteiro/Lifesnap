@@ -1,6 +1,6 @@
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
-import { StyleSheet } from 'react-native';
+import { Alert, StyleSheet } from 'react-native';
 
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: ({ children }: any) => children, useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 48, left: 0 }) }));
 jest.mock('../src/firebase', () => ({
@@ -173,4 +173,61 @@ test('leaving asks first once something was typed, and never after saving', asyn
   await act(async () => { await saveButton(r).props.onPress(); });
   expect(navigation.navigate).toHaveBeenCalledTimes(1);
   await act(async () => { r.unmount(); });
+});
+
+describe('account without a plan', () => {
+  const refusal = Object.assign(new Error('plan'), { code: 'functions/permission-denied', details: { reason: 'subscription-required' } });
+  const answer = {
+    kind: 'audio',
+    extraction: {
+      schemaVersion: 1, category: { value: 'other', uncertainty: 'low' }, title: { value: 'Dentista', uncertainty: 'low' },
+      dueDate: { value: '2027-01-20', uncertainty: 'low' }, amountMinor: { value: null, uncertainty: 'missing' },
+      currency: { value: null, uncertainty: 'missing' }, assigneeHint: { value: null, uncertainty: 'missing' }, action: { value: null, uncertainty: 'missing' },
+    },
+  };
+  const record = { kind: 'audio', mimeType: 'audio/mp4', dataBase64: 'AAAA' };
+  const press = (r: ReactTestRenderer.ReactTestRenderer, label: string) =>
+    r.root.findAll(n => typeof n.props.onPress === 'function' && n.findAll(c => c.props.children === label).length > 0).pop()!.props.onPress();
+  const open = async () => {
+    const focus: { current: () => void } = { current: () => undefined };
+    const navigation = { navigate: jest.fn(), addListener: jest.fn((_: string, cb: () => void) => { focus.current = cb; return () => undefined; }) };
+    (api.analyzeRecord as jest.Mock).mockRejectedValueOnce(refusal);
+    const route = { params: { did: 'rec-10', record } };
+    let r!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => { r = ReactTestRenderer.create(<ReviewScreen route={route} navigation={navigation} />); });
+    expect(texts(r)).toContain('sua conta está sem plano ativo');
+    return { r, navigation, focus };
+  };
+
+  test('coming back from the subscription screen reads the same audio again', async () => {
+    const { r, navigation, focus } = await open();
+    await act(async () => { focus.current(); });
+    expect(api.analyzeRecord).toHaveBeenCalledTimes(1);
+    await act(async () => { press(r, 'Ver planos ou usar código'); });
+    expect(navigation.navigate).toHaveBeenCalledWith('Subscription');
+    (api.analyzeRecord as jest.Mock).mockResolvedValueOnce(answer);
+    await act(async () => { focus.current(); });
+    expect(api.analyzeRecord).toHaveBeenCalledTimes(2);
+    expect(api.analyzeRecord).toHaveBeenLastCalledWith(record);
+    expect(texts(r)).toContain('Confira o que a IA leu');
+    expect(saveButton(r).props.disabled).toBe(false);
+    await act(async () => { r.unmount(); });
+  });
+
+  test('what was typed is never replaced without asking', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    const { r, focus } = await open();
+    const title = r.root.findAll(n => n.props.accessibilityLabel === 'Título' && typeof n.props.onChangeText === 'function')[0];
+    await act(async () => { title.props.onChangeText('Meu título'); });
+    await act(async () => { press(r, 'Ver planos ou usar código'); });
+    await act(async () => { focus.current(); });
+    await act(async () => { press(r, 'Tentar de novo com a IA'); });
+    expect(api.analyzeRecord).toHaveBeenCalledTimes(1);
+    expect(alert).toHaveBeenCalledWith('Ler com a IA de novo?', expect.any(String), expect.any(Array));
+    (api.analyzeRecord as jest.Mock).mockResolvedValueOnce(answer);
+    await act(async () => { alert.mock.calls[0][2]![1].onPress!(); });
+    expect(api.analyzeRecord).toHaveBeenCalledTimes(2);
+    await act(async () => { r.unmount(); });
+    alert.mockRestore();
+  });
 });

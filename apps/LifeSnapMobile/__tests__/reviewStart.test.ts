@@ -9,6 +9,13 @@ test('without the AI, a typed text becomes the title and the rest is filled by h
 
 test('explains why the AI did not answer', () => {
   expect(aiUnavailable({ code: 'functions/permission-denied', details: { reason: 'subscription-required' } }).reason).toBe('subscription');
+  const monthly = aiUnavailable({ code: 'functions/resource-exhausted', details: { reason: 'monthly-limit' } });
+  expect(monthly).toEqual(expect.objectContaining({ reason: 'limit', seePlans: true, canRetry: true }));
+  expect(monthly.message).toContain('neste mês acabaram');
+  // Sending the same long audio again would fail again.
+  expect(aiUnavailable({ code: 'functions/invalid-argument', details: { reason: 'audio-too-long' } })).toEqual(
+    expect.objectContaining({ reason: 'limit', seePlans: false, canRetry: false }),
+  );
   expect(aiUnavailable({ code: 'functions/internal', message: 'internal' }).reason).toBe('offline');
 });
 

@@ -225,7 +225,7 @@ export default function SubscriptionScreen({ navigation }: any) {
                   </Pressable>
                 ))}
                 {storeReady && plans.length === 0 ? (
-                  <Text style={styles.cardMeta}>Os planos ainda não estão disponíveis na Google Play.</Text>
+                  <Text style={styles.cardMeta}>Os planos ainda não estão à venda na Google Play. Se você tem um código de acesso, digite abaixo.</Text>
                 ) : null}
               </>
             ) : (
@@ -261,7 +261,7 @@ export default function SubscriptionScreen({ navigation }: any) {
               <Text style={styles.secondaryText}>Restaurar compras</Text>
             </Pressable>
             {!active ? (
-              showCode ? (
+              showCode || plans.length === 0 ? (
                 <View style={styles.codeBox}>
                   <TextInput
                     accessibilityLabel="Código de acesso"
