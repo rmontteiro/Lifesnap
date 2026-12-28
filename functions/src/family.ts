@@ -1,0 +1,447 @@
+import { createHash, randomInt } from 'node:crypto';
+import { FieldValue, type DocumentReference, type Firestore, type Transaction } from 'firebase-admin/firestore';
+import { isEntitlementActive, subscriptionDocPath } from './billing';
+import { FAMILY_INCLUDED_MEMBERS } from './plans';
+
+/**
+ * Family: one-time invites, members and the items they share.
+ *
+ * People are identified only by their Firebase uid, never by email. An invite is a random code: the
+ * server keeps just its SHA-256 hash, so nobody who reads the database can use it. All access goes
+ * through these functions; the Firestore rules deny invites and shared items to every phone.
+ *
+ *   families/{fid}                       ownerUid, status (active | deleting)
+ *   families/{fid}/members/{uid}         role, status (active | revoked), displayName, joinedAt
+ *   families/{fid}/invites/{iid}         tokenHash, status, expiresAt, consumedAt, consumedBy
+ *   families/{fid}/events/{uid}-{id}     an item one member chose to share, and its revision `rev`
+ *   familyInviteCodes/{tokenHash}        fid, iid: finds the invite from the code typed
+ *   users/{uid}/family/current           fid: a person is in one family at a time
+ */
+
+export type FamilyFailure =
+  | 'family-plan-required' | 'family-full' | 'owner-only' | 'already-in-family' | 'not-in-family'
+  | 'invite-invalid' | 'invite-used' | 'invite-expired' | 'too-many-attempts'
+  | 'member-not-found' | 'event-invalid' | 'event-not-found' | 'too-many-events';
+
+export class FamilyError extends Error {
+  constructor(readonly reason: FamilyFailure) {
+    super(reason);
+  }
+}
+
+export const INVITE_HOURS = 48;
+/** Wrong codes allowed per account per day. */
+export const MAX_INVITE_ATTEMPTS = 10;
+/** Items shared by one family that are recent or in the future. */
+export const MAX_FAMILY_EVENTS = 1000;
+/** Shared items older than this are no longer sent to the phones. */
+export const FAMILY_EVENT_PAST_DAYS = 90;
+
+const HOUR = 36e5;
+/** No 0/O, 1/I/L or U: easy to read aloud and to type. 12 characters = 59 bits. */
+const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
+const CODE_LENGTH = 12;
+
+export function newInviteCode(): string {
+  let code = '';
+  for (let i = 0; i < CODE_LENGTH; i++) code += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];
+  return code.replace(/(.{4})(?=.)/g, '$1-');
+}
+
+/** Hash of a typed code (case, spaces and dashes ignored), or null when it cannot be a code. */
+export function inviteCodeHash(code: unknown): string | null {
+  if (typeof code !== 'string' || code.length > 64) return null;
+  const clean = code.toUpperCase().replace(/[\s-]/g, '');
+  if (clean.length !== CODE_LENGTH || [...clean].some(c => !CODE_ALPHABET.includes(c))) return null;
+  return createHash('sha256').update(clean).digest('hex');
+}
+
+export const familyPointerPath = (uid: string) => `users/${uid}/family/current`;
+const codePath = (tokenHash: string) => `familyInviteCodes/${tokenHash}`;
+
+/**
+ * People (owner included) that the owner's plan lets into the family; 0 = the plan has no family.
+ * The Google Play reviewer access can also try it, because reviewers cannot buy the Família plan.
+ */
+export function familyCapacity(sub: Record<string, unknown> | undefined, now: number, billingEnforced: boolean): number {
+  if (!billingEnforced) return FAMILY_INCLUDED_MEMBERS;
+  if (!isEntitlementActive(sub, now)) return 0;
+  if (sub?.plan === 'familia') return Number(sub.maxMembers ?? FAMILY_INCLUDED_MEMBERS);
+  return sub?.plan === 'reviewer' ? FAMILY_INCLUDED_MEMBERS : 0;
+}
+
+export interface Membership {
+  fid: string;
+  role: 'owner' | 'member';
+  family: DocumentReference;
+}
+
+/** Finishes a departure that stopped halfway, so nothing is left behind when the person starts again. */
+async function finishDeparture(db: Firestore, uid: string): Promise<void> {
+  if (!(await membershipOf(db, uid))) await leaveFamily({ db, uid });
+}
+
+type Read = Pick<Transaction, 'get'>;
+
+/** The caller's active membership of an active family, or null. Checked again on every call. */
+async function membershipOf(db: Firestore, uid: string, tx?: Read): Promise<Membership | null> {
+  const get = (ref: DocumentReference) => (tx ? tx.get(ref) : ref.get());
+  const fid = (await get(db.doc(familyPointerPath(uid)))).get('fid') as string | undefined;
+  if (!fid) return null;
+  const family = db.doc(`families/${fid}`);
+  const [familySnap, member] = await Promise.all([get(family), get(family.collection('members').doc(uid))]);
+  if (familySnap.get('status') !== 'active' || member.get('status') !== 'active') return null;
+  return { fid, family, role: member.get('role') === 'owner' ? 'owner' : 'member' };
+}
+
+async function requireMembership(db: Firestore, uid: string, tx?: Read): Promise<Membership> {
+  const membership = await membershipOf(db, uid, tx);
+  if (!membership) throw new FamilyError('not-in-family');
+  return membership;
+}
+
+const cleanName = (name: unknown) => (typeof name === 'string' && name.trim() ? name.trim().slice(0, 80) : null);
+
+const activeMembers = (family: DocumentReference) => family.collection('members').where('status', '==', 'active');
+const pendingInvites = (family: DocumentReference) => family.collection('invites').where('status', '==', 'pending');
+
+// ---------------------------------------------------------------------------
+// Invites
+// ---------------------------------------------------------------------------
+
+/** Creates a one-time invite. The first one also creates the family, with the caller as its owner. */
+export async function createInvite(args: {
+  db: Firestore; uid: string; displayName: unknown; billingEnforced: boolean; now?: number;
+}): Promise<{ inviteId: string; code: string; expiresAt: number }> {
+  const { db, uid } = args;
+  const now = args.now ?? Date.now();
+  await finishDeparture(db, uid);
+  const code = newInviteCode();
+  const tokenHash = inviteCodeHash(code) as string;
+  return db.runTransaction(async tx => {
+    const membership = await membershipOf(db, uid, tx);
+    if (membership && membership.role !== 'owner') throw new FamilyError('owner-only');
+    const capacity = familyCapacity((await tx.get(db.doc(subscriptionDocPath(uid)))).data(), now, args.billingEnforced);
+    if (capacity < 2) throw new FamilyError('family-plan-required');
+    const family = membership?.family ?? db.collection('families').doc();
+    if (membership) {
+      const [members, pending] = await Promise.all([tx.get(activeMembers(family)), tx.get(pendingInvites(family))]);
+      const valid = pending.docs.filter(d => d.get('expiresAt') > now);
+      if (members.size + valid.length >= capacity) throw new FamilyError('family-full');
+      for (const old of pending.docs) {
+        if (old.get('expiresAt') > now) continue;
+        tx.update(old.ref, { status: 'expired' });
+        tx.delete(db.doc(codePath(old.get('tokenHash'))));
+      }
+    } else {
+      tx.set(family, { status: 'active', ownerUid: uid, timezone: 'America/Sao_Paulo', createdAt: FieldValue.serverTimestamp() });
+      tx.set(family.collection('members').doc(uid), {
+        status: 'active', role: 'owner', displayName: cleanName(args.displayName), joinedAt: FieldValue.serverTimestamp()
+      });
+      tx.set(db.doc(familyPointerPath(uid)), { fid: family.id });
+    }
+    const invite = family.collection('invites').doc();
+    const expiresAt = now + INVITE_HOURS * HOUR;
+    tx.set(invite, { tokenHash, status: 'pending', createdBy: uid, createdAt: FieldValue.serverTimestamp(), expiresAt, consumedAt: null });
+    tx.set(db.doc(codePath(tokenHash)), { fid: family.id, iid: invite.id });
+    return { inviteId: invite.id, code, expiresAt };
+  });
+}
+
+export async function revokeInvite(args: { db: Firestore; uid: string; inviteId: unknown }): Promise<void> {
+  const { db, uid, inviteId } = args;
+  if (typeof inviteId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(inviteId)) throw new FamilyError('invite-invalid');
+  await db.runTransaction(async tx => {
+    const { family, role } = await requireMembership(db, uid, tx);
+    if (role !== 'owner') throw new FamilyError('owner-only');
+    const invite = await tx.get(family.collection('invites').doc(inviteId));
+    if (invite.get('status') !== 'pending') return;
+    tx.update(invite.ref, { status: 'revoked' });
+  });
+}
+
+/**
+ * Uses an invite: checks the code, adds the caller as an active member and marks the invite as used,
+ * all in one transaction, so two people can never use the same code. Repeating a call that already
+ * worked (lost connection) succeeds again for the same person.
+ */
+export async function acceptInvite(args: {
+  db: Firestore; uid: string; displayName: unknown; code: unknown; day: string; billingEnforced: boolean; now?: number;
+}): Promise<{ fid: string }> {
+  const { db, uid } = args;
+  const now = args.now ?? Date.now();
+  await finishDeparture(db, uid);
+  const tokenHash = inviteCodeHash(args.code);
+  const usageRef = db.doc(`users/${uid}/usage/${args.day}`);
+  const result = await db.runTransaction(async (tx): Promise<{ fid: string } | null> => {
+    const failures = Number((await tx.get(usageRef)).get('inviteFailures') ?? 0);
+    if (failures >= MAX_INVITE_ATTEMPTS) throw new FamilyError('too-many-attempts');
+    const found = tokenHash ? await tx.get(db.doc(codePath(tokenHash))) : null;
+    if (!found?.exists) {
+      tx.set(usageRef, { inviteFailures: failures + 1, updatedAt: now }, { merge: true });
+      return null;
+    }
+    const fid = found.get('fid') as string;
+    const family = db.doc(`families/${fid}`);
+    const memberRef = family.collection('members').doc(uid);
+    const [familySnap, invite, current] = await Promise.all([
+      tx.get(family), tx.get(family.collection('invites').doc(found.get('iid'))), membershipOf(db, uid, tx)
+    ]);
+    if (current?.fid === fid && invite.get('consumedBy') === uid) return { fid };
+    if (invite.get('status') === 'consumed') throw new FamilyError('invite-used');
+    if (familySnap.get('status') !== 'active' || invite.get('status') === 'revoked' || !invite.exists) throw new FamilyError('invite-invalid');
+    if (invite.get('status') !== 'pending' || invite.get('expiresAt') <= now) throw new FamilyError('invite-expired');
+    if (current) throw new FamilyError('already-in-family');
+    const [sub, members] = await Promise.all([
+      tx.get(db.doc(subscriptionDocPath(familySnap.get('ownerUid')))), tx.get(activeMembers(family))
+    ]);
+    const capacity = familyCapacity(sub.data(), now, args.billingEnforced);
+    if (capacity < 2) throw new FamilyError('family-plan-required');
+    if (members.size >= capacity) throw new FamilyError('family-full');
+    tx.set(memberRef, { status: 'active', role: 'member', displayName: cleanName(args.displayName), joinedAt: FieldValue.serverTimestamp() });
+    tx.update(invite.ref, { status: 'consumed', consumedAt: FieldValue.serverTimestamp(), consumedBy: uid });
+    tx.set(db.doc(familyPointerPath(uid)), { fid });
+    return { fid };
+  });
+  // Thrown outside the transaction so the failed attempt above is committed.
+  if (!result) throw new FamilyError('invite-invalid');
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// Members
+// ---------------------------------------------------------------------------
+
+/** Access ends at once (status revoked); then what this person had shared leaves the family. */
+async function revokeMember(db: Firestore, family: DocumentReference, uid: string): Promise<void> {
+  const batch = db.batch();
+  batch.set(family.collection('members').doc(uid), { status: 'revoked', role: 'member', revokedAt: FieldValue.serverTimestamp() });
+  batch.delete(db.doc(familyPointerPath(uid)));
+  await batch.commit();
+  await deleteAll(db, (await family.collection('events').where('sharedBy', '==', uid).get()).docs.map(d => d.ref));
+}
+
+async function deleteAll(db: Firestore, refs: DocumentReference[]): Promise<void> {
+  const writer = db.bulkWriter();
+  const writes = refs.map(ref => writer.delete(ref));
+  await Promise.all([writer.close(), ...writes]);
+}
+
+export async function removeMember(args: { db: Firestore; uid: string; memberUid: unknown }): Promise<void> {
+  const { db, uid, memberUid } = args;
+  const { family, role } = await requireMembership(db, uid);
+  if (role !== 'owner') throw new FamilyError('owner-only');
+  if (typeof memberUid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(memberUid) || memberUid === uid) throw new FamilyError('member-not-found');
+  if ((await family.collection('members').doc(memberUid).get()).get('status') !== 'active') throw new FamilyError('member-not-found');
+  await revokeMember(db, family, memberUid);
+}
+
+/**
+ * A member leaves; when the owner leaves, the family ends for everybody and is erased. Also called
+ * when an account is deleted. Safe to repeat: the owner's pointer goes last, so a failure halfway
+ * can be finished by asking again.
+ */
+export async function leaveFamily(args: { db: Firestore; uid: string }): Promise<void> {
+  const { db, uid } = args;
+  const pointer = db.doc(familyPointerPath(uid));
+  const fid = (await pointer.get()).get('fid') as string | undefined;
+  if (!fid) return;
+  const family = db.doc(`families/${fid}`);
+  const snap = await family.get();
+  if (snap.get('status') === 'active' && snap.get('ownerUid') !== uid) {
+    await revokeMember(db, family, uid);
+    return;
+  }
+  if (snap.exists && snap.get('ownerUid') === uid) {
+    // From here on nobody can read, write or join (every call checks the status).
+    await family.update({ status: 'deleting' });
+    const [members, invites] = await Promise.all([activeMembers(family).get(), family.collection('invites').get()]);
+    await deleteAll(db, [
+      ...members.docs.filter(m => m.id !== uid).map(m => db.doc(familyPointerPath(m.id))),
+      ...invites.docs.map(i => db.doc(codePath(i.get('tokenHash'))))
+    ]);
+    await db.recursiveDelete(family);
+  }
+  await pointer.delete();
+}
+
+// ---------------------------------------------------------------------------
+// Shared items
+// ---------------------------------------------------------------------------
+
+export interface FamilyEventInput {
+  title: string;
+  category: 'bill' | 'prescription' | 'school' | 'other' | null;
+  dueDate: string;
+  dueTime: string | null;
+  timezone: string;
+  amountMinor: number | null;
+  currency: string | null;
+  assigneeUid: string | null;
+  assigneeHint: string | null;
+  action: string | null;
+  location: Record<string, string> | null;
+  done: boolean;
+}
+
+const invalid = (): never => { throw new FamilyError('event-invalid'); };
+const isDate = (v: unknown): v is string => {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const date = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === v;
+};
+const isTime = (v: unknown): v is string => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+const absent = (v: unknown): v is null | undefined => v === null || v === undefined || v === '';
+function optional<T>(value: unknown, ok: (v: unknown) => v is T): T | null {
+  if (absent(value)) return null;
+  return ok(value) ? value : invalid();
+}
+const text = (max: number) => (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
+const CATEGORIES = ['bill', 'prescription', 'school', 'other'];
+const LOCATION_PARTS = ['address', 'neighborhood', 'city', 'state', 'country'];
+
+/** Only these fields are stored: notes and "Informações complementares" never leave the phone. */
+export function parseFamilyEvent(raw: unknown): FamilyEventInput {
+  if (!raw || typeof raw !== 'object') return invalid();
+  const e = raw as Record<string, unknown>;
+  if (!text(300)(e.title) || !isDate(e.dueDate)) return invalid();
+  const location: Record<string, string> = {};
+  if (!absent(e.location)) {
+    if (typeof e.location !== 'object') return invalid();
+    for (const part of LOCATION_PARTS) {
+      const value = optional((e.location as Record<string, unknown>)[part], text(300));
+      if (value) location[part] = value;
+    }
+  }
+  return {
+    title: e.title.trim(),
+    category: optional(e.category, (v): v is NonNullable<FamilyEventInput['category']> => CATEGORIES.includes(v as string)),
+    dueDate: e.dueDate,
+    dueTime: optional(e.dueTime, isTime),
+    timezone: optional(e.timezone, text(64)) ?? 'America/Sao_Paulo',
+    amountMinor: optional(e.amountMinor, (v): v is number => Number.isSafeInteger(v) && (v as number) >= 0),
+    currency: optional(e.currency, (v): v is string => typeof v === 'string' && /^[A-Z]{3}$/.test(v)),
+    assigneeUid: optional(e.assigneeUid, text(128)),
+    assigneeHint: optional(e.assigneeHint, text(300)),
+    action: optional(e.action, text(1000)),
+    location: Object.keys(location).length > 0 ? location : null,
+    done: e.done === true
+  };
+}
+
+const eventsSince = (now: number) => new Date(now - FAMILY_EVENT_PAST_DAYS * 24 * HOUR).toISOString().slice(0, 10);
+
+/** Shares one of the caller's own records, or sends its new version. */
+export async function saveEvent(args: { db: Firestore; uid: string; recordId: unknown; event: unknown; now?: number }): Promise<{ eventId: string; rev: number }> {
+  const { db, uid, recordId } = args;
+  const now = args.now ?? Date.now();
+  if (typeof recordId !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(recordId)) return invalid();
+  const event = parseFamilyEvent(args.event);
+  const eventId = `${uid}-${recordId}`;
+  return db.runTransaction(async tx => {
+    const { family } = await requireMembership(db, uid, tx);
+    const ref = family.collection('events').doc(eventId);
+    const [current, assignee] = await Promise.all([
+      tx.get(ref), event.assigneeUid && !event.assigneeUid.includes('/') ? tx.get(family.collection('members').doc(event.assigneeUid)) : null
+    ]);
+    if (!current.exists) {
+      const count = await tx.get(family.collection('events').where('dueDate', '>=', eventsSince(now)).count());
+      if (count.data().count >= MAX_FAMILY_EVENTS) throw new FamilyError('too-many-events');
+    }
+    const rev = Number(current.get('rev') ?? 0) + 1;
+    tx.set(ref, {
+      ...event,
+      // Whoever is responsible must be in the family now; otherwise it goes to who shared it.
+      assigneeUid: assignee?.get('status') === 'active' ? event.assigneeUid : uid,
+      sharedBy: uid, recordId, status: 'confirmed', rev, updatedBy: uid, updatedAt: now
+    });
+    return { eventId, rev };
+  });
+}
+
+const checkEventId = (id: unknown): string => (typeof id === 'string' && /^[A-Za-z0-9_-]{1,240}$/.test(id) ? id : invalid());
+
+/** Any active member can mark a shared item as done or move it to another day or time. */
+export async function updateEvent(args: { db: Firestore; uid: string; eventId: unknown; changes: unknown; now?: number }): Promise<{ rev: number }> {
+  const { db, uid } = args;
+  const eventId = checkEventId(args.eventId);
+  const raw = (args.changes ?? {}) as Record<string, unknown>;
+  const changes: Partial<Pick<FamilyEventInput, 'done' | 'dueDate' | 'dueTime'>> = {};
+  if (raw.done !== undefined) changes.done = typeof raw.done === 'boolean' ? raw.done : invalid();
+  if (raw.dueDate !== undefined) {
+    changes.dueDate = isDate(raw.dueDate) ? raw.dueDate : invalid();
+    changes.dueTime = optional(raw.dueTime, isTime);
+  }
+  if (Object.keys(changes).length === 0) return invalid();
+  return db.runTransaction(async tx => {
+    const { family } = await requireMembership(db, uid, tx);
+    const ref = family.collection('events').doc(eventId);
+    const current = await tx.get(ref);
+    if (!current.exists || !current.get('sharedBy')) throw new FamilyError('event-not-found');
+    const rev = Number(current.get('rev') ?? 0) + 1;
+    tx.update(ref, { ...changes, rev, updatedBy: uid, updatedAt: args.now ?? Date.now() });
+    return { rev };
+  });
+}
+
+/** Stops sharing. Only who shared it or the owner can; the record on the person's phone is not touched. */
+export async function deleteEvent(args: { db: Firestore; uid: string; eventId: unknown }): Promise<void> {
+  const { db, uid } = args;
+  const eventId = checkEventId(args.eventId);
+  await db.runTransaction(async tx => {
+    const { family, role } = await requireMembership(db, uid, tx);
+    const ref = family.collection('events').doc(eventId);
+    const current = await tx.get(ref);
+    // Documents without `sharedBy` belong to the document flow and have their own deletion.
+    if (!current.exists || !current.get('sharedBy')) return;
+    if (current.get('sharedBy') !== uid && role !== 'owner') throw new FamilyError('owner-only');
+    tx.delete(ref);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// What the phone shows
+// ---------------------------------------------------------------------------
+
+/** The caller's family with its members and shared items, or null. Invites come without their codes, only for the owner. */
+export async function readFamily(args: { db: Firestore; uid: string; billingEnforced: boolean; now?: number }) {
+  const { db, uid } = args;
+  const now = args.now ?? Date.now();
+  const membership = await membershipOf(db, uid);
+  if (!membership) {
+    const sub = (await db.doc(subscriptionDocPath(uid)).get()).data();
+    return { family: null, canCreate: familyCapacity(sub, now, args.billingEnforced) >= 2, events: [], eventsSince: null };
+  }
+  const { family, fid, role } = membership;
+  const since = eventsSince(now);
+  const [ownerUid, members, invites, events] = await Promise.all([
+    family.get().then(s => s.get('ownerUid') as string),
+    activeMembers(family).get(),
+    role === 'owner' ? pendingInvites(family).get() : null,
+    family.collection('events').where('dueDate', '>=', since).get()
+  ]);
+  const sub = (await db.doc(subscriptionDocPath(ownerUid)).get()).data();
+  const capacity = familyCapacity(sub, now, args.billingEnforced);
+  return {
+    family: {
+      fid,
+      role,
+      maxMembers: capacity,
+      /** Members use the owner's allowance (same rule as quota.ts). */
+      sharedAi: isEntitlementActive(sub, now) && sub?.plan === 'familia',
+      members: members.docs
+        .map(m => ({ uid: m.id, role: m.get('role') as string, displayName: (m.get('displayName') as string | null) ?? null }))
+        .sort((a, b) => Number(b.role === 'owner') - Number(a.role === 'owner') || a.uid.localeCompare(b.uid)),
+      invites: (invites?.docs ?? [])
+        .filter(i => i.get('expiresAt') > now)
+        .map(i => ({ id: i.id, expiresAt: i.get('expiresAt') as number }))
+        .sort((a, b) => a.expiresAt - b.expiresAt)
+    },
+    canCreate: false,
+    eventsSince: since,
+    events: events.docs.filter(d => d.get('sharedBy')).map(d => {
+      const { status: _status, updatedBy: _by, ...event } = d.data();
+      return { ...event, id: d.id };
+    })
+  };
+}

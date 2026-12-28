@@ -27,6 +27,9 @@ before(async () => {
     await db.doc('families/fam-a/members/former').set({ status: 'revoked', role: 'member' });
     await db.doc('families/fam-a/documents/doc-1').set({ status: 'confirmed', title: 'synthetic secret' });
     await db.doc('families/fam-a/events/event-1').set({ status: 'confirmed', title: 'synthetic secret' });
+    await db.doc('families/fam-a/invites/invite-1').set({ tokenHash: 'hash', status: 'pending' });
+    await db.doc('familyInviteCodes/hash').set({ fid: 'fam-a', iid: 'invite-1' });
+    await db.doc('users/alice/family/current').set({ fid: 'fam-a' });
     await db.doc('families/fam-b').set({ status: 'active', ownerUid: 'bob' });
     await db.doc('families/fam-b/members/bob').set({ status: 'active', role: 'owner' });
     await db.doc('families/fam-c').set({ status: 'deleting', ownerUid: 'alice' });
@@ -72,4 +75,20 @@ test('all direct writes and undeclared paths are denied', async () => {
 test('Storage direct upload is denied for an authenticated family member', async () => {
   const storage = env.authenticatedContext('alice').storage();
   await assertFails(uploadBytes(ref(storage, 'families/fam-a/documents/doc-1/original'), new Blob(['synthetic'])));
+});
+
+test('invites and family links are backend-only, even for the family owner', async () => {
+  await assertFails(getDoc(doc(alice, 'families/fam-a/invites/invite-1')));
+  await assertFails(getDocs(collection(alice, 'families/fam-a/invites')));
+  await assertFails(setDoc(doc(alice, 'families/fam-a/invites/mine'), { tokenHash: 'x', status: 'pending' }));
+  await assertFails(getDoc(doc(alice, 'familyInviteCodes/hash')));
+  await assertFails(setDoc(doc(alice, 'familyInviteCodes/x'), { fid: 'fam-b', iid: 'x' }));
+  await assertFails(getDoc(doc(alice, 'users/alice/family/current')));
+  await assertFails(setDoc(doc(bob, 'users/bob/family/current'), { fid: 'fam-a' }));
+});
+
+test('nobody can add themselves to a family, come back after being removed, or write shared items directly', async () => {
+  await assertFails(setDoc(doc(bob, 'families/fam-a/members/bob'), { status: 'active', role: 'member' }));
+  await assertFails(setDoc(doc(former, 'families/fam-a/members/former'), { status: 'active', role: 'member' }));
+  await assertFails(setDoc(doc(alice, 'families/fam-a/events/new'), { title: 'x' }));
 });
