@@ -9,7 +9,7 @@ const app = getApps()[0] ?? initializeApp({ projectId: 'demo-lifesnap' });
 const db = getFirestore(app);
 const require = createRequire(import.meta.url);
 const { verifyAndStore, refreshFromNotification, subscriptionDocPath, hashToken, tokenDocPath } = require('../functions/lib/billing.js');
-const { analyzeRecord, deleteMyAccount, getSubscriptionStatus } = require('../functions/lib/index.js');
+const { analyzeRecord, organizeNote, deleteMyAccount, getSubscriptionStatus } = require('../functions/lib/index.js');
 const { deleteAccountData } = require('../functions/lib/account.js');
 const { reserveAnalysis, refundAnalysis, monthlyUsagePath, QuotaError } = require('../functions/lib/quota.js');
 const { quotaMonth } = require('../functions/lib/plans.js');
@@ -84,6 +84,17 @@ test('analyzeRecord requires sign-in, a valid record and an active subscription'
   // The reserved analysis was given back because the AI could not run.
   const month = quotaMonth(Date.now());
   assert.equal((await db.doc(monthlyUsagePath(uid, month)).get()).get('aiRequests'), 0);
+});
+
+test('organizeNote has the same gates as analyzeRecord and gives the analysis back when the AI cannot run', async () => {
+  const draft = { kind: 'text', text: 'ligaram da clinica', event: { title: 'Dentista', dueDate: '2027-01-20', dueTime: null } };
+  await assert.rejects(organizeNote.run(request(null, draft)), e => e.code === 'unauthenticated');
+  const uid = newUid();
+  await assert.rejects(organizeNote.run(request(uid, { ...draft, kind: 'photo' })), e => e.code === 'invalid-argument');
+  await assert.rejects(organizeNote.run(request(uid, draft)), e => e.code === 'permission-denied' && e.details?.reason === 'subscription-required');
+  await db.doc(subscriptionDocPath(uid)).set({ entitled: true, expiryTimeMillis: Date.now() + 864e5, plan: 'basic', monthlyQuota: 100 });
+  await assert.rejects(organizeNote.run(request(uid, draft)), e => e.code === 'failed-precondition');
+  assert.equal((await db.doc(monthlyUsagePath(uid, quotaMonth(Date.now()))).get()).get('aiRequests'), 0);
 });
 
 test('getSubscriptionStatus reports the stored entitlement', async () => {

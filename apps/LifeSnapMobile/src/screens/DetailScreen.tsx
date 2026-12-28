@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { originalSchedule, rescheduleProblem, rescheduleStart } from '../agenda/reschedule';
 import { categoryLabel, formatAmount, isTime, locationLabel, shortDateLabel } from '../agenda/agendaLogic';
-import { deleteLocalRecord, getLocalRecord, setRecordDone, type LocalRecord } from '../records/localRecords';
+import { deleteLocalRecord, getLocalRecord, rescheduleRecord, setRecordDone, type LocalRecord } from '../records/localRecords';
 import { REMINDER_OPTIONS, reminderTime } from '../reminders/reminderLogic';
 import { recordsChanged } from '../sync/recordsChanged';
+import { DateField, TimeField } from '../ui/DateTimeFields';
 import { categoryColor, colors } from '../ui/theme';
 
 const SOURCE_LABELS: Record<LocalRecord['source'], string> = {
@@ -15,10 +17,12 @@ const SOURCE_LABELS: Record<LocalRecord['source'], string> = {
   manual: 'Preenchido à mão',
 };
 
-/** One record: everything about it, with Editar, Feito and Excluir (which can be undone). */
+/** One record: everything about it, its notes, and the actions Feito, Reagendar, Editar and Excluir (which can be undone). */
 export default function DetailScreen({ route, navigation }: any) {
   const id: string = route?.params?.id;
   const [record, setRecord] = useState<LocalRecord | null | undefined>(undefined);
+  /** New day and time being chosen; null when not rescheduling. */
+  const [moving, setMoving] = useState<{ date: string; time: string | null } | null>(null);
 
   const load = useCallback(() => {
     getLocalRecord(id).then(setRecord).catch(() => setRecord(null));
@@ -46,6 +50,15 @@ export default function DetailScreen({ route, navigation }: any) {
     recordsChanged();
   };
 
+  const problem = moving ? rescheduleProblem(record, moving.date, moving.time, new Date()) : null;
+  const confirmMove = async () => {
+    if (!moving || problem) return;
+    const updated = await rescheduleRecord(record.id, moving.date, moving.time);
+    if (updated) setRecord(updated);
+    setMoving(null);
+    recordsChanged();
+  };
+
   const remove = async () => {
     await deleteLocalRecord(record.id);
     recordsChanged();
@@ -60,8 +73,10 @@ export default function DetailScreen({ route, navigation }: any) {
       ? `${when.toLocaleDateString('pt-BR')} às ${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`
       : `${REMINDER_OPTIONS.find((o) => o.value === (record.reminder ?? 'default'))?.label ?? 'Padrão'} (já passou)`;
 
+  const notes = record.notes ?? [];
   const rows: Array<[string, string | null]> = [
     ['Quando', `${shortDateLabel(record.dueDate, new Date())}${isTime(record.dueTime) ? ` às ${record.dueTime}` : ' · dia inteiro'}`],
+    ['Data original', originalSchedule(record)],
     ['Local', locationLabel(record.location)],
     ['O que fazer', record.action],
     ['Valor', formatAmount(record.amountMinor, record.currency)],
@@ -85,19 +100,66 @@ export default function DetailScreen({ route, navigation }: any) {
             <Text style={styles.rowValue}>{v}</Text>
           </View>
         ))}
+
+        <Text style={styles.section}>Observações</Text>
+        {notes.length === 0 ? <Text style={styles.notesHint}>Anote algo que aconteceu ou que precisa acontecer.</Text> : null}
+        {notes.map((n) => (
+          <Pressable
+            key={n.id}
+            style={styles.note}
+            onPress={() => navigation.navigate('Note', { recordId: record.id, noteId: n.id })}
+            accessibilityRole="button"
+            accessibilityHint="Abre a observação para alterar ou excluir"
+          >
+            <Text style={styles.noteText}>{n.text}</Text>
+            <Text style={styles.noteDate}>{`${new Date(n.createdAt).toLocaleDateString('pt-BR')}${n.updatedAt ? ' · alterada' : ''}`}</Text>
+          </Pressable>
+        ))}
+        <Pressable style={styles.addNote} onPress={() => navigation.navigate('Note', { recordId: record.id })} accessibilityRole="button">
+          <Text style={styles.addNoteText}>+ Adicionar observação</Text>
+        </Pressable>
       </ScrollView>
-      <View style={styles.actions}>
-        <Action label="Editar" onPress={() => navigation.navigate('Review', { editId: record.id })} />
-        <Action label={record.done ? 'Desfazer feito' : record.category === 'bill' ? 'Marcar como pago' : 'Marcar como feito'} onPress={toggleDone} primary />
-        <Action label="Excluir" onPress={remove} danger />
-      </View>
+      {moving ? (
+        <View style={styles.actions}>
+          <Text style={styles.moveTitle}>Reagendar para</Text>
+          <View style={styles.actionRow}>
+            <View style={{ flex: 3 }}>
+              <DateField value={moving.date} onChange={(date) => setMoving({ ...moving, date })} />
+            </View>
+            <View style={{ flex: 2 }}>
+              <TimeField value={moving.time} onChange={(time) => setMoving({ ...moving, time })} />
+            </View>
+          </View>
+          {problem ? <Text style={styles.moveHint}>{problem}</Text> : null}
+          <View style={styles.actionRow}>
+            <Action label="Cancelar" onPress={() => setMoving(null)} />
+            <Action label="Confirmar" onPress={confirmMove} primary disabled={!!problem} />
+          </View>
+        </View>
+      ) : (
+        <View style={styles.actions}>
+          <View style={styles.actionRow}>
+            <Action label={record.done ? 'Desfazer feito' : record.category === 'bill' ? 'Marcar como pago' : 'Marcar como feito'} onPress={toggleDone} primary />
+            {record.done ? null : <Action label="Reagendar" onPress={() => setMoving(rescheduleStart(record, new Date()))} />}
+          </View>
+          <View style={styles.actionRow}>
+            <Action label="Editar" onPress={() => navigation.navigate('Review', { editId: record.id })} />
+            <Action label="Excluir" onPress={remove} danger />
+          </View>
+        </View>
+      )}
     </SafeAreaView>
   );
 }
 
-function Action({ label, onPress, primary, danger }: { label: string; onPress: () => void; primary?: boolean; danger?: boolean }) {
+function Action({ label, onPress, primary, danger, disabled }: { label: string; onPress: () => void; primary?: boolean; danger?: boolean; disabled?: boolean }) {
   return (
-    <Pressable style={[styles.action, primary && styles.primary, danger && styles.danger]} onPress={onPress} accessibilityRole="button">
+    <Pressable
+      style={[styles.action, primary && styles.primary, danger && styles.danger, disabled && { opacity: 0.5 }]}
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+    >
       <Text style={styles.actionText}>{label}</Text>
     </Pressable>
   );
@@ -114,8 +176,18 @@ const styles = StyleSheet.create({
   row: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.surface },
   rowLabel: { color: colors.textMuted, fontSize: 12 },
   rowValue: { color: colors.text, fontSize: 16, marginTop: 2 },
+  section: { color: colors.text, fontSize: 17, fontWeight: '700', marginTop: 24, marginBottom: 8 },
+  notesHint: { color: colors.textMuted, lineHeight: 20 },
+  note: { backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8 },
+  noteText: { color: colors.text, fontSize: 15, lineHeight: 21 },
+  noteDate: { color: colors.textMuted, fontSize: 12, marginTop: 6 },
+  addNote: { minHeight: 48, justifyContent: 'center' },
+  addNoteText: { color: colors.link, fontWeight: '700' },
+  moveTitle: { color: colors.text, fontSize: 16, fontWeight: '700' },
+  moveHint: { color: colors.textMuted, fontSize: 13 },
   // In the normal flow, not position absolute: absolute children ignore the SafeAreaView padding and end up behind the navigation bar.
-  actions: { flexDirection: 'row', gap: 8, padding: 16, backgroundColor: colors.background, borderTopWidth: 1, borderTopColor: colors.border },
+  actions: { gap: 8, padding: 16, backgroundColor: colors.background, borderTopWidth: 1, borderTopColor: colors.border },
+  actionRow: { flexDirection: 'row', gap: 8 },
   action: { flex: 1, backgroundColor: colors.surface, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   primary: { backgroundColor: colors.primary, flex: 1.4 },
   danger: { backgroundColor: '#3a1a1f' },

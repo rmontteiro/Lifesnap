@@ -4,6 +4,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import MainScreen from './src/screens/MainScreen';
 import DetailScreen from './src/screens/DetailScreen';
 import ReviewScreen from './src/screens/ReviewScreen';
+import NoteScreen from './src/screens/NoteScreen';
 import BackupScreen from './src/screens/BackupScreen';
 import SubscriptionScreen from './src/screens/SubscriptionScreen';
 import CaptureScreen from './src/screens/CaptureScreen';
@@ -92,6 +93,7 @@ export default function App() {
         <Stack.Screen name="Capture" component={CaptureScreen} options={{ title: 'Novo registro' }} />
         <Stack.Screen name="Review" component={ReviewScreen} options={{ title: '' }} />
         <Stack.Screen name="Detail" component={DetailScreen} options={{ title: '' }} />
+        <Stack.Screen name="Note" component={NoteScreen} options={{ title: 'Observação' }} />
         <Stack.Screen name="Backup" component={BackupScreen} options={{ title: 'Google Drive' }} />
         <Stack.Screen name="Subscription" component={SubscriptionScreen} options={{ title: 'Assinatura' }} />
         <Stack.Screen name="Privacy" component={PrivacyScreen} options={{ title: 'Privacidade' }} />

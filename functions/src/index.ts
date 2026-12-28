@@ -13,6 +13,7 @@ import { GoogleAuth } from 'google-auth-library';
 import { ANDROID_PUBLISHER_SCOPE, CreditPurchaseError, PlayApiError, ReviewerCodeError, creditsDocPath, verifyAndGrantCredits, createPlayApi, isEntitlementActive, redeemReviewerCode, refreshFromNotification, subscriptionDocPath, verifyAndStore, type PlayApi } from './billing';
 import { deleteAccountData } from './account';
 import { InvalidRecordError, parseRecordInput, quotaDay } from './analyze';
+import { organizeNoteWithGemini, parseNoteInput } from './note';
 import { CREDIT_PRODUCTS, SUBSCRIPTION_PRODUCT_IDS, quotaMonth } from './plans';
 import { MediaLimitError, enforceMediaLimits } from './mediaLimits';
 import { QuotaError, monthlyUsagePath, recordTokenUsage, refundAnalysis, reserveAnalysis, type QuotaFailure } from './quota';
@@ -83,11 +84,13 @@ async function resolveInput(fid: string, did: string, text: unknown): Promise<Ex
   return { kind: 'file', bytes, mimeType };
 }
 
-async function runGemini(key: string, input: ExtractionInput): Promise<{ extraction: ExtractionV1; usage: TokenUsage }> {
+type GeminiCall<T> = (client: GenerateContentClient, model: string, today: string) => Promise<T>;
+
+async function runGemini<T>(key: string, call: GeminiCall<T>): Promise<T> {
   if (!geminiClient || geminiClient.key !== key) geminiClient = { key, client: new GoogleGenAI({ apiKey: key }) };
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
   try {
-    return await extractWithGeminiDetailed(geminiClient.client as unknown as GenerateContentClient, geminiModel.value(), input, today);
+    return await call(geminiClient.client as unknown as GenerateContentClient, geminiModel.value(), today);
   } catch (error) {
     // Never log document content; only the error class/status.
     const status = (error as { status?: unknown })?.status;
@@ -103,7 +106,7 @@ async function extract(uid: string, fid: string, did: string, text: unknown): Pr
   if (!key) return emptyExtraction();
   const input = await resolveInput(fid, did, text);
   if (!input) return emptyExtraction();
-  return (await analyzeWithQuota(uid, fid, input, input.kind === 'text' ? 'text' : kindOfMime(input.mimeType))).extraction;
+  return (await analyzeWithQuota(uid, fid, input, input.kind === 'text' ? 'text' : kindOfMime(input.mimeType), readRecord(input))).extraction;
 }
 
 // ---------------------------------------------------------------------------
@@ -151,8 +154,11 @@ function quotaHttpsError(error: QuotaError): HttpsError {
 
 const kindOfMime = (mime: string) => (mime.startsWith('audio/') ? 'audio' : mime === 'application/pdf' ? 'document' : 'photo');
 
+const readRecord = (input: ExtractionInput): GeminiCall<{ extraction: ExtractionV1; usage: TokenUsage }> =>
+  (client, model, today) => extractWithGeminiDetailed(client, model, input, today);
+
 /** Reserves one analysis (plan allowance or credit), runs the AI, refunds it if the AI fails. */
-async function analyzeWithQuota(uid: string, fid: unknown, input: ExtractionInput, kind: string) {
+async function analyzeWithQuota<T extends { usage: TokenUsage }>(uid: string, fid: unknown, input: ExtractionInput, kind: string, call: GeminiCall<T>): Promise<T> {
   try {
     await enforceMediaLimits(input);
   } catch (error) {
@@ -172,7 +178,7 @@ async function analyzeWithQuota(uid: string, fid: unknown, input: ExtractionInpu
     throw new HttpsError('failed-precondition', 'AI is not configured on the server.');
   }
   try {
-    const result = await runGemini(key, input);
+    const result = await runGemini(key, call);
     await recordTokenUsage(db, reservation, kind, result.usage).catch(() => undefined);
     return result;
   } catch (error) {
@@ -195,8 +201,28 @@ export const analyzeRecord = onCall({ secrets: [geminiApiKey], memory: '512MiB',
     if (error instanceof InvalidRecordError) throw new HttpsError('invalid-argument', error.message);
     throw error;
   }
-  const { extraction } = await analyzeWithQuota(uid, request.data?.fid, parsed.input, parsed.kind);
+  const { extraction } = await analyzeWithQuota(uid, request.data?.fid, parsed.input, parsed.kind, readRecord(parsed.input));
   return { kind: parsed.kind, extraction };
+});
+
+/**
+ * Turns a typed draft or a dictated audio into a clear note about a scheduled item. Same rules as
+ * analyzeRecord: sign-in, an active plan or credit (uses one analysis), and nothing is stored.
+ */
+export const organizeNote = onCall({ secrets: [geminiApiKey], memory: '512MiB', timeoutSeconds: 120 }, async request => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Authentication required.');
+  let parsed: ReturnType<typeof parseNoteInput>;
+  try {
+    parsed = parseNoteInput(request.data);
+  } catch (error) {
+    if (error instanceof InvalidRecordError) throw new HttpsError('invalid-argument', error.message);
+    throw error;
+  }
+  const { input, event } = parsed;
+  const { note } = await analyzeWithQuota(uid, request.data?.fid, input, 'note',
+    (client, model, today) => organizeNoteWithGemini(client, model, input, event, today));
+  return { note };
 });
 
 export const getSubscriptionStatus = onCall(async request => {

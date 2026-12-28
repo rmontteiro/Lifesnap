@@ -33,6 +33,13 @@ Os limites de áudio (5 min) e PDF (10 páginas) foram aprovados em 17/12/2026 p
 
 No `manual`, a IA confere e completa o que a pessoa digitou, com as mesmas regras (nunca inventa).
 
+### Observações de um compromisso: `organizeNote`
+
+Recebe `{ kind: 'text', text }` ou `{ kind: 'audio', mimeType, dataBase64 }`, mais `event: { title, dueDate, dueTime }`
+como contexto, e devolve `{ note }`: o rascunho ou o ditado escrito com clareza (até 1.000 caracteres), ou `null` se a IA
+não entendeu. Usa os mesmos limites, a mesma cota (uma análise por uso) e a mesma regra de não gravar o conteúdo.
+A pessoa sempre pode escrever a observação sem a IA; as observações ficam só no celular (e no backup do Drive).
+
 ## Planos (aprovados em 17/12/2026)
 
 | Plano | ID no Play Console | Tipo | Análises | Preço |
