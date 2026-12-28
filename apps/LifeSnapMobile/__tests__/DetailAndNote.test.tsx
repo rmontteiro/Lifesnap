@@ -65,6 +65,18 @@ test('a late record is moved to another day and shows its original date', async 
   await act(async () => { r.unmount(); });
 });
 
+test('additional information is shown only in the records that have it', async () => {
+  await AsyncStorage.setItem('lifesnap.records.v1', JSON.stringify([
+    { id: 'r1', title: 'Dentista', dueDate: nextWeek, source: 'text', additionalInfo: 'Portão azul' },
+    { id: 'r2', title: 'Antigo', dueDate: nextWeek, source: 'text' },
+  ]));
+  const withInfo = await render(<DetailScreen route={{ params: { id: 'r1' } }} navigation={{ navigate: jest.fn() }} />);
+  expect(texts(withInfo)).toContain('Portão azul');
+  const old = await render(<DetailScreen route={{ params: { id: 'r2' } }} navigation={{ navigate: jest.fn() }} />);
+  expect(texts(old)).not.toContain('Informações complementares');
+  await act(async () => { withInfo.unmount(); old.unmount(); });
+});
+
 test('a record already done has nothing to reschedule', async () => {
   const r = await render(<DetailScreen route={{ params: { id: 'r2' } }} navigation={{ navigate: jest.fn() }} />);
   expect(button(r, 'Desfazer feito')).toBeDefined();

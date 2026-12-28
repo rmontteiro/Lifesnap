@@ -82,6 +82,7 @@ export default function DetailScreen({ route, navigation }: any) {
     ['Valor', formatAmount(record.amountMinor, record.currency)],
     ['Categoria', categoryLabel(record.category)],
     ['Pessoa citada', record.assigneeHint],
+    ['Informações complementares', record.additionalInfo ?? null],
     ['Lembrete', record.done ? 'Sem lembrete (feito)' : reminderLabel],
     ['Registrado por', SOURCE_LABELS[record.source] ?? record.source],
   ];

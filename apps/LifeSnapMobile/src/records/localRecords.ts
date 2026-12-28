@@ -31,6 +31,8 @@ export interface LocalRecord extends ConfirmedEventV1 {
   /** Optional time of day (HH:MM). Without it the record lasts the whole day. */
   dueTime?: string | null;
   reminder?: ReminderOption | null;
+  /** "Informações complementares": free text typed by the person, never filled by the AI. Absent when empty. */
+  additionalInfo?: string;
   /** Bill paid / appointment attended. */
   done?: boolean;
   /** Oldest first, so the first entry holds the original date. Absent when never rescheduled. */
@@ -61,6 +63,7 @@ export async function saveConfirmedRecord(args: {
   now?: Date;
   dueTime?: string | null;
   reminder?: ReminderOption | null;
+  additionalInfo?: string;
   done?: boolean;
 }): Promise<LocalRecord> {
   if (!canConfirm(args.extraction, args.reviewedUncertainFields)) {
@@ -71,6 +74,8 @@ export async function saveConfirmedRecord(args: {
     ...event, id: args.id, source: args.source, confirmedAt: (args.now ?? new Date()).toISOString(),
     dueTime: args.dueTime ?? null, reminder: args.reminder ?? 'default', done: !!args.done,
   };
+  const additionalInfo = args.additionalInfo?.trim();
+  if (additionalInfo) record.additionalInfo = additionalInfo;
   const all = await listLocalRecords();
   // Editing rebuilds the record from the form, which does not show the history or the notes: keep them.
   const previous = all.find(r => r.id === args.id);
