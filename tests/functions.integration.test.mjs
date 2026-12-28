@@ -22,6 +22,7 @@ const extraction = {
   amountMinor: { value: 12345, uncertainty: 'high' },
   currency: { value: 'BRL', uncertainty: 'low' },
   assigneeHint: { value: 'Pessoa fictícia', uncertainty: 'low' },
+  location: { city: { value: 'Vila Velha', uncertainty: 'low' } },
   action: { value: 'Revisar pagamento', uncertainty: 'low' }
 };
 async function seedDocument({ status = 'pending', generation = 0, extractionValue = extraction } = {}) {
@@ -72,6 +73,7 @@ test('confirmation creates a populated event assigned to the explicitly selected
   assert.equal(event.get('amountMinor'), 12345);
   assert.equal(event.get('currency'), 'BRL');
   assert.equal(event.get('assigneeHint'), 'Pessoa fictícia');
+  assert.deepEqual(event.get('location'), { city: 'Vila Velha' });
   assert.equal(event.get('assigneeUid'), 'member-test');
   assert.equal(event.get('action'), 'Revisar pagamento');
   assert.equal(event.get('timezone'), 'America/Sao_Paulo');

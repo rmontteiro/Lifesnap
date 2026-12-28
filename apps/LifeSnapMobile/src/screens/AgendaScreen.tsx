@@ -7,6 +7,7 @@ import {
   dayLabel,
   formatAmount,
   groupEventsByDate,
+  locationLabel,
   monthTitle,
   overdueEvents,
   rangeForLapso,
@@ -247,6 +248,7 @@ function EmptyDay({ text, onPress }: { text: string; onPress: () => void }) {
 
 function EventCard({ ev, prefix, showMember, onPress }: { ev: AgendaEvent; prefix?: string; showMember?: boolean; onPress: () => void }) {
   const details = describe(ev);
+  const place = locationLabel(ev.location);
   const title = prefix ? `${prefix} · ${ev.title}` : ev.title;
   return (
     <Pressable style={[styles.card, ev.done && styles.cardDone]} onPress={onPress} accessibilityRole="button">
@@ -254,6 +256,7 @@ function EventCard({ ev, prefix, showMember, onPress }: { ev: AgendaEvent; prefi
       <View style={{ flex: 1 }}>
         <Text style={[styles.cardTitle, ev.done && styles.doneText]}>{title}</Text>
         {ev.time || details ? <Text style={styles.cardSub}>{[ev.time, details].filter(Boolean).join(' · ')}</Text> : null}
+        {place ? <Text style={styles.cardSub} numberOfLines={1}>{`📍 ${place}`}</Text> : null}
       </View>
       {ev.done ? <Text style={styles.check}>✓</Text> : null}
       {showMember && ev.assigneeUid ? <View style={[styles.memberDot, { backgroundColor: memberColor(ev.assigneeUid) }]} /> : null}

@@ -3,7 +3,7 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import ReactTestRenderer, { act } from 'react-test-renderer';
-import { toDateIso, addDays } from '../src/agenda/agendaLogic';
+import { toDateIso, addDays, locationLabel } from '../src/agenda/agendaLogic';
 import AgendaScreen from '../src/screens/AgendaScreen';
 
 const texts = (r: ReactTestRenderer.ReactTestRenderer) =>
@@ -69,4 +69,26 @@ test('month view shows a grid and the selected day; a sentence goes to the AI', 
   await act(async () => { input.props.onChangeText('Dentista sexta às 15h'); });
   await act(async () => { r.root.findAll(n => n.props.accessibilityLabel === 'Registrar escrevendo uma frase')[0].props.onSubmitEditing(); });
   expect(navigation.navigate).toHaveBeenCalledWith('Review', expect.objectContaining({ record: { kind: 'text', text: 'Dentista sexta às 15h' } }));
+});
+
+test('the item shows its place; records saved before the field existed show none', async () => {
+  const today = toDateIso(new Date());
+  await AsyncStorage.setItem('lifesnap.records.v1', JSON.stringify([
+    { id: 'r1', title: 'Luau', dueDate: today, location: { address: 'Praia de Taparica', city: 'Vila Velha' } },
+    { id: 'r2', title: 'Conta antiga', dueDate: today },
+  ]));
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { r = ReactTestRenderer.create(<AgendaScreen navigation={{}} />); });
+  expect(texts(r)).toContain('📍 Praia de Taparica, Vila Velha');
+  expect(texts(r)).toContain('Conta antiga');
+  expect(texts(r).split('📍').length - 1).toBe(texts(r).split('📍 Praia de Taparica, Vila Velha').length - 1);
+});
+
+test('the place label joins any combination of parts without repeating them', () => {
+  expect(locationLabel(undefined)).toBeNull();
+  expect(locationLabel({})).toBeNull();
+  expect(locationLabel({ country: 'Portugal' })).toBe('Portugal');
+  expect(locationLabel({ city: 'São Paulo', state: 'São Paulo', country: 'Brasil' })).toBe('São Paulo, Brasil');
+  expect(locationLabel({ address: 'Rua das Flores, 10, Centro, Vila Velha - ES', neighborhood: 'Centro', city: 'Vila Velha', state: 'ES', country: 'Brasil' }))
+    .toBe('Rua das Flores, 10, Centro, Vila Velha - ES, Brasil');
 });

@@ -95,3 +95,21 @@ test('the time of an appointment is kept, and an invalid one becomes missing', a
   assert.deepEqual(normalizeExtraction({ ...dentist, dueTime: { value: '15h', uncertainty: 'low' } }).dueTime, { value: null, uncertainty: 'missing' });
   assert.deepEqual(normalizeExtraction(goodBill).dueTime, { value: null, uncertainty: 'missing' });
 });
+
+test('the place keeps only the parts that were read, and is absent when there is none', async () => {
+  const missing = { value: null, uncertainty: 'missing' };
+  const beach = {
+    ...goodBill,
+    location: { address: { value: ' Praia de  Taparica ', uncertainty: 'low' }, neighborhood: missing, city: { value: 'Vila Velha', uncertainty: 'high' }, state: missing, country: missing }
+  };
+  const calls = [];
+  const x = await extractWithGemini(fakeClient(JSON.stringify(beach), calls), 'm', { kind: 'text', text: 'Luau na Praia de Taparica' }, '2026-12-28');
+  assert.ok(isExtractionV1(x));
+  assert.deepEqual(x.location, { address: { value: 'Praia de Taparica', uncertainty: 'low' }, city: { value: 'Vila Velha', uncertainty: 'high' } });
+  assert.ok(calls[0].config.responseJsonSchema.required.includes('location'));
+  for (const location of [undefined, null, 'Vila Velha', {}, { city: missing }, { city: { value: 5, uncertainty: 'low' } }]) {
+    const y = normalizeExtraction({ ...goodBill, location });
+    assert.ok(isExtractionV1(y));
+    assert.equal('location' in y, false);
+  }
+});

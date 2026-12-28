@@ -31,7 +31,7 @@ jest.mock('../src/api', () => {
 });
 import { usePreventRemove } from '@react-navigation/native';
 import { api } from '../src/api';
-import { saveConfirmedRecord } from '../src/records/localRecords';
+import { getLocalRecord, saveConfirmedRecord } from '../src/records/localRecords';
 import { recordsChanged } from '../src/sync/recordsChanged';
 import ReviewScreen from '../src/screens/ReviewScreen';
 import { DateField, TimeField } from '../src/ui/DateTimeFields';
@@ -159,6 +159,53 @@ test('a doubtful time must be checked, and an answer without the time field stil
   await act(async () => { r = ReactTestRenderer.create(<ReviewScreen route={textRoute('rec-7')} navigation={{ navigate: jest.fn() }} />); });
   expect(r.root.findByType(TimeField).props.value).toBeNull();
   expect(saveButton(r).props.disabled).toBe(false);
+  await act(async () => { r.unmount(); });
+});
+
+const field = (r: ReactTestRenderer.ReactTestRenderer, label: string) =>
+  r.root.findAll(n => n.props.accessibilityLabel === label && typeof n.props.onChangeText === 'function')[0];
+
+test('the place the AI read is shown, checked when doubtful, and saved', async () => {
+  (api.analyzeRecord as jest.Mock).mockResolvedValueOnce({
+    extraction: { ...dentist, location: { address: low('Praia de Taparica'), city: { value: 'Vila Velha', uncertainty: 'high' } } },
+  });
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { r = ReactTestRenderer.create(<ReviewScreen route={textRoute('rec-11')} navigation={{ navigate: jest.fn() }} />); });
+  expect(field(r, 'Endereço ou nome do lugar').props.value).toBe('Praia de Taparica');
+  expect(field(r, 'Cidade').props.value).toBe('Vila Velha');
+  expect(texts(r)).toContain('Confira os campos em amarelo: Cidade.');
+  expect(saveButton(r).props.disabled).toBe(true);
+  const check = r.root.findAll(n => n.props.accessibilityLabel === 'Está certo' && typeof n.props.onPress === 'function')[0];
+  await act(async () => { check.props.onPress(); });
+  await act(async () => { await saveButton(r).props.onPress(); });
+  const { location } = (saveConfirmedRecord as jest.Mock).mock.calls[0][0].extraction;
+  expect(location).toEqual({ address: low('Praia de Taparica'), city: low('Vila Velha') });
+  await act(async () => { r.unmount(); });
+});
+
+test('one part of the place can be typed alone, and none is required', async () => {
+  (api.analyzeRecord as jest.Mock).mockResolvedValueOnce({ extraction: dentist });
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { r = ReactTestRenderer.create(<ReviewScreen route={textRoute('rec-12')} navigation={{ navigate: jest.fn() }} />); });
+  expect(saveButton(r).props.disabled).toBe(false);
+  expect(field(r, 'País')).toBeUndefined();
+  const more = r.root.findAll(n => typeof n.props.onPress === 'function' && n.findAll(c => c.props.children === '+ Bairro, cidade, estado e país').length > 0).pop()!;
+  await act(async () => { more.props.onPress(); });
+  await act(async () => { field(r, 'País').props.onChangeText('Portugal'); });
+  expect(saveButton(r).props.disabled).toBe(false);
+  await act(async () => { await saveButton(r).props.onPress(); });
+  expect((saveConfirmedRecord as jest.Mock).mock.calls[0][0].extraction.location).toEqual({ country: low('Portugal') });
+  await act(async () => { r.unmount(); });
+});
+
+test('editing a record keeps its place', async () => {
+  const old = await getLocalRecord('rec-9');
+  (getLocalRecord as jest.Mock).mockResolvedValueOnce({ ...old, location: { state: 'ES' } });
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { r = ReactTestRenderer.create(<ReviewScreen route={{ params: { editId: 'rec-9' } }} navigation={{ navigate: jest.fn() }} />); });
+  expect(field(r, 'Estado ou província').props.value).toBe('ES');
+  await act(async () => { await saveButton(r).props.onPress(); });
+  expect((saveConfirmedRecord as jest.Mock).mock.calls[0][0].extraction.location.state).toEqual(low('ES'));
   await act(async () => { r.unmount(); });
 });
 
