@@ -5,8 +5,10 @@ import { originalSchedule, rescheduleProblem, rescheduleStart } from '../agenda/
 import { categoryLabel, formatAmount, isTime, locationLabel, shortDateLabel } from '../agenda/agendaLogic';
 import { api } from '../api';
 import { familyProblem } from '../family/familyMessages';
-import { getAnyRecord, isShared, onFamilyChanged, readFamilyState, type FamilyState } from '../family/familyStore';
-import { eventFromRecord, syncFamily } from '../family/familySync';
+import { FamilyActivity } from '../family/FamilyActivity';
+import { eventFromRecord, getAnyRecord, isShared, onFamilyChanged, readFamilyState, type FamilyState } from '../family/familyStore';
+import { syncFamily } from '../family/familySync';
+import { can } from '../family/roles';
 import { deleteLocalRecord, rescheduleRecord, setRecordDone, type LocalRecord } from '../records/localRecords';
 import { REMINDER_OPTIONS, reminderTime } from '../reminders/reminderLogic';
 import { recordsChanged } from '../sync/recordsChanged';
@@ -121,9 +123,15 @@ export default function DetailScreen({ route, navigation }: any) {
     : isShared(record, family)
       ? sent?.hash === JSON.stringify(eventFromRecord(record))
         ? 'Compartilhado com a família'
-        : 'Será compartilhado assim que houver conexão'
+        : !can(family?.info?.role, 'edit')
+          ? 'Seu papel não permite enviar mudanças à família'
+          : 'Será compartilhado assim que houver conexão'
       : null;
-  const canTakeOut = fromFamily && (family?.info?.role === 'owner' || record.sharedBy === family?.uid);
+  const canTakeOut = fromFamily && (can(family?.info?.role, 'manage') || record.sharedBy === family?.uid);
+
+  /** Someone else's item can only be changed by who edits; my own records are always mine to change. */
+  const canEdit = !fromFamily || can(family?.info?.role, 'edit');
+  const eventId = fromFamily ? record.id : isShared(record, family) && sent && sent.rev > 0 ? `${family?.uid}-${record.id}` : null;
 
   const when = reminderTime(record, new Date());
   const reminderLabel = record.reminder === 'none'
@@ -150,7 +158,7 @@ export default function DetailScreen({ route, navigation }: any) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24 }}>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
         <View style={styles.titleRow}>
           <View style={[styles.colorSquare, { backgroundColor: categoryColor(record.category) }]} />
           <Text style={[styles.title, record.done && styles.done]}>{record.title}</Text>
@@ -184,6 +192,7 @@ export default function DetailScreen({ route, navigation }: any) {
             </Pressable>
           </>
         )}
+        {eventId && family ? <FamilyActivity eventId={eventId} family={family} busy={busy} run={inFamily} /> : null}
       </ScrollView>
       {moving ? (
         <View style={styles.actions}>
@@ -202,18 +211,19 @@ export default function DetailScreen({ route, navigation }: any) {
             <Action label="Confirmar" onPress={confirmMove} primary disabled={!!problem || busy} />
           </View>
         </View>
-      ) : (
+      ) : canEdit || canTakeOut ? (
         <View style={styles.actions}>
-          <View style={styles.actionRow}>
-            <Action label={record.done ? 'Desfazer feito' : record.category === 'bill' ? 'Marcar como pago' : 'Marcar como feito'} onPress={toggleDone} primary disabled={busy} />
-            {record.done ? null : <Action label="Reagendar" onPress={() => setMoving(rescheduleStart(record, new Date()))} />}
-          </View>
+          {canEdit ? (
+            <View style={styles.actionRow}>
+              <Action label={record.done ? 'Desfazer feito' : record.category === 'bill' ? 'Marcar como pago' : 'Marcar como feito'} onPress={toggleDone} primary disabled={busy} />
+              {record.done ? null : <Action label="Reagendar" onPress={() => setMoving(rescheduleStart(record, new Date()))} />}
+            </View>
+          ) : null}
           {fromFamily ? (
-            canTakeOut ? (
-              <View style={styles.actionRow}>
-                <Action label="Tirar da família" onPress={takeOut} danger disabled={busy} />
-              </View>
-            ) : null
+            <View style={styles.actionRow}>
+              {canEdit ? <Action label="Editar" onPress={() => navigation.navigate('Review', { editId: record.id })} /> : null}
+              {canTakeOut ? <Action label="Tirar da família" onPress={takeOut} danger disabled={busy} /> : null}
+            </View>
           ) : (
             <View style={styles.actionRow}>
               <Action label="Editar" onPress={() => navigation.navigate('Review', { editId: record.id })} />
@@ -221,7 +231,7 @@ export default function DetailScreen({ route, navigation }: any) {
             </View>
           )}
         </View>
-      )}
+      ) : null}
     </SafeAreaView>
   );
 }

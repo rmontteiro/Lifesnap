@@ -6,15 +6,15 @@ jest.mock('../src/reminders/reminders', () => ({ rescheduleReminders: jest.fn().
 jest.mock('../src/widget/widgetTask', () => ({ refreshWidget: jest.fn().mockResolvedValue(undefined) }));
 
 /** A small in-memory family server, with the same contract as functions/src/family.ts. */
-const mockServer: { fid: string | null; events: Map<string, any>; offline: boolean; loseAnswer: boolean } = {
-  fid: 'fam', events: new Map(), offline: false, loseAnswer: false,
+const mockServer: { fid: string | null; events: Map<string, any>; offline: boolean; loseAnswer: boolean; role: string } = {
+  fid: 'fam', events: new Map(), offline: false, loseAnswer: false, role: 'editor',
 };
 jest.mock('../src/api', () => ({
   api: {
     getMyFamily: jest.fn(async () => {
       if (mockServer.offline) throw new Error('offline');
       return {
-        family: mockServer.fid ? { fid: mockServer.fid, role: 'member', maxMembers: 4, sharedAi: true, members: [], invites: [] } : null,
+        family: mockServer.fid ? { fid: mockServer.fid, role: mockServer.role, maxMembers: 4, sharedAi: true, members: [], invites: [] } : null,
         canCreate: false,
         events: mockServer.fid ? [...mockServer.events.values()].map(e => ({ ...e })) : [],
         eventsSince: mockServer.fid ? '2026-10-01' : null,
@@ -50,7 +50,7 @@ const save = api.saveFamilyEvent as jest.Mock;
 beforeEach(async () => {
   await AsyncStorage.clear();
   jest.clearAllMocks();
-  Object.assign(mockServer, { fid: 'fam', events: new Map(), offline: false, loseAnswer: false });
+  Object.assign(mockServer, { fid: 'fam', events: new Map(), offline: false, loseAnswer: false, role: 'editor' });
   mockAuth.currentUser = { uid: 'me' };
 });
 
@@ -158,4 +158,17 @@ test('another account on this phone never sees the previous family', async () =>
 test('who is not in a family makes no request when saving a record', async () => {
   await syncFamilyIfMember();
   expect(api.getMyFamily).not.toHaveBeenCalled();
+});
+
+test('who lost the right to edit sends nothing more, but can still stop sharing', async () => {
+  await store({ id: 'a', family: mine });
+  await syncFamily();
+  mockServer.role = 'viewer';
+  await updateRecord('a', () => ({ title: 'Outro' }));
+  await syncFamily();
+  expect(mockServer.events.get('me-a').title).toBe('Dentista');
+  expect((await getLocalRecord('a'))?.title).toBe('Outro');
+  await updateRecord('a', () => ({ family: undefined }));
+  await syncFamily();
+  expect(mockServer.events.size).toBe(0);
 });

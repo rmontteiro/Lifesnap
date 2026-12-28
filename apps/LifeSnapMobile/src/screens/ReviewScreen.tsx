@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LOCATION_PARTS, canConfirm, highUncertaintyFields, type Category, type ExtractionV1, type LocationPart } from '@lifesnap/shared';
+import { LOCATION_PARTS, buildConfirmedEvent, canConfirm, highUncertaintyFields, type Category, type ExtractionV1, type LocationPart } from '@lifesnap/shared';
 import { getLocalRecord, saveConfirmedRecord, type LocalRecord } from '../records/localRecords';
-import { isShared, readFamilyState, type FamilyState } from '../family/familyStore';
+import { familyProblem } from '../family/familyMessages';
+import { eventFromRecord, getAnyRecord, isShared, readFamilyState, type FamilyState } from '../family/familyStore';
+import { syncFamilyIfMember } from '../family/familySync';
+import { can } from '../family/roles';
 import { recordsChanged } from '../sync/recordsChanged';
 import { ensureSignedIn, getFirebaseAuth } from '../firebase';
 import { AiConsent } from '../privacy/AiConsent';
@@ -138,7 +141,7 @@ export default function ReviewScreen({ route, navigation }: any) {
       let result: ExtractionV1;
       let saved: LocalRecord | null = null;
       if (editId) {
-        saved = await getLocalRecord(editId);
+        saved = (await getLocalRecord(editId)) ?? (await getAnyRecord(editId));
         result = saved ? extractionFromRecord(saved) : manualExtraction();
       } else if (manual || aiChoice === 'manual') {
         result = manualExtraction(record);
@@ -297,12 +300,36 @@ export default function ReviewScreen({ route, navigation }: any) {
       ? `Confira os campos em amarelo: ${uncertainFields.map((f) => FIELD_LABELS[f] ?? f).join(', ')}.`
       : null;
 
+  /** Shared by someone else: it is changed on the server, not on this phone. */
+  const fromFamily = existing?.source === 'family';
+  /** Sends only what changed here, so what others changed meanwhile in the other fields stays. */
+  const saveInFamily = async (x: ExtractionV1, item: LocalRecord) => {
+    const before = eventFromRecord(item);
+    const after = eventFromRecord({
+      ...item,
+      ...buildConfirmedEvent(x, item.sourceDocumentId, item.timezone, item.confirmedBy, assigneeUid ?? item.assigneeUid),
+      dueTime,
+    });
+    const changes = Object.fromEntries(
+      Object.entries(after).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(before[k as keyof typeof before])),
+    );
+    if (Object.keys(changes).length === 0) return;
+    try {
+      await api.updateFamilyEvent(item.id, changes);
+    } catch (e) {
+      throw new Error(familyProblem(e));
+    }
+    await syncFamilyIfMember();
+  };
+
   const onSave = async () => {
     if (!extraction || !confirmable) return;
     setSaving(true);
     try {
       const date = extraction.dueDate.value as string;
-      if (record || manual || editId) {
+      if (fromFamily && existing) {
+        await saveInFamily(extraction, existing);
+      } else if (record || manual || editId) {
         // Records are stored only on this phone; only the AI analysis went to the server.
         const uid = await ensureSignedIn();
         await saveConfirmedRecord({
@@ -411,40 +438,46 @@ export default function ReviewScreen({ route, navigation }: any) {
         )}
         {doubtfulParts.length > 0 ? <CheckButton onPress={checkLocation} /> : null}
 
-        <Text style={styles.label}>Lembrete</Text>
-        <View style={styles.chips}>
-          {REMINDER_OPTIONS.filter((o) => !o.needsTime || dueTime).map((o) => (
-            <Pressable
-              key={o.value}
-              style={[styles.chip, reminder === o.value && styles.chipActive]}
-              onPress={() => {
-                setEdited(true);
-                setReminder(o.value);
+        {fromFamily ? (
+          <Text style={[styles.note, styles.familyNote]}>As mudanças valem para toda a família.</Text>
+        ) : (
+          <>
+            <Text style={styles.label}>Lembrete</Text>
+            <View style={styles.chips}>
+              {REMINDER_OPTIONS.filter((o) => !o.needsTime || dueTime).map((o) => (
+                <Pressable
+                  key={o.value}
+                  style={[styles.chip, reminder === o.value && styles.chipActive]}
+                  onPress={() => {
+                    setEdited(true);
+                    setReminder(o.value);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: reminder === o.value }}
+                >
+                  <Text style={styles.chipText}>{o.value === 'default' ? (dueTime ? 'Padrão (1 h antes)' : 'Padrão (1 dia antes)') : o.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <Text style={styles.label}>Informações complementares (opcional)</Text>
+            <TextInput
+              style={[styles.input, styles.multiline, uncertainFields.includes('additionalInfo') && styles.doubt]}
+              value={additionalInfo}
+              onChangeText={(v) => {
+                checkInfo();
+                setAdditionalInfo(v);
               }}
-              accessibilityRole="button"
-              accessibilityState={{ selected: reminder === o.value }}
-            >
-              <Text style={styles.chipText}>{o.value === 'default' ? (dueTime ? 'Padrão (1 h antes)' : 'Padrão (1 dia antes)') : o.label}</Text>
-            </Pressable>
-          ))}
-        </View>
+              placeholder="Ex.: link da reunião, senha, sala"
+              placeholderTextColor={colors.placeholder}
+              accessibilityLabel="Informações complementares"
+              multiline
+            />
+            {uncertainFields.includes('additionalInfo') ? <CheckButton onPress={checkInfo} /> : null}
+          </>
+        )}
 
-        <Text style={styles.label}>Informações complementares (opcional)</Text>
-        <TextInput
-          style={[styles.input, styles.multiline, uncertainFields.includes('additionalInfo') && styles.doubt]}
-          value={additionalInfo}
-          onChangeText={(v) => {
-            checkInfo();
-            setAdditionalInfo(v);
-          }}
-          placeholder="Ex.: link da reunião, senha, sala"
-          placeholderTextColor={colors.placeholder}
-          accessibilityLabel="Informações complementares"
-          multiline
-        />
-        {uncertainFields.includes('additionalInfo') ? <CheckButton onPress={checkInfo} /> : null}
-
-        {family?.info ? (
+        {family?.info && !fromFamily && (can(family.info.role, 'edit') || shared) ? (
           <View style={styles.shareRow}>
             <View style={{ flex: 1 }}>
               <Text style={styles.shareTitle}>Compartilhar com a família</Text>
@@ -538,7 +571,7 @@ export default function ReviewScreen({ route, navigation }: any) {
                 </Pressable>
               ))}
             </View>
-            {family?.info && !shared && assigneeUid !== family.uid && members.some((m) => m.uid === assigneeUid) ? (
+            {family?.info && !fromFamily && !shared && assigneeUid !== family.uid && members.some((m) => m.uid === assigneeUid) ? (
               <Text style={[styles.note, { marginTop: 8 }]}>Para esta pessoa ver o compromisso, ligue “Compartilhar com a família”.</Text>
             ) : null}
           </View>
@@ -594,6 +627,7 @@ const styles = StyleSheet.create({
   area: { gap: 8, marginTop: 8 },
   areaBtn: { minHeight: 44, justifyContent: 'center' },
   shareRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderRadius: 12, padding: 14, marginTop: 20 },
+  familyNote: { marginTop: 18 },
   shareTitle: { color: colors.text, fontWeight: '700' },
   shareText: { color: colors.textMuted, fontSize: 13, lineHeight: 18, marginTop: 2 },
   moreBtn: { marginTop: 20, paddingVertical: 10 },

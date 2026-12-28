@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { DemoMember, FamilyInfo } from '../api';
+import type { DemoMember, FamilyChange, FamilyComment, FamilyEventInput, FamilyInfo } from '../api';
 import { listLocalRecords, type LocalRecord } from '../records/localRecords';
 
 /**
@@ -25,6 +25,8 @@ export interface FamilyState {
   records: LocalRecord[];
   /** By record id. */
   pushed: Record<string, PushedRecord>;
+  /** Comments and last changes, by id of the shared item. */
+  activity?: Record<string, { comments: FamilyComment[]; history: FamilyChange[] }>;
 }
 
 export async function readFamilyState(): Promise<FamilyState | null> {
@@ -56,6 +58,24 @@ export async function getAnyRecord(id: string): Promise<LocalRecord | null> {
 /** True when this record of mine is shared with the family I am in now. */
 export function isShared(record: LocalRecord, state: Pick<FamilyState, 'uid' | 'info'> | null): boolean {
   return !!state?.info && record.family?.fid === state.info.fid && record.family.uid === state.uid;
+}
+
+/** Only these fields leave the phone: notes, "Informações complementares" and reminders do not. */
+export function eventFromRecord(r: LocalRecord): FamilyEventInput {
+  return {
+    title: r.title,
+    category: r.category ?? null,
+    dueDate: r.dueDate,
+    dueTime: r.dueTime ?? null,
+    timezone: r.timezone ?? 'America/Sao_Paulo',
+    amountMinor: r.amountMinor ?? null,
+    currency: r.currency ?? null,
+    assigneeUid: r.assigneeUid ?? null,
+    assigneeHint: r.assigneeHint ?? null,
+    action: r.action ?? null,
+    location: r.location ?? null,
+    done: !!r.done,
+  };
 }
 
 const listeners = new Set<() => void>();

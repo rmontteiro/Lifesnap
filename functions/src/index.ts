@@ -12,7 +12,7 @@ import { onMessagePublished } from 'firebase-functions/v2/pubsub';
 import { GoogleAuth } from 'google-auth-library';
 import { ANDROID_PUBLISHER_SCOPE, CreditPurchaseError, PlayApiError, ReviewerCodeError, creditsDocPath, verifyAndGrantCredits, createPlayApi, isEntitlementActive, redeemReviewerCode, refreshFromNotification, subscriptionDocPath, verifyAndStore, type PlayApi } from './billing';
 import { deleteAccountData } from './account';
-import { FamilyError, acceptInvite, createInvite, deleteEvent, leaveFamily as leaveFamilyOf, readFamily, removeMember, revokeInvite, saveEvent, updateEvent, type FamilyFailure } from './family';
+import { FamilyError, acceptInvite, addComment, createInvite, deleteComment, deleteEvent, leaveFamily as leaveFamilyOf, readFamily, removeMember, revokeInvite, saveEvent, setMemberRole, updateEvent, type FamilyFailure } from './family';
 import { InvalidRecordError, parseRecordInput, quotaDay } from './analyze';
 import { organizeNoteWithGemini, parseNoteInput } from './note';
 import { CREDIT_PRODUCTS, SUBSCRIPTION_PRODUCT_IDS, quotaMonth } from './plans';
@@ -344,6 +344,8 @@ const familyErrors: Record<FamilyFailure, [ConstructorParameters<typeof HttpsErr
   'family-plan-required': ['permission-denied', 'The family owner needs an active family plan.'],
   'family-full': ['permission-denied', quotaMessages['family-full']],
   'owner-only': ['permission-denied', 'Only the family owner can do this.'],
+  'role-not-allowed': ['permission-denied', 'Your role in the family does not allow this.'],
+  'role-invalid': ['invalid-argument', 'Invalid role.'],
   'already-in-family': ['failed-precondition', 'This account is already in a family.'],
   'not-in-family': ['permission-denied', 'This account is not in a family.'],
   'invite-invalid': ['not-found', 'Invalid invite code.'],
@@ -353,7 +355,9 @@ const familyErrors: Record<FamilyFailure, [ConstructorParameters<typeof HttpsErr
   'member-not-found': ['not-found', 'Member not found.'],
   'event-invalid': ['invalid-argument', 'Invalid item.'],
   'event-not-found': ['not-found', 'Item not found.'],
-  'too-many-events': ['resource-exhausted', 'This family has too many shared items.']
+  'too-many-events': ['resource-exhausted', 'This family has too many shared items.'],
+  'comment-invalid': ['invalid-argument', 'Invalid comment.'],
+  'too-many-comments': ['resource-exhausted', 'This item has too many comments.']
 };
 
 /** A signed-in callable whose refusals reach the app as `details.reason`. */
@@ -373,8 +377,8 @@ const familyCall = <T>(run: (uid: string, data: Record<string, unknown>, name: u
 export const getMyFamily = familyCall(uid => readFamily({ db, uid, billingEnforced: billingEnforced() }));
 
 /** Returns the invite code. It is shown once: the server keeps only its hash. */
-export const createFamilyInvite = familyCall((uid, _data, displayName) =>
-  createInvite({ db, uid, displayName, billingEnforced: billingEnforced() }));
+export const createFamilyInvite = familyCall((uid, data, displayName) =>
+  createInvite({ db, uid, displayName, role: data.role, billingEnforced: billingEnforced() }));
 
 export const revokeFamilyInvite = familyCall(async (uid, data) => {
   await revokeInvite({ db, uid, inviteId: data.inviteId });
@@ -389,6 +393,8 @@ export const removeFamilyMember = familyCall(async (uid, data) => {
   return { removed: true };
 });
 
+export const setFamilyMemberRole = familyCall((uid, data) => setMemberRole({ db, uid, memberUid: data.uid, role: data.role }));
+
 /** A member leaves; the owner ends the family. `confirm: true` avoids an accidental call. */
 export const leaveFamily = familyCall(async (uid, data) => {
   if (data.confirm !== true) throw new HttpsError('invalid-argument', 'Confirmation is required.');
@@ -402,6 +408,13 @@ export const updateFamilyEvent = familyCall((uid, data) => updateEvent({ db, uid
 
 export const deleteFamilyEvent = familyCall(async (uid, data) => {
   await deleteEvent({ db, uid, eventId: data.eventId });
+  return { deleted: true };
+});
+
+export const addFamilyComment = familyCall((uid, data) => addComment({ db, uid, eventId: data.eventId, text: data.text }));
+
+export const deleteFamilyComment = familyCall(async (uid, data) => {
+  await deleteComment({ db, uid, eventId: data.eventId, commentId: data.commentId });
   return { deleted: true };
 });
 

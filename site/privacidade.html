@@ -64,14 +64,14 @@
 <td>Sim</td>
 </tr>
 <tr>
-<td>Família: seu nome, quem são os membros e quem é o responsável</td>
+<td>Família: seu nome, quem são os membros e o papel de cada um</td>
 <td>Ao criar uma família ou entrar em uma com um convite</td>
 <td>Mostrar a família aos membros e controlar o acesso</td>
 <td>Sim</td>
 </tr>
 <tr>
-<td>Compromissos compartilhados: título, categoria, data, horário, local, valor, responsável, pessoa citada, ação e se já foi feito</td>
-<td>Quando você liga “Compartilhar com a família” em um registro</td>
+<td>Compromissos compartilhados: título, categoria, data, horário, local, valor, responsável, pessoa citada, ação e se já foi feito; comentários; e quem fez as últimas alterações, com a data</td>
+<td>Quando você liga “Compartilhar com a família” em um registro, comenta ou altera um compromisso da família</td>
 <td>Mostrar o compromisso aos membros ativos da família</td>
 <td>Sim</td>
 </tr>
@@ -84,7 +84,7 @@
 </tbody>
 </table></div>
 <p>Também mantemos totais mensais de uso da IA por tipo de registro, sem identificar pessoas e sem conteúdo.</p>
-<p>Os membros ativos da família veem o seu nome e os compromissos compartilhados, e podem marcá-los como feitos ou reagendá-los. Seu e-mail não aparece para eles. O compartilhamento vem desligado em cada registro. Do convite, guardamos só um código derivado (hash), que vale por 48 horas.</p>
+<p>Os membros ativos da família veem o seu nome e os compromissos compartilhados, com comentários e histórico. Conforme o papel que o responsável ou um administrador der a cada um, podem também comentar, editar os compromissos, convidar e remover pessoas. Seu e-mail não aparece para eles. O compartilhamento vem desligado em cada registro. Do convite, guardamos só um código derivado (hash), que vale por 48 horas.</p>
 <p>Registros preenchidos à mão não são enviados ao servidor, a menos que você os compartilhe com a família. O texto do campo “Informações complementares” não é enviado; a IA pode sugerir esse texto, como o link de uma reunião, ao ler um registro que você enviou. Observações também não, a menos que você peça ajuda da IA para escrevê-las. Nesse caso, seguem o texto ou o áudio da observação e o título, a data e o horário do compromisso, com as mesmas regras do conteúdo de um registro.</p>
 <h2>4. Como funciona a leitura por IA</h2>
 <p>Antes do primeiro envio, o aplicativo pede sua autorização. Depois disso, ao registrar por foto, áudio, arquivo ou texto, o conteúdo segue por conexão criptografada até o nosso servidor, no Google Cloud. O servidor o repassa à API Gemini, do Google, que devolve uma sugestão de título, categoria, data, horário, local, valor, responsável, ação e dados para participar do compromisso, como link e senha de uma reunião.</p>
@@ -177,8 +177,8 @@
 <td>Enquanto sua conta existir; depois, sem ligação com sua conta, para impedir que a compra seja usada de novo</td>
 </tr>
 <tr>
-<td>Compromissos compartilhados com a família</td>
-<td>Até você parar de compartilhar, excluir o registro, sair da família ou a família ser encerrada</td>
+<td>Compromissos compartilhados com a família e seus comentários</td>
+<td>Até você apagá-los, parar de compartilhar, excluir o registro, sair da família ou a família ser encerrada</td>
 </tr>
 <tr>
 <td>Dados da família: nome e lista de membros</td>
