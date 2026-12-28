@@ -24,6 +24,12 @@ export interface ExtractionV1 {
   action: Field<string>;
   /** Optional: absent when no place was given and in extractions made before this field existed. */
   location?: ExtractedLocation;
+  /**
+   * How to get into the appointment (meeting link, password, room), suggested for the free text
+   * "Informações complementares". Optional, and nested for the same reason as the place: a doubtful
+   * link never locks the Save button of app versions that do not know this field.
+   */
+  additionalInfo?: { text: Field<string> };
 }
 const categories = new Set<Category>(['bill', 'prescription', 'school', 'other']);
 const validField = <T>(field: unknown, predicate: (value: unknown) => value is T): field is Field<T> => {
@@ -48,6 +54,8 @@ const validLocation = (v: unknown): v is ExtractedLocation => {
   const location = v as Record<string, unknown>;
   return LOCATION_PARTS.every(part => location[part] === undefined || validField(location[part], stringValue));
 };
+const validAdditionalInfo = (v: unknown): boolean =>
+  !!v && typeof v === 'object' && validField((v as Record<string, unknown>).text, stringValue);
 export function isExtractionV1(input: unknown): input is ExtractionV1 {
   if (!input || typeof input !== 'object') return false;
   const x = input as Record<string, unknown>;
@@ -57,18 +65,20 @@ export function isExtractionV1(input: unknown): input is ExtractionV1 {
     (x.dueTime === undefined || validField(x.dueTime, timeValue)) &&
     validField(x.amountMinor, amountValue) && validField(x.currency, currencyValue) &&
     validField(x.assigneeHint, stringValue) && validField(x.action, stringValue) &&
-    (x.location === undefined || validLocation(x.location));
+    (x.location === undefined || validLocation(x.location)) &&
+    (x.additionalInfo === undefined || validAdditionalInfo(x.additionalInfo));
 }
 /** Names of the fields to review; the parts of the place come as "location.city". */
 export function highUncertaintyFields(x: ExtractionV1): string[] {
-  const { schemaVersion: _version, location, ...fields } = x;
+  const { schemaVersion: _version, location, additionalInfo, ...fields } = x;
   const doubtful = Object.entries(fields)
     .filter(([, value]) => value?.uncertainty === 'high')
     .map(([key]) => key);
   const doubtfulParts = LOCATION_PARTS
     .filter(part => location?.[part]?.uncertainty === 'high')
     .map(part => `location.${part}`);
-  return [...doubtful, ...doubtfulParts].sort();
+  const doubtfulInfo = additionalInfo?.text.uncertainty === 'high' ? ['additionalInfo'] : [];
+  return [...doubtful, ...doubtfulParts, ...doubtfulInfo].sort();
 }
 
 /** The filled parts of the place, or null when none was given. */

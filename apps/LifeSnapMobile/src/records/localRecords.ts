@@ -32,7 +32,7 @@ export interface LocalRecord extends ConfirmedEventV1 {
   /** Optional time of day (HH:MM). Without it the record lasts the whole day. */
   dueTime?: string | null;
   reminder?: ReminderOption | null;
-  /** "Informações complementares": free text typed by the person, never filled by the AI. Absent when empty. */
+  /** "Informações complementares": free text. The AI may suggest how to join (link, password); the person confirms. Absent when empty. */
   additionalInfo?: string;
   /** Bill paid / appointment attended. */
   done?: boolean;

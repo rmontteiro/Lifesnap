@@ -32,6 +32,7 @@ const FIELD_LABELS: Record<string, string> = {
   currency: 'Moeda',
   assigneeHint: 'Pessoa sugerida',
   action: 'O que fazer',
+  additionalInfo: 'Informações complementares',
   'location.address': 'Endereço ou nome do lugar',
   'location.neighborhood': 'Bairro',
   'location.city': 'Cidade',
@@ -45,7 +46,7 @@ const AREA_PARTS = LOCATION_PARTS.filter((p) => p !== 'address');
 /** Fields that live under "Mais detalhes"; the sheet opens by itself when the AI doubts one of them. */
 const DETAIL_FIELDS = ['category', 'amountMinor', 'currency', 'assigneeHint', 'action'];
 
-type FieldKey = Exclude<keyof ExtractionV1, 'schemaVersion' | 'location'>;
+type FieldKey = Exclude<keyof ExtractionV1, 'schemaVersion' | 'location' | 'additionalInfo'>;
 
 function extractionFromRecord(r: LocalRecord): ExtractionV1 {
   const f = <T,>(value: T | null | undefined) => (value === null || value === undefined || value === ''
@@ -83,7 +84,7 @@ export default function ReviewScreen({ route, navigation }: any) {
   const [members, setMembers] = useState<DemoMember[]>([]);
   const [assigneeUid, setAssigneeUid] = useState<string | null>(null);
   const [reminder, setReminder] = useState<ReminderOption>('default');
-  /** Only the person writes here; the AI never fills it. */
+  /** Free text. The AI may suggest the meeting link, password or room; what the person typed is never replaced. */
   const [additionalInfo, setAdditionalInfo] = useState('');
   const [family, setFamily] = useState<FamilyState | null>(null);
   /** Off by default: a record only leaves the phone when the person chooses to share it. */
@@ -166,8 +167,10 @@ export default function ReviewScreen({ route, navigation }: any) {
       setAmountText(amountInput(result.amountMinor.value));
       setAssigneeUid(saved?.assigneeUid ?? mems[0]?.uid ?? null);
       setReminder(saved?.reminder ?? 'default');
-      // Reading with the AI again keeps what was typed here, since the AI has nothing to put in its place.
       if (saved) setAdditionalInfo(saved.additionalInfo ?? '');
+      // Reading with the AI again keeps what was typed here and adds the suggestion below it.
+      const suggested = result.additionalInfo?.text.value;
+      if (suggested) setAdditionalInfo((typed) => (typed.trim() ? `${typed.trimEnd()}\n${suggested}` : suggested));
       setShowDetails(highUncertaintyFields(result).some((f) => DETAIL_FIELDS.includes(f)));
       setShowArea(AREA_PARTS.some((part) => !!result.location?.[part]?.value));
       setLoading(false);
@@ -264,6 +267,12 @@ export default function ReviewScreen({ route, navigation }: any) {
       autoCapitalize="words"
     />
   );
+
+  /** The person wrote in the field or checked what the AI suggested: there is no doubt left. */
+  const checkInfo = () => {
+    setEdited(true);
+    setExtraction((prev) => (prev ? { ...prev, additionalInfo: undefined } : prev));
+  };
 
   const setAmount = (text: string) => {
     setAmountText(text);
@@ -422,17 +431,18 @@ export default function ReviewScreen({ route, navigation }: any) {
 
         <Text style={styles.label}>Informações complementares (opcional)</Text>
         <TextInput
-          style={[styles.input, styles.multiline]}
+          style={[styles.input, styles.multiline, uncertainFields.includes('additionalInfo') && styles.doubt]}
           value={additionalInfo}
           onChangeText={(v) => {
-            setEdited(true);
+            checkInfo();
             setAdditionalInfo(v);
           }}
-          placeholder="O que mais for importante e não couber nos outros campos"
+          placeholder="Ex.: link da reunião, senha, sala"
           placeholderTextColor={colors.placeholder}
           accessibilityLabel="Informações complementares"
           multiline
         />
+        {uncertainFields.includes('additionalInfo') ? <CheckButton onPress={checkInfo} /> : null}
 
         {family?.info ? (
           <View style={styles.shareRow}>

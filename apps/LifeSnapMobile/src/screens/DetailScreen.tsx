@@ -11,6 +11,7 @@ import { deleteLocalRecord, rescheduleRecord, setRecordDone, type LocalRecord } 
 import { REMINDER_OPTIONS, reminderTime } from '../reminders/reminderLogic';
 import { recordsChanged } from '../sync/recordsChanged';
 import { DateField, TimeField } from '../ui/DateTimeFields';
+import { LinkedText } from '../ui/LinkedText';
 import { categoryColor, colors } from '../ui/theme';
 
 const SOURCE_LABELS: Record<LocalRecord['source'], string> = {
@@ -158,7 +159,7 @@ export default function DetailScreen({ route, navigation }: any) {
         {rows.filter(([, v]) => v).map(([k, v]) => (
           <View key={k} style={styles.row}>
             <Text style={styles.rowLabel}>{k}</Text>
-            <Text style={styles.rowValue}>{v}</Text>
+            {v === record.additionalInfo ? <LinkedText text={v} style={styles.rowValue} /> : <Text style={styles.rowValue}>{v}</Text>}
           </View>
         ))}
 
