@@ -72,7 +72,7 @@ test('the owner creates an invite, sends it and removes a person after confirmin
   const expiresAt = Date.now() + 48 * 36e5;
   mocked.createFamilyInvite.mockResolvedValue({ inviteId: 'i1', code: 'ABCD-EFGH-JKMN', expiresAt, role: 'viewer' });
   answer(family({ invites: [{ id: 'i1', role: 'viewer', expiresAt }] }));
-  await press(r, 'Criar convite');
+  await press(r, 'Escolher o que a pessoa poderá fazer');
   expect(mocked.createFamilyInvite).not.toHaveBeenCalled();
   await press(r, 'Visualizador. Só vê os compromissos.');
   expect(mocked.createFamilyInvite).toHaveBeenCalledWith('viewer');
@@ -90,6 +90,19 @@ test('the owner creates an invite, sends it and removes a person after confirmin
   expect(mocked.removeFamilyMember).toHaveBeenCalledWith('ana');
   await press(r, 'Cancelar este convite');
   expect(texts(r)).not.toContain('ABCD-EFGH-JKMN');
+  await act(async () => { r.unmount(); });
+});
+
+test('one tap creates an Editor invite and opens the share menu', async () => {
+  answer(null, { canCreate: true });
+  const r = await render(<FamilyScreen />);
+  const expiresAt = Date.now() + 48 * 36e5;
+  mocked.createFamilyInvite.mockResolvedValue({ inviteId: 'i1', code: 'ABCD-EFGH-JKMN', expiresAt, role: 'editor' });
+  answer(family({ invites: [{ id: 'i1', role: 'editor', expiresAt }] }));
+  const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' } as any);
+  await press(r, 'Convidar pelo WhatsApp');
+  expect(mocked.createFamilyInvite).toHaveBeenCalledWith('editor');
+  expect(share).toHaveBeenCalledWith({ message: expect.stringContaining('ABCD-EFGH-JKMN') });
   await act(async () => { r.unmount(); });
 });
 

@@ -1,5 +1,7 @@
 package com.lifesnapmobile.share
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
@@ -63,6 +65,14 @@ class LifeSnapShareModule(private val context: ReactApplicationContext) : ReactC
     if (id.isNullOrEmpty()) return promise.resolve(null)
     val digest = MessageDigest.getInstance("SHA-256").digest("lifesnap:$id".toByteArray())
     promise.resolve(digest.joinToString("") { "%02x".format(it.toInt() and 0xff) })
+  }
+
+  /** Puts a boleto number on the clipboard, to be pasted in the bank app. */
+  @ReactMethod
+  fun copy(text: String, promise: Promise) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText("LifeSnap", text))
+    promise.resolve(null)
   }
 
   private class TooLarge : Exception()

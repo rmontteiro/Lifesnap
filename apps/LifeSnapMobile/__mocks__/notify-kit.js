@@ -8,6 +8,7 @@ const notifee = {
   onBackgroundEvent: jest.fn(),
   onForegroundEvent: jest.fn(() => () => undefined),
   getInitialNotification: jest.fn().mockResolvedValue(null),
+  cancelDisplayedNotification: jest.fn().mockResolvedValue(undefined),
   cancelTriggerNotifications: jest.fn().mockResolvedValue(undefined),
 };
 module.exports = {

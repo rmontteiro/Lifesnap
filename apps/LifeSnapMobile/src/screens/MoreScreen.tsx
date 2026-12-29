@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { api, type DemoDocument } from '../api';
 import { getFirebaseAuth } from '../firebase';
 import { signOutGoogle } from '../auth/googleAccount';
 import { forgetFamily } from '../family/familySync';
 import { useGoogleAccount } from '../auth/session';
+import { hidesReminderContent, setHideReminderContent } from '../reminders/reminderPrivacy';
+import { rescheduleReminders } from '../reminders/reminders';
 import { colors } from '../ui/theme';
 
 /** Everything that is not used every day: account, subscription, Drive backup, documents waiting on the server. */
@@ -21,6 +23,15 @@ export default function MoreScreen({ navigation }: { navigation: any }) {
     load();
     return navigation?.addListener?.('focus', load);
   }, [navigation, load]);
+
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    hidesReminderContent().then(setHidden);
+  }, []);
+  const onHide = (on: boolean) => {
+    setHidden(on);
+    setHideReminderContent(on).then(() => rescheduleReminders()).catch(() => setHidden(!on));
+  };
 
   const user = getFirebaseAuth().currentUser;
   const signedIn = useGoogleAccount();
@@ -57,6 +68,15 @@ export default function MoreScreen({ navigation }: { navigation: any }) {
       <Text style={styles.section}>De outras famílias</Text>
       <Item title="Agendas que acompanho" sub="Ver a agenda para a qual convidaram você" onPress={() => navigation.navigate('Viewing')} />
 
+      <Text style={styles.section}>Avisos</Text>
+      <View style={[styles.item, styles.toggle]}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.itemTitle}>Esconder o conteúdo dos avisos</Text>
+          <Text style={styles.itemSub}>O aviso diz só que há um lembrete, sem nome, valor nem horário.</Text>
+        </View>
+        <Switch value={hidden} onValueChange={onHide} accessibilityLabel="Esconder o conteúdo dos avisos" />
+      </View>
+
       <Text style={styles.section}>Conta</Text>
       <Item title="Assinatura" sub="Planos da leitura por IA" onPress={() => navigation.navigate('Subscription')} />
       <Item title="Cópia no Google Drive" sub="Guarde seus registros na sua conta" onPress={() => navigation.navigate('Backup')} />
@@ -85,6 +105,7 @@ const styles = StyleSheet.create({
   account: { color: colors.textMuted, marginTop: 4 },
   section: { color: colors.textSoft, fontWeight: '700', marginTop: 24, marginBottom: 4 },
   item: { backgroundColor: colors.surface, borderRadius: 12, padding: 14, marginTop: 8 },
+  toggle: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   itemTitle: { color: colors.text, fontWeight: '700', fontSize: 16 },
   itemSub: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
 });

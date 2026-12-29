@@ -1,3 +1,4 @@
+import { copyBarcode } from '../share/copyBarcode';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { addDays, dayLabel, formatAmount, toDateIso, type AgendaEvent } from '../agenda/agendaLogic';
@@ -53,6 +54,9 @@ export default function SummaryScreen({ navigation, reloadKey }: { navigation?: 
   const canPay = (ev: AgendaEvent) =>
     ev.category === 'bill' && data?.records.find((r) => r.id === (ev.recordId ?? ev.id))?.source !== 'family';
 
+  /** A repeating bill has a new code each month, so the one saved is not offered. */
+  const codeOf = (ev: AgendaEvent) => (ev.occurrence ? undefined : data?.records.find((r) => r.id === ev.id)?.barcode);
+
   const line = (ev: AgendaEvent, withDay = false, late = false) => (
     <View key={ev.id} style={[styles.card, late && styles.lateCard]}>
       <Pressable style={styles.cardMain} onPress={() => open(ev)} accessibilityRole="button">
@@ -68,9 +72,16 @@ export default function SummaryScreen({ navigation, reloadKey }: { navigation?: 
         ) : null}
       </Pressable>
       {late && canPay(ev) ? (
-        <Pressable style={styles.pay} onPress={() => pay(ev)} accessibilityRole="button" accessibilityLabel={`Já paguei: ${ev.title}`}>
-          <Text style={styles.payText}>Já paguei</Text>
-        </Pressable>
+        <View style={styles.payRow}>
+          {codeOf(ev) ? (
+            <Pressable style={styles.pay} onPress={() => copyBarcode(codeOf(ev)!)} accessibilityRole="button" accessibilityLabel={`Copiar código: ${ev.title}`}>
+              <Text style={styles.payText}>Copiar código</Text>
+            </Pressable>
+          ) : null}
+          <Pressable style={[styles.pay, !!codeOf(ev) && styles.paySecond]} onPress={() => pay(ev)} accessibilityRole="button" accessibilityLabel={`Já paguei: ${ev.title}`}>
+            <Text style={[styles.payText, !!codeOf(ev) && styles.paySecondText]}>Já paguei</Text>
+          </Pressable>
+        </View>
       ) : null}
     </View>
   );
@@ -152,7 +163,10 @@ const styles = StyleSheet.create({
   cardTitle: { color: colors.text, fontWeight: '700', fontSize: 16 },
   cardSub: { color: colors.textMuted, fontSize: 13, marginTop: 2 },
   amount: { color: colors.text, fontWeight: '700' },
-  pay: { backgroundColor: colors.primary, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 10 },
+  payRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  pay: { flex: 1, backgroundColor: colors.primary, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  paySecond: { backgroundColor: colors.surface },
+  paySecondText: { color: colors.text },
   payText: { color: colors.onPrimary, fontWeight: '700' },
   tile: { backgroundColor: colors.surface, borderRadius: 14, padding: 14, marginTop: 22 },
   tileValue: { color: colors.text, fontSize: 22, fontWeight: '700', marginTop: 2 },

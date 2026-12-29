@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { buildConfirmedEvent, canConfirm, countBefore, formatRule, parseRule, type ConfirmedEventV1, type ExtractionV1 } from '@lifesnap/shared';
+import { buildConfirmedEvent, barcodeDigits, canConfirm, countBefore, formatRule, parseRule, type ConfirmedEventV1, type ExtractionV1 } from '@lifesnap/shared';
 import { movedEnd } from '../agenda/schedule';
 import type { ReminderAlert, ReminderOption } from '../reminders/reminderLogic';
 
@@ -72,6 +72,8 @@ export interface LocalRecord extends ConfirmedEventV1 {
   link?: string;
   /** "Informações complementares": free text. The AI may suggest how to join (link, password); the person confirms. Absent when empty. */
   additionalInfo?: string;
+  /** Digits of the boleto, to paste in the bank app. Stays on this phone. */
+  barcode?: string;
   /** Bill paid / appointment attended. */
   done?: boolean;
   /** Oldest first, so the first entry holds the original date. Absent when never rescheduled. */
@@ -119,6 +121,7 @@ export async function saveConfirmedRecord(args: {
   busy?: boolean | null;
   color?: string | null;
   link?: string | null;
+  barcode?: string | null;
   repeat?: string | null;
   seriesId?: string | null;
   participants?: string[];
@@ -145,6 +148,7 @@ export async function saveConfirmedRecord(args: {
   if (args.color) record.color = args.color;
   const link = args.link?.trim();
   if (link) record.link = link;
+  if (args.barcode) record.barcode = barcodeDigits(args.barcode);
   if (args.participants?.length) record.participants = args.participants;
   if (args.visibility) record.visibility = args.visibility;
   const all = await listLocalRecords();

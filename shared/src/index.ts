@@ -1,6 +1,8 @@
+import { validBarcode } from './barcode';
 import { parseRule } from './recurrence';
 export * from './recurrence';
 export * from './freeTime';
+export * from './barcode';
 
 export type Uncertainty = 'low' | 'high' | 'missing';
 export interface Field<T> { value: T | null; uncertainty: Uncertainty }
@@ -15,6 +17,16 @@ export type LocationPart = (typeof LOCATION_PARTS)[number];
  */
 export type ExtractedLocation = Partial<Record<LocationPart, Field<string>>>;
 export type RecordLocation = Partial<Record<LocationPart, string>>;
+/** Another dated item of the same paper (a school note with a meeting and a fee). */
+export interface ExtraDate {
+  title: string;
+  dueDate: string;
+  dueTime: string | null;
+  amountMinor: number | null;
+  category: Category;
+  uncertainty: 'low' | 'high';
+}
+export const MAX_EXTRA_DATES = 11;
 export interface ExtractionV1 {
   schemaVersion: 1;
   category: Field<Category>;
@@ -41,6 +53,10 @@ export interface ExtractionV1 {
    * link never locks the Save button of app versions that do not know this field.
    */
   additionalInfo?: { text: Field<string> };
+  /** The other dates of the paper. Optional: older app versions ignore it and save only the main one. */
+  moreDates?: ExtraDate[];
+  /** Digits of the boleto, present only when their check digits match. */
+  barcode?: string;
 }
 const categories = new Set<Category>(['bill', 'prescription', 'school', 'other']);
 const validField = <T>(field: unknown, predicate: (value: unknown) => value is T): field is Field<T> => {
@@ -75,6 +91,14 @@ const validRepeat = (v: unknown): boolean =>
   !!v && typeof v === 'object' && validField((v as Record<string, unknown>).rule, ruleValue);
 const validAdditionalInfo = (v: unknown): boolean =>
   !!v && typeof v === 'object' && validField((v as Record<string, unknown>).text, stringValue);
+const validExtraDate = (v: unknown): boolean => {
+  if (!v || typeof v !== 'object') return false;
+  const d = v as Record<string, unknown>;
+  return stringValue(d.title) && dateValue(d.dueDate) && (d.dueTime === null || timeValue(d.dueTime)) &&
+    (d.amountMinor === null || amountValue(d.amountMinor)) &&
+    typeof d.category === 'string' && categories.has(d.category as Category) &&
+    (d.uncertainty === 'low' || d.uncertainty === 'high');
+};
 export function isExtractionV1(input: unknown): input is ExtractionV1 {
   if (!input || typeof input !== 'object') return false;
   const x = input as Record<string, unknown>;
@@ -87,11 +111,13 @@ export function isExtractionV1(input: unknown): input is ExtractionV1 {
     (x.end === undefined || validEnd(x.end)) &&
     (x.repeat === undefined || validRepeat(x.repeat)) &&
     (x.location === undefined || validLocation(x.location)) &&
-    (x.additionalInfo === undefined || validAdditionalInfo(x.additionalInfo));
+    (x.additionalInfo === undefined || validAdditionalInfo(x.additionalInfo)) &&
+    (x.moreDates === undefined || (Array.isArray(x.moreDates) && x.moreDates.length <= MAX_EXTRA_DATES && x.moreDates.every(validExtraDate))) &&
+    (x.barcode === undefined || validBarcode(x.barcode));
 }
 /** Names of the fields to review; the parts of the place come as "location.city", of the end as "end.time". */
 export function highUncertaintyFields(x: ExtractionV1): string[] {
-  const { schemaVersion: _version, location, additionalInfo, end, repeat, ...fields } = x;
+  const { schemaVersion: _version, location, additionalInfo, end, repeat, moreDates: _more, barcode: _code, ...fields } = x;
   const doubtful = Object.entries(fields)
     .filter(([, value]) => value?.uncertainty === 'high')
     .map(([key]) => key);

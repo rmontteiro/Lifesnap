@@ -142,3 +142,27 @@ test('a repetition is kept in one standard form, and nonsense is left out', asyn
   assert.equal(normalizeExtraction(repeat('FREQ=WEEKLY;BYDAY=TU')).repeat.rule.value, 'FREQ=WEEKLY;BYDAY=TU');
   for (const bad of ['toda terça', 'FREQ=HOURLY', null]) assert.equal('repeat' in normalizeExtraction(repeat(bad)), false);
 });
+
+test('other dates of the paper are kept; broken or repeated ones are dropped', () => {
+  const other = (title, dueDate, extra = {}) => ({ title, category: 'school', dueDate, dueTime: null, amountMinor: null, uncertainty: 'low', ...extra });
+  const x = normalizeExtraction({
+    ...goodBill,
+    moreDates: [
+      other('Entrega do material', '2027-02-01', { dueTime: '17:00' }),
+      other('Taxa', '2027-02-05', { amountMinor: 18000, uncertainty: '?' }),
+      other('Sem data', '2027-02-30'),
+      other('Conta de luz - Enel', '2027-01-10')
+    ]
+  });
+  assert.ok(isExtractionV1(x));
+  assert.deepEqual(x.moreDates.map(d => [d.title, d.dueTime, d.amountMinor, d.uncertainty]), [
+    ['Entrega do material', '17:00', null, 'low'],
+    ['Taxa', null, 18000, 'high']
+  ]);
+});
+
+test('a boleto code is kept only when its check digits match', () => {
+  const code = '00190.50095 40144.816069 06809.350314 3 37370000000100';
+  assert.equal(normalizeExtraction({ ...goodBill, barcode: code }).barcode, code.replace(/\D/g, ''));
+  assert.equal(normalizeExtraction({ ...goodBill, barcode: code.replace('00190', '00191') }).barcode, undefined);
+});
