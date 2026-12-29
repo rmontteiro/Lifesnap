@@ -17,6 +17,7 @@ import { recordsChanged } from '../sync/recordsChanged';
 import { DateField, TimeField } from '../ui/DateTimeFields';
 import { Sheet } from '../ui/Sheet';
 import { LinkedText, linkPieces } from '../ui/LinkedText';
+import { Attachments } from '../ui/Attachments';
 import { colors, eventColor } from '../ui/theme';
 
 const SOURCE_LABELS: Record<LocalRecord['source'], string> = {
@@ -242,6 +243,7 @@ export default function DetailScreen({ route, navigation }: any) {
             <Pressable style={styles.addNote} onPress={() => navigation.navigate('Note', { recordId: record.id })} accessibilityRole="button">
               <Text style={styles.addNoteText}>+ Adicionar observação</Text>
             </Pressable>
+            {fromFamily ? null : <Attachments record={stored} onChange={(next) => { setRecord(next); recordsChanged(); }} />}
           </>
         )}
         {family?.info && record.participants?.length && (fromFamily || isShared(record, family)) ? (

@@ -27,15 +27,27 @@ const open = (url: string) => {
   Linking.openURL(url).catch(() => Alert.alert('Não foi possível abrir o link', 'Copie o link e abra no navegador.'));
 };
 
-/** Free text that can be copied, with links that open when tapped. */
+export interface FormattedPiece extends TextPiece { bold?: boolean }
+
+/** The simple formatting of free text: **bold**, lines starting with "- " as a list, and links. */
+export function formattedPieces(text: string): FormattedPiece[] {
+  return text
+    .replace(/^[ \t]*[-*] /gm, '•  ')
+    .split(/\*\*([^*\n]+)\*\*/)
+    .flatMap((part, i) => linkPieces(part).map(p => (i % 2 ? { ...p, bold: true } : p)));
+}
+
+/** Free text that can be copied, with its formatting and links that open when tapped. */
 export function LinkedText({ text, style }: { text: string; style?: StyleProp<TextStyle> }) {
   return (
     <Text style={style} selectable>
-      {linkPieces(text).map((p, i) =>
+      {formattedPieces(text).map((p, i) =>
         p.url ? (
-          <Text key={i} style={{ color: colors.link, textDecorationLine: 'underline' }} onPress={() => open(p.url!)} accessibilityRole="link">
+          <Text key={i} style={{ color: colors.link, textDecorationLine: 'underline', fontWeight: p.bold ? '700' : undefined }} onPress={() => open(p.url!)} accessibilityRole="link">
             {p.text}
           </Text>
+        ) : p.bold ? (
+          <Text key={i} style={{ fontWeight: '700' }}>{p.text}</Text>
         ) : (
           p.text
         ),

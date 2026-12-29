@@ -8,6 +8,8 @@ import NoteScreen from './src/screens/NoteScreen';
 import BackupScreen from './src/screens/BackupScreen';
 import SubscriptionScreen from './src/screens/SubscriptionScreen';
 import CaptureScreen from './src/screens/CaptureScreen';
+import { cleanupAttachments } from './src/attachments/attachments';
+import { syncEmailAlerts } from './src/reminders/emailAlerts';
 import PrivacyScreen from './src/screens/PrivacyScreen';
 import ViewersScreen from './src/screens/ViewersScreen';
 import ViewingScreen from './src/screens/ViewingScreen';
@@ -57,6 +59,8 @@ export default function App() {
   useEffect(() => {
     if (!user) return;
     // Keep reminders and the widget in step with the records (e.g. after a Drive restore or a reboot).
+    cleanupAttachments().catch(() => undefined);
+    syncEmailAlerts();
     rescheduleReminders().catch(() => undefined);
     refreshWidget().catch(() => undefined);
     Linking.getInitialURL().then(handleUrl).catch(() => undefined);

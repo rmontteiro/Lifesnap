@@ -1,4 +1,7 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from '../api';
+import { eraseAttachments } from '../attachments/attachments';
+import { EMAIL_SENT_KEY } from '../reminders/emailAlerts';
 import { getFirebaseAuth } from '../firebase';
 import { leaveDeletedAccount } from '../auth/googleAccount';
 import { clearBackupState } from '../drive/recordBackup';
@@ -13,10 +16,12 @@ import { withdrawAiConsent } from './consent';
 export async function deleteAccount(uid: string, options: { eraseRecords: boolean }): Promise<void> {
   await api.deleteMyAccount();
   await withdrawAiConsent(uid);
+  await AsyncStorage.removeItem(EMAIL_SENT_KEY);
   // Forgets what was uploaded, so a later backup never mistakes missing records for deleted ones.
   await clearBackupState();
   if (options.eraseRecords) {
     await clearLocalRecords();
+    await eraseAttachments().catch(() => undefined);
   }
   // Also rebuilds the reminders and the widget.
   await forgetFamily();
