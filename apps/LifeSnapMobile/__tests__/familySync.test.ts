@@ -172,3 +172,18 @@ test('who lost the right to edit sends nothing more, but can still stop sharing'
   await syncFamily();
   expect(mockServer.events.size).toBe(0);
 });
+
+test('end times travel with a shared item, and an item without them keeps what this phone has', async () => {
+  await store({ id: 'a', family: mine, dueTime: '15:00', endTime: '16:00' });
+  await syncFamily();
+  expect(mockServer.events.get('me-a')).toMatchObject({ endTime: '16:00' });
+  // Saved by a server or an app from before the end existed: moved, and silent about the end.
+  const { endTime: _gone, ...old } = mockServer.events.get('me-a');
+  mockServer.events.set('me-a', { ...old, dueTime: '18:00', rev: 2 });
+  await syncFamily();
+  expect(await getLocalRecord('a')).toMatchObject({ dueTime: '18:00', endTime: '19:00' });
+  // The family emptied it: an instant again.
+  remote('me-a', { endDate: null, endTime: null, rev: 3 });
+  await syncFamily();
+  expect((await getLocalRecord('a'))?.endTime).toBeUndefined();
+});

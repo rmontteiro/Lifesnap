@@ -18,6 +18,11 @@ export interface ExtractionV1 {
   dueDate: Field<string>;
   /** Time of day (HH:MM). Optional: extractions made before this field existed do not have it. */
   dueTime?: Field<string>;
+  /**
+   * When it ends, only if the document says (end or duration). Nested on purpose, like the place:
+   * a doubtful end never locks the Save button of app versions that do not know it.
+   */
+  end?: { date: Field<string>; time: Field<string> };
   amountMinor: Field<number>;
   currency: Field<string>;
   assigneeHint: Field<string>;
@@ -54,6 +59,11 @@ const validLocation = (v: unknown): v is ExtractedLocation => {
   const location = v as Record<string, unknown>;
   return LOCATION_PARTS.every(part => location[part] === undefined || validField(location[part], stringValue));
 };
+const validEnd = (v: unknown): boolean => {
+  if (!v || typeof v !== 'object') return false;
+  const end = v as Record<string, unknown>;
+  return validField(end.date, dateValue) && validField(end.time, timeValue);
+};
 const validAdditionalInfo = (v: unknown): boolean =>
   !!v && typeof v === 'object' && validField((v as Record<string, unknown>).text, stringValue);
 export function isExtractionV1(input: unknown): input is ExtractionV1 {
@@ -65,12 +75,13 @@ export function isExtractionV1(input: unknown): input is ExtractionV1 {
     (x.dueTime === undefined || validField(x.dueTime, timeValue)) &&
     validField(x.amountMinor, amountValue) && validField(x.currency, currencyValue) &&
     validField(x.assigneeHint, stringValue) && validField(x.action, stringValue) &&
+    (x.end === undefined || validEnd(x.end)) &&
     (x.location === undefined || validLocation(x.location)) &&
     (x.additionalInfo === undefined || validAdditionalInfo(x.additionalInfo));
 }
-/** Names of the fields to review; the parts of the place come as "location.city". */
+/** Names of the fields to review; the parts of the place come as "location.city", of the end as "end.time". */
 export function highUncertaintyFields(x: ExtractionV1): string[] {
-  const { schemaVersion: _version, location, additionalInfo, ...fields } = x;
+  const { schemaVersion: _version, location, additionalInfo, end, ...fields } = x;
   const doubtful = Object.entries(fields)
     .filter(([, value]) => value?.uncertainty === 'high')
     .map(([key]) => key);
@@ -78,7 +89,8 @@ export function highUncertaintyFields(x: ExtractionV1): string[] {
     .filter(part => location?.[part]?.uncertainty === 'high')
     .map(part => `location.${part}`);
   const doubtfulInfo = additionalInfo?.text.uncertainty === 'high' ? ['additionalInfo'] : [];
-  return [...doubtful, ...doubtfulParts, ...doubtfulInfo].sort();
+  const doubtfulEnd = (['date', 'time'] as const).filter(part => end?.[part].uncertainty === 'high').map(part => `end.${part}`);
+  return [...doubtful, ...doubtfulEnd, ...doubtfulParts, ...doubtfulInfo].sort();
 }
 
 /** The filled parts of the place, or null when none was given. */

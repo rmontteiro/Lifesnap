@@ -363,6 +363,10 @@ export interface FamilyEventInput {
   action: string | null;
   location: Record<string, string> | null;
   done: boolean;
+  endDate: string | null;
+  endTime: string | null;
+  startZone: string | null;
+  endZone: string | null;
 }
 
 const invalid = (): never => { throw new FamilyError('event-invalid'); };
@@ -406,8 +410,37 @@ export function parseFamilyEvent(raw: unknown): FamilyEventInput {
     assigneeHint: optional(e.assigneeHint, text(300)),
     action: optional(e.action, text(1000)),
     location: Object.keys(location).length > 0 ? location : null,
-    done: e.done === true
+    done: e.done === true,
+    endDate: optional(e.endDate, isDate),
+    endTime: optional(e.endTime, isTime),
+    startZone: optional(e.startZone, text(64)),
+    endZone: optional(e.endZone, text(64))
   };
+}
+
+const minutesOf = (date: string, time: string | null) =>
+  Date.parse(`${date}T${time ?? '00:00'}:00Z`) / 60000;
+
+/**
+ * App versions from before the end and the zones do not send them. What the item has is kept, and
+ * moves with the start so the duration stays; from whole days to a time (or back) the end is dropped.
+ */
+export function keepSchedule(current: Record<string, unknown> | undefined, sent: unknown, next: FamilyEventInput): FamilyEventInput {
+  const raw = (sent ?? {}) as Record<string, unknown>;
+  if (!current) return next;
+  const kept = { ...next };
+  if (!('startZone' in raw)) kept.startZone = (current.startZone as string | undefined) ?? null;
+  if (!('endZone' in raw)) kept.endZone = (current.endZone as string | undefined) ?? null;
+  if ('endDate' in raw || 'endTime' in raw) return kept;
+  const endDate = (current.endDate as string | undefined) ?? null;
+  const endTime = (current.endTime as string | undefined) ?? null;
+  const oldTime = (current.dueTime as string | undefined) ?? null;
+  if ((oldTime === null) !== (next.dueTime === null)) return { ...kept, endDate: null, endTime: null };
+  const delta = minutesOf(next.dueDate, next.dueTime) - minutesOf(current.dueDate as string, oldTime);
+  if (delta === 0 || (!endDate && !endTime)) return { ...kept, endDate, endTime };
+  const moved = new Date((minutesOf(endDate ?? (current.dueDate as string), endTime) + delta) * 60000).toISOString();
+  const movedDate = moved.slice(0, 10);
+  return { ...kept, endDate: movedDate === next.dueDate ? null : movedDate, endTime: endTime ? moved.slice(11, 16) : null };
 }
 
 export interface FamilyComment { id: string; uid: string; text: string; at: number }
@@ -425,7 +458,9 @@ function historyAfter(current: DocumentSnapshot, next: Record<string, unknown>, 
   const actions: FamilyChange['action'][] = [];
   if (changed.includes('done')) actions.push(next.done ? 'done' : 'undone');
   if (changed.includes('dueDate') || changed.includes('dueTime')) actions.push('rescheduled');
-  if (changed.some(key => !['done', 'dueDate', 'dueTime'].includes(key))) actions.push('edited');
+  // The end moving with the start is the same change.
+  const followsStart = actions.includes('rescheduled') ? ['endDate', 'endTime'] : [];
+  if (changed.some(key => !['done', 'dueDate', 'dueTime', ...followsStart].includes(key))) actions.push('edited');
   return [...((old.history as FamilyChange[] | undefined) ?? []), ...actions.map(action => ({ uid, action, at }))].slice(-MAX_HISTORY);
 }
 
@@ -449,7 +484,7 @@ export async function saveEvent(args: { db: Firestore; uid: string; recordId: un
     requireAction(role, 'edit');
     const ref = family.collection('events').doc(eventId);
     const current = await tx.get(ref);
-    const next = { ...event, assigneeUid: await activeAssignee(tx, family, event.assigneeUid, uid) };
+    const next = { ...keepSchedule(current.data(), args.event, event), assigneeUid: await activeAssignee(tx, family, event.assigneeUid, uid) };
     if (!current.exists) {
       const count = await tx.get(family.collection('events').where('dueDate', '>=', eventsSince(now)).count());
       if (count.data().count >= MAX_FAMILY_EVENTS) throw new FamilyError('too-many-events');
@@ -481,7 +516,7 @@ export async function updateEvent(args: { db: Firestore; uid: string; eventId: u
     const current = await tx.get(ref);
     if (!current.exists || !current.get('sharedBy')) throw new FamilyError('event-not-found');
     const event = parseFamilyEvent({ ...current.data(), ...raw });
-    const next = { ...event, assigneeUid: await activeAssignee(tx, family, event.assigneeUid, current.get('sharedBy')) };
+    const next = { ...keepSchedule(current.data(), raw, event), assigneeUid: await activeAssignee(tx, family, event.assigneeUid, current.get('sharedBy')) };
     const rev = Number(current.get('rev') ?? 0) + 1;
     tx.update(ref, { ...next, history: historyAfter(current, next, uid, now), rev, updatedBy: uid, updatedAt: now });
     return { rev };

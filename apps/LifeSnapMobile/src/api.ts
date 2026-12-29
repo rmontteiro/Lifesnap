@@ -49,6 +49,10 @@ export interface FamilyEventInput {
   action: string | null;
   location: RecordLocation | null;
   done: boolean;
+  endDate?: string | null;
+  endTime?: string | null;
+  startZone?: string | null;
+  endZone?: string | null;
 }
 
 export interface FamilyComment {
@@ -155,7 +159,11 @@ export const api = {
   // For the owner, this ends the family for everybody.
   leaveFamily: () => call<{ left: boolean }>('leaveFamily', { confirm: true }),
   saveFamilyEvent: (recordId: string, event: FamilyEventInput) =>
-    call<{ eventId: string; rev: number }>('saveFamilyEvent', { recordId, event }),
+    // Empty end and zones are sent as null: the server keeps what it has when they are missing (old apps).
+    call<{ eventId: string; rev: number }>('saveFamilyEvent', {
+      recordId,
+      event: { endDate: null, endTime: null, startZone: null, endZone: null, ...event },
+    }),
   updateFamilyEvent: (eventId: string, changes: Partial<FamilyEventInput>) =>
     call<{ rev: number }>('updateFamilyEvent', { eventId, changes }),
   deleteFamilyEvent: (eventId: string) => call<{ deleted: boolean }>('deleteFamilyEvent', { eventId }),

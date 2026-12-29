@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { originalSchedule, rescheduleProblem, rescheduleStart } from '../agenda/reschedule';
-import { categoryLabel, formatAmount, isTime, locationLabel, shortDateLabel } from '../agenda/agendaLogic';
+import { categoryLabel, formatAmount, locationLabel } from '../agenda/agendaLogic';
+import { isBusy, scheduleLabel } from '../agenda/schedule';
 import { api } from '../api';
 import { familyProblem } from '../family/familyMessages';
 import { FamilyActivity } from '../family/FamilyActivity';
@@ -10,11 +11,11 @@ import { eventFromRecord, getAnyRecord, isShared, onFamilyChanged, readFamilySta
 import { syncFamily } from '../family/familySync';
 import { can } from '../family/roles';
 import { deleteLocalRecord, rescheduleRecord, setRecordDone, type LocalRecord } from '../records/localRecords';
-import { REMINDER_OPTIONS, reminderTime } from '../reminders/reminderLogic';
+import { REMINDER_OPTIONS, reminderTimes } from '../reminders/reminderLogic';
 import { recordsChanged } from '../sync/recordsChanged';
 import { DateField, TimeField } from '../ui/DateTimeFields';
-import { LinkedText } from '../ui/LinkedText';
-import { categoryColor, colors } from '../ui/theme';
+import { LinkedText, linkPieces } from '../ui/LinkedText';
+import { colors, eventColor } from '../ui/theme';
 
 const SOURCE_LABELS: Record<LocalRecord['source'], string> = {
   photo: 'Foto',
@@ -133,16 +134,25 @@ export default function DetailScreen({ route, navigation }: any) {
   const canEdit = !fromFamily || can(family?.info?.role, 'edit');
   const eventId = fromFamily ? record.id : isShared(record, family) && sent && sent.rev > 0 ? `${family?.uid}-${record.id}` : null;
 
-  const when = reminderTime(record, new Date());
-  const reminderLabel = record.reminder === 'none'
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const upcoming = reminderTimes(record, new Date()).map((d) => `${d.toLocaleDateString('pt-BR')} às ${pad(d.getHours())}:${pad(d.getMinutes())}`);
+  const reminderLabel = (record.alerts ? record.alerts.length === 0 : record.reminder === 'none')
     ? 'Sem lembrete'
-    : when
-      ? `${when.toLocaleDateString('pt-BR')} às ${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`
-      : `${REMINDER_OPTIONS.find((o) => o.value === (record.reminder ?? 'default'))?.label ?? 'Padrão'} (já passou)`;
+    : upcoming.length > 0
+      ? upcoming.join('\n')
+      : record.alerts
+        ? 'Já passou'
+        : `${REMINDER_OPTIONS.find((o) => o.value === (record.reminder ?? 'default'))?.label ?? 'Padrão'} (já passou)`;
+
+  /** The meeting link typed, or else the first one written in "Informações complementares". */
+  const meeting = linkPieces(record.link ?? record.additionalInfo ?? '').find((p) => p.url)?.url ?? null;
+  const join = () => {
+    if (meeting) Linking.openURL(meeting).catch(() => Alert.alert('Não foi possível abrir o link', 'Copie o link e abra no navegador.'));
+  };
 
   const notes = record.notes ?? [];
   const rows: Array<[string, string | null]> = [
-    ['Quando', `${shortDateLabel(record.dueDate, new Date())}${isTime(record.dueTime) ? ` às ${record.dueTime}` : ' · dia inteiro'}`],
+    ['Quando', scheduleLabel(record, new Date())],
     ['Data original', originalSchedule(record)],
     ['Local', locationLabel(record.location)],
     ['O que fazer', record.action],
@@ -151,6 +161,8 @@ export default function DetailScreen({ route, navigation }: any) {
     ['Pessoa citada', record.assigneeHint],
     ['Responsável', family?.info ? nameOf(record.assigneeUid) : null],
     ['Família', familyLabel],
+    ['Link da reunião', record.link ?? null],
+    ['Na agenda', fromFamily ? null : isBusy(record) ? 'Ocupado' : 'Disponível'],
     ['Informações complementares', record.additionalInfo ?? null],
     ['Lembrete', record.done ? 'Sem lembrete (feito)' : reminderLabel],
     ['Registrado por', fromFamily ? null : SOURCE_LABELS[record.source] ?? record.source],
@@ -160,14 +172,19 @@ export default function DetailScreen({ route, navigation }: any) {
     <SafeAreaView style={styles.safe} edges={['bottom']}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
         <View style={styles.titleRow}>
-          <View style={[styles.colorSquare, { backgroundColor: categoryColor(record.category) }]} />
+          <View style={[styles.colorSquare, { backgroundColor: eventColor(record) }]} />
           <Text style={[styles.title, record.done && styles.done]}>{record.title}</Text>
         </View>
         {record.done ? <Text style={styles.doneBadge}>✓ Feito</Text> : null}
+        {meeting ? (
+          <Pressable style={styles.join} onPress={join} accessibilityRole="button">
+            <Text style={styles.actionText}>Entrar na reunião</Text>
+          </Pressable>
+        ) : null}
         {rows.filter(([, v]) => v).map(([k, v]) => (
           <View key={k} style={styles.row}>
             <Text style={styles.rowLabel}>{k}</Text>
-            {v === record.additionalInfo ? <LinkedText text={v} style={styles.rowValue} /> : <Text style={styles.rowValue}>{v}</Text>}
+            {v === record.additionalInfo || v === record.link ? <LinkedText text={v} style={styles.rowValue} /> : <Text style={styles.rowValue}>{v}</Text>}
           </View>
         ))}
 
@@ -256,6 +273,7 @@ const styles = StyleSheet.create({
   colorSquare: { width: 16, height: 16, borderRadius: 4 },
   title: { color: colors.text, fontSize: 22, fontWeight: '800', flex: 1 },
   done: { textDecorationLine: 'line-through', color: colors.textMuted },
+  join: { backgroundColor: colors.primary, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
   doneBadge: { color: colors.success, fontWeight: '700', marginBottom: 8 },
   row: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.surface },
   rowLabel: { color: colors.textMuted, fontSize: 12 },

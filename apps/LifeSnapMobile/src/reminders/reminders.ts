@@ -2,7 +2,7 @@ import notifee, { AlarmType, AndroidImportance, AuthorizationStatus, TriggerType
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { listAllRecords } from '../family/familyStore';
 import type { LocalRecord } from '../records/localRecords';
-import { reminderBody, reminderTime } from './reminderLogic';
+import { reminderBody, reminderTimes } from './reminderLogic';
 
 /**
  * Local reminders scheduled on the phone (no server involved). They are rebuilt from the saved
@@ -13,12 +13,11 @@ const CHANNEL_ID = 'lifesnap-reminders';
 const ID_PREFIX = 'lifesnap-rem-';
 const ASKED_KEY = 'lifesnap.reminders.asked.v1';
 /** Android caps pending alarms per app; the nearest ones are enough. */
-const MAX_SCHEDULED = 60;
+const MAX_SCHEDULED = 200;
 
-export function plannedReminders(records: LocalRecord[], now: Date): Array<{ record: LocalRecord; when: Date }> {
+export function plannedReminders(records: LocalRecord[], now: Date): Array<{ record: LocalRecord; when: Date; nth: number }> {
   return records
-    .map(record => ({ record, when: reminderTime(record, now) }))
-    .filter((x): x is { record: LocalRecord; when: Date } => x.when !== null)
+    .flatMap(record => reminderTimes(record, now).map((when, nth) => ({ record, when, nth })))
     .sort((a, b) => a.when.getTime() - b.when.getTime())
     .slice(0, MAX_SCHEDULED);
 }
@@ -43,10 +42,11 @@ export async function rescheduleReminders(now = new Date()): Promise<number> {
     if (plan.length === 0) return 0;
     if (!(await ensureNotificationPermission())) return 0;
     await notifee.createChannel({ id: CHANNEL_ID, name: 'Lembretes', importance: AndroidImportance.HIGH });
-    for (const { record, when } of plan) {
+    for (const { record, when, nth } of plan) {
       await notifee.createTriggerNotification(
         {
-          id: `${ID_PREFIX}${record.id}`,
+          // A record with several notifications needs one id for each.
+          id: nth === 0 ? `${ID_PREFIX}${record.id}` : `${ID_PREFIX}${record.id}-${nth + 1}`,
           title: record.title,
           body: reminderBody(record, when),
           data: { recordId: record.id },

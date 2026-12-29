@@ -2,7 +2,7 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
-import { Alert, StyleSheet } from 'react-native';
+import { Alert, StyleSheet, Switch } from 'react-native';
 
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: ({ children }: any) => children, useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 48, left: 0 }) }));
 jest.mock('../src/firebase', () => ({
@@ -11,6 +11,7 @@ jest.mock('../src/firebase', () => ({
 }));
 jest.mock('../src/records/localRecords', () => ({
   saveConfirmedRecord: jest.fn().mockResolvedValue(undefined),
+  listLocalRecords: jest.fn().mockResolvedValue([]),
   getLocalRecord: jest.fn().mockResolvedValue({
     id: 'rec-9', source: 'photo', title: 'Conta de luz', dueDate: '2027-02-10', dueTime: null, category: 'bill',
     amountMinor: 12050, currency: 'BRL', assigneeUid: 'me', assigneeHint: null, action: 'Pagar', reminder: 'dayBefore', done: false,
@@ -32,7 +33,7 @@ jest.mock('../src/api', () => {
 });
 import { usePreventRemove } from '@react-navigation/native';
 import { api } from '../src/api';
-import { getLocalRecord, saveConfirmedRecord } from '../src/records/localRecords';
+import { getLocalRecord, listLocalRecords, saveConfirmedRecord } from '../src/records/localRecords';
 import { recordsChanged } from '../src/sync/recordsChanged';
 import ReviewScreen from '../src/screens/ReviewScreen';
 import { DateField, TimeField } from '../src/ui/DateTimeFields';
@@ -40,6 +41,10 @@ import { DateField, TimeField } from '../src/ui/DateTimeFields';
 const texts = (r: ReactTestRenderer.ReactTestRenderer) =>
   r.root.findAll(n => typeof n.props.children === 'string' || Array.isArray(n.props.children))
     .map(n => [].concat(n.props.children).filter(c => typeof c === 'string').join('')).join(' | ');
+
+const startDate = (r: ReactTestRenderer.ReactTestRenderer) => r.root.findAllByType(DateField)[0];
+const startTime = (r: ReactTestRenderer.ReactTestRenderer) => r.root.findAllByType(TimeField)[0];
+const toggle = (r: ReactTestRenderer.ReactTestRenderer, label: string) => r.root.findAllByType(Switch).find(n => n.props.accessibilityLabel === label)!;
 
 const saveButton = (r: ReactTestRenderer.ReactTestRenderer) =>
   r.root.findAll(n => n.props.testID === 'save' && typeof n.props.onPress === 'function')[0];
@@ -55,8 +60,9 @@ test('when the server is offline the record can still be filled by hand and save
   expect(texts(r)).toContain('Preencha título e data para salvar.');
   expect(saveButton(r).props.disabled).toBe(true);
 
-  await act(async () => { r.root.findByType(DateField).props.onChange('2027-01-20'); });
-  await act(async () => { r.root.findByType(TimeField).props.onChange('15:30'); });
+  await act(async () => { startDate(r).props.onChange('2027-01-20'); });
+  await act(async () => { toggle(r, 'Dia inteiro').props.onValueChange(false); });
+  await act(async () => { startTime(r).props.onChange('15:30'); });
   expect(saveButton(r).props.disabled).toBe(false);
   await act(async () => { await saveButton(r).props.onPress(); });
   const saved = (saveConfirmedRecord as jest.Mock).mock.calls[0][0];
@@ -73,7 +79,7 @@ test('a day tapped in the agenda fills the date of a manual record, with no call
   let r!: ReactTestRenderer.ReactTestRenderer;
   await act(async () => { r = ReactTestRenderer.create(<ReviewScreen route={route} navigation={{ navigate: jest.fn() }} />); });
   expect(api.analyzeRecord).not.toHaveBeenCalled();
-  expect(r.root.findByType(DateField).props.value).toBe('2027-03-05');
+  expect(startDate(r).props.value).toBe('2027-03-05');
   expect(texts(r)).toContain('Novo registro');
   await act(async () => { r.unmount(); });
 });
@@ -107,7 +113,7 @@ test('editing keeps the record id, its source and its reminder choice', async ()
   let r!: ReactTestRenderer.ReactTestRenderer;
   await act(async () => { r = ReactTestRenderer.create(<ReviewScreen route={route} navigation={{ navigate: jest.fn() }} />); });
   expect(texts(r)).toContain('Editar registro');
-  await act(async () => { r.root.findByType(DateField).props.onChange('2027-02-12'); });
+  await act(async () => { startDate(r).props.onChange('2027-02-12'); });
   await act(async () => { await saveButton(r).props.onPress(); });
   expect(saveConfirmedRecord).toHaveBeenCalledWith(expect.objectContaining({ id: 'rec-9', source: 'photo', reminder: 'dayBefore' }));
   const saved = (saveConfirmedRecord as jest.Mock).mock.calls[0][0];
@@ -126,6 +132,60 @@ test('the save footer stays inside the safe area, above the phone navigation but
   await act(async () => { r.unmount(); });
 });
 
+test('a time read with no end lasts half an hour, and the instant switch removes the end', async () => {
+  (api.analyzeRecord as jest.Mock).mockResolvedValueOnce({ extraction: { ...dentist, dueTime: low('15:00') } });
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { r = ReactTestRenderer.create(<ReviewScreen route={textRoute('rec-20')} navigation={{ navigate: jest.fn() }} />); });
+  expect(r.root.findAllByType(TimeField).map(t => t.props.value)).toEqual(['15:00', '15:30']);
+  // Moving the start keeps the duration.
+  await act(async () => { startTime(r).props.onChange('23:45'); });
+  expect(r.root.findAllByType(TimeField).map(t => t.props.value)).toEqual(['23:45', '00:15']);
+  expect(r.root.findAllByType(DateField)[1].props.value).toBe('2027-01-16');
+  await act(async () => { toggle(r, 'Evento instantâneo').props.onValueChange(true); });
+  expect(r.root.findAllByType(TimeField)).toHaveLength(1);
+  expect(texts(r)).toContain('Termina no mesmo minuto: 23:45');
+  await act(async () => { await saveButton(r).props.onPress(); });
+  expect(saveConfirmedRecord).toHaveBeenCalledWith(expect.objectContaining({ dueTime: '23:45', endDate: null, endTime: null }));
+  await act(async () => { r.unmount(); });
+});
+
+test('the end the AI read is saved, and an end before the start cannot be', async () => {
+  (api.analyzeRecord as jest.Mock).mockResolvedValueOnce({
+    extraction: { ...dentist, dueTime: low('15:00'), end: { date: missing, time: { value: '17:00', uncertainty: 'high' } } },
+  });
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { r = ReactTestRenderer.create(<ReviewScreen route={textRoute('rec-21')} navigation={{ navigate: jest.fn() }} />); });
+  expect(texts(r)).toContain('Confira os campos em amarelo: Hora do fim.');
+  await act(async () => { r.root.findAllByType(DateField)[1].props.onChange('2027-01-14'); });
+  expect(texts(r)).toContain('O fim não pode ser antes do início.');
+  expect(saveButton(r).props.disabled).toBe(true);
+  await act(async () => { r.root.findAllByType(DateField)[1].props.onChange('2027-01-16'); });
+  await act(async () => { r.root.findAllByType(TimeField)[1].props.onChange('10:00'); });
+  await act(async () => { await saveButton(r).props.onPress(); });
+  expect(saveConfirmedRecord).toHaveBeenCalledWith(expect.objectContaining({ dueTime: '15:00', endDate: '2027-01-16', endTime: '10:00' }));
+  await act(async () => { r.unmount(); });
+});
+
+test('saving over another busy item asks first', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  (listLocalRecords as jest.Mock).mockResolvedValue([
+    { id: 'other', title: 'Reunião', dueDate: '2027-01-15', dueTime: '15:10', endTime: '16:00', category: 'other' },
+  ]);
+  (api.analyzeRecord as jest.Mock).mockResolvedValueOnce({ extraction: { ...dentist, dueTime: low('15:00') } });
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { r = ReactTestRenderer.create(<ReviewScreen route={textRoute('rec-22')} navigation={{ navigate: jest.fn() }} />); });
+  await act(async () => { saveButton(r).props.onPress(); });
+  expect(alert).toHaveBeenCalledWith('Conflito de horário', expect.stringContaining('Reunião'), expect.any(Array), expect.any(Object));
+  await act(async () => { alert.mock.calls[0][2]![0].onPress!(); });
+  expect(saveConfirmedRecord).not.toHaveBeenCalled();
+  await act(async () => { saveButton(r).props.onPress(); });
+  await act(async () => { alert.mock.calls[1][2]![1].onPress!(); });
+  expect(saveConfirmedRecord).toHaveBeenCalledTimes(1);
+  await act(async () => { r.unmount(); });
+  (listLocalRecords as jest.Mock).mockResolvedValue([]);
+  alert.mockRestore();
+});
+
 const low = (value: unknown) => ({ value, uncertainty: 'low' });
 const missing = { value: null, uncertainty: 'missing' };
 const dentist = {
@@ -139,7 +199,7 @@ test('the time the AI read is filled in and saved', async () => {
   (api.analyzeRecord as jest.Mock).mockResolvedValueOnce({ extraction: { ...dentist, dueTime: low('15:00') } });
   let r!: ReactTestRenderer.ReactTestRenderer;
   await act(async () => { r = ReactTestRenderer.create(<ReviewScreen route={textRoute('rec-5')} navigation={{ navigate: jest.fn() }} />); });
-  expect(r.root.findByType(TimeField).props.value).toBe('15:00');
+  expect(startTime(r).props.value).toBe('15:00');
   await act(async () => { await saveButton(r).props.onPress(); });
   expect(saveConfirmedRecord).toHaveBeenCalledWith(expect.objectContaining({ dueTime: '15:00' }));
   await act(async () => { r.unmount(); });
@@ -158,7 +218,8 @@ test('a doubtful time must be checked, and an answer without the time field stil
 
   (api.analyzeRecord as jest.Mock).mockResolvedValueOnce({ extraction: dentist });
   await act(async () => { r = ReactTestRenderer.create(<ReviewScreen route={textRoute('rec-7')} navigation={{ navigate: jest.fn() }} />); });
-  expect(r.root.findByType(TimeField).props.value).toBeNull();
+  expect(r.root.findAllByType(TimeField)).toHaveLength(0);
+  expect(toggle(r, 'Dia inteiro').props.value).toBe(true);
   expect(saveButton(r).props.disabled).toBe(false);
   await act(async () => { r.unmount(); });
 });

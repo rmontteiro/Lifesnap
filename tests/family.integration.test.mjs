@@ -163,6 +163,25 @@ test('members see and change shared items; other families cannot', async () => {
   assert.deepEqual((await call('getMyFamily', member)).events, []);
 });
 
+test('an older app, which does not send the end or the zones, keeps them and moves the end with the start', async () => {
+  const { boss, member } = await pair();
+  const full = { ...event, endDate: null, endTime: '16:00', startZone: 'Europe/Lisbon', endZone: 'Europe/Lisbon' };
+  const { eventId } = await call('saveFamilyEvent', boss, { recordId: 'r', event: full });
+  const read = async () => (await call('getMyFamily', boss)).events[0];
+  const schedule = e => [e.dueDate, e.dueTime, e.endDate, e.endTime, e.startZone];
+  await call('saveFamilyEvent', boss, { recordId: 'r', event: { ...event, title: 'Outro' } });
+  assert.deepEqual(schedule(await read()), ['2099-01-10', '15:00', null, '16:00', 'Europe/Lisbon']);
+  await call('updateFamilyEvent', member, { eventId, changes: { dueTime: '23:30' } });
+  assert.deepEqual(schedule(await read()), ['2099-01-10', '23:30', '2099-01-11', '00:30', 'Europe/Lisbon']);
+  assert.equal((await read()).history.at(-1).action, 'rescheduled');
+  // From a time to whole days there is no duration to keep.
+  await call('updateFamilyEvent', member, { eventId, changes: { dueTime: null } });
+  assert.deepEqual(schedule(await read()), ['2099-01-10', null, null, null, 'Europe/Lisbon']);
+  // The new app clears a field by sending null.
+  await call('updateFamilyEvent', member, { eventId, changes: { startZone: null, endZone: null } });
+  assert.equal((await read()).startZone, null);
+});
+
 test('invalid items are refused and an outsider can never be responsible', async () => {
   const { boss } = await pair();
   for (const bad of [null, {}, { ...event, dueDate: '2026-02-30' }, { ...event, dueTime: '25:00' }, { ...event, title: ' ' }, { ...event, amountMinor: -1 }, { ...event, category: 'x' }, { ...event, location: 'casa' }]) {
