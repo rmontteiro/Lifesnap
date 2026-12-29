@@ -17,6 +17,7 @@ import { acceptViewerInvite, changeViewer, createViewerInvite, leaveViewing, lis
 import { findTime, parseSearch, setAvailability } from './findTime';
 import { createTransport } from 'nodemailer';
 import { EmailAlertError, sendDueEmails, setEmailReminders } from './emailAlerts';
+import { UsageError, saveUsage, summarizeUsage } from './usage';
 import { MAX_PREFERENCE_CHARS, rankSlotsWithGemini, validZone } from './slotRanking';
 import { InvalidRecordError, parseRecordInput, quotaDay } from './analyze';
 import { organizeNoteWithGemini, parseNoteInput } from './note';
@@ -530,6 +531,23 @@ export const sendEmailAlerts = onSchedule({ schedule: 'every 5 minutes', secrets
     }
   });
   if (sent) logger.info(`sendEmailAlerts: ${sent} sent`);
+});
+
+// Usage measurement, with the person's consent (see usage.ts).
+export const reportUsage = onCall({ maxInstances: 10 }, async request => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Authentication required.');
+  try {
+    await saveUsage({ db, uid, data: request.data });
+  } catch (error) {
+    if (error instanceof UsageError) throw new HttpsError('invalid-argument', error.message);
+    throw error;
+  }
+  return { saved: true };
+});
+
+export const dailyUsageSummary = onSchedule({ schedule: 'every day 06:00', timeZone: 'America/Sao_Paulo', maxInstances: 1 }, async () => {
+  await summarizeUsage(db, Date.now(), quotaDay(Date.now()));
 });
 
 // Viewers from outside the family (see viewers.ts).

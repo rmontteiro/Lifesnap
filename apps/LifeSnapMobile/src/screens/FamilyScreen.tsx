@@ -10,6 +10,7 @@ import { getFirebaseAuth } from '../firebase';
 import { Sheet } from '../ui/Sheet';
 import { useGoogleAccount } from '../auth/session';
 import { AccountGate } from '../ui/AccountGate';
+import { markUsage } from '../usage/usage';
 import { colors, memberColor } from '../ui/theme';
 
 /** Family panel: join with a code, see who is in it and, for who manages, invite, choose roles and remove people. */
@@ -64,13 +65,17 @@ function FamilyScreenContent({ navigation }: { navigation?: any }) {
   });
   const onInvite = (role: FamilyRole) => {
     setSheet(null);
-    return run('Não foi possível convidar', async () => setNewInvite(await api.createFamilyInvite(role)));
+    return run('Não foi possível convidar', async () => {
+      setNewInvite(await api.createFamilyInvite(role));
+      markUsage('invite');
+    });
   };
   /** One tap: a new invite as "Editor" goes straight to WhatsApp or any other app. */
   const onQuickInvite = () =>
     run('Não foi possível convidar', async () => {
       const invite = await api.createFamilyInvite('editor');
       setNewInvite(invite);
+      markUsage('invite');
       // Closing the share menu is not an error: the code stays on screen.
       Share.share({ message: inviteMessage(invite.code, invite.expiresAt) }).catch(() => undefined);
     });
