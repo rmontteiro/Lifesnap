@@ -2,6 +2,7 @@ import { MINUTE, mergeSpans, type Span } from '@lifesnap/shared';
 import type { LocalRecord } from '../records/localRecords';
 import { addDays, fromDateIso, isDateIso, toDateIso } from './agendaLogic';
 import { addMinutes, endMoment, expandSeries, isBusy, momentOf, startMoment } from './schedule';
+import { t } from '../i18n';
 
 /** Days ahead that are sent to the family and can be searched. */
 export const AHEAD_DAYS = 180;
@@ -53,11 +54,11 @@ export interface Period {
 
 /** Why this period cannot be searched, or null. */
 export function periodProblem(p: Period, now: Date): string | null {
-  if (p.toDate < p.fromDate) return 'A data final não pode ser antes da inicial.';
-  if (p.mode === 'days' && p.toTime <= p.fromTime) return 'O horário final tem de ser depois do inicial.';
-  if (p.toDate > toDateIso(addDays(now, AHEAD_DAYS))) return 'Dá para procurar até 6 meses à frente.';
-  if (p.toDate > toDateIso(addDays(fromDateIso(p.fromDate), MAX_SEARCH_DAYS))) return `Escolha um período de até ${MAX_SEARCH_DAYS} dias.`;
-  return searchWindows(p, now).length ? null : 'Esse período já passou.';
+  if (p.toDate < p.fromDate) return t('A data final não pode ser antes da inicial.');
+  if (p.mode === 'days' && p.toTime <= p.fromTime) return t('O horário final tem de ser depois do inicial.');
+  if (p.toDate > toDateIso(addDays(now, AHEAD_DAYS))) return t('Dá para procurar até 6 meses à frente.');
+  if (p.toDate > toDateIso(addDays(fromDateIso(p.fromDate), MAX_SEARCH_DAYS))) return t('Escolha um período de até {0} dias.', MAX_SEARCH_DAYS);
+  return searchWindows(p, now).length ? null : t('Esse período já passou.');
 }
 
 /** The stretches of time to search, never in the past. */

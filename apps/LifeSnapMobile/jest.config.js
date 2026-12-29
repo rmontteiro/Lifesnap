@@ -5,6 +5,7 @@ module.exports = {
   // With an empty cache (CI runs with --ci and no cache), the first test that renders a screen also
   // transforms React Native's lazily required modules, which takes several seconds on a CI runner.
   testTimeout: 30000,
+  setupFiles: ['<rootDir>/jest.setup.js'],
   // React Navigation ships as ES modules, so Jest must transform it too.
   transformIgnorePatterns: ['node_modules/(?!((jest-)?react-native|@react-native(-community)?|@react-navigation)/)'],
   moduleNameMapper: {

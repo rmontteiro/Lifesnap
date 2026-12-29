@@ -2,6 +2,7 @@ import type { ExtractionV1 } from '@lifesnap/shared';
 import type { DemoMember, RecordForAnalysis } from '../api';
 import { AccountNeededError, isSubscriptionRequired } from '../serverErrors';
 import { serverLimitMessage } from '../capture/recordPayload';
+import { t } from '../i18n';
 
 /**
  * What the Review screen starts from when the AI cannot answer (server offline, no subscription,
@@ -47,19 +48,19 @@ export function aiUnavailable(error: unknown): AiUnavailable {
   if (isSubscriptionRequired(error)) {
     return {
       reason: 'subscription',
-      message: 'A IA não leu este registro porque sua conta está sem plano ativo. Ative um plano ou um código de acesso, ou preencha os campos abaixo.',
+      message: t('A IA não leu este registro porque sua conta está sem plano ativo. Ative um plano ou um código de acesso, ou preencha os campos abaixo.'),
       seePlans: true,
       canRetry: true,
     };
   }
   if (error instanceof AccountNeededError) {
-    return { reason: 'account', message: `${error.message} Ou preencha os campos abaixo.`, signIn: true, canRetry: true };
+    return { reason: 'account', message: t('{0} Ou preencha os campos abaixo.', error.message), signIn: true, canRetry: true };
   }
   const details = (error as { details?: { reason?: string } } | null)?.details;
   if (details?.reason === 'free-limit') {
     return {
       reason: 'free-limit',
-      message: `${serverLimitMessage(error)} Preencher à mão, a agenda e os avisos continuam grátis.`,
+      message: t('{0} Preencher à mão, a agenda e os avisos continuam grátis.', serverLimitMessage(error)),
       seePlans: true,
       canRetry: true,
     };
@@ -67,13 +68,13 @@ export function aiUnavailable(error: unknown): AiUnavailable {
   const limit = serverLimitMessage(error);
   if (limit) {
     const plan = PLAN_LIMITS.includes((error as { details?: { reason?: string } }).details?.reason ?? '');
-    return { reason: 'limit', message: `${limit} Ou preencha os campos abaixo.`, seePlans: plan, canRetry: plan };
+    return { reason: 'limit', message: t('{0} Ou preencha os campos abaixo.', limit), seePlans: plan, canRetry: plan };
   }
-  return { reason: 'offline', message: 'A IA não está disponível agora. Preencha os campos abaixo; o registro fica salvo no celular.', canRetry: true };
+  return { reason: 'offline', message: t('A IA não está disponível agora. Preencha os campos abaixo; o registro fica salvo no celular.'), canRetry: true };
 }
 
 /** The signed-in person first (records are kept on this phone), then any family members the server knows. */
 export function reviewMembers(self: { uid: string; displayName?: string | null }, fromServer: DemoMember[]): DemoMember[] {
-  const me: DemoMember = { uid: self.uid, role: 'owner', displayName: self.displayName?.trim() || 'Eu' };
+  const me: DemoMember = { uid: self.uid, role: 'owner', displayName: self.displayName?.trim() || t('Eu') };
   return [me, ...fromServer.filter(m => m.uid !== self.uid)];
 }

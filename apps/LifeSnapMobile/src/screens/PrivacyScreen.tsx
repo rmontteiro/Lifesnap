@@ -8,6 +8,7 @@ import { deleteAccount } from '../privacy/deleteAccount';
 import { openPlaySubscriptions, openPrivacyPolicy } from '../privacy/links';
 import { setUsageConsent, usageConsent } from '../usage/usage';
 import { colors } from '../ui/theme';
+import { t, dateLocale } from '../i18n';
 
 /** Privacy policy, AI consent and account deletion. */
 export default function PrivacyScreen() {
@@ -27,7 +28,7 @@ export default function PrivacyScreen() {
     setHelps(on);
     setUsageConsent(on).catch(() => {
       setHelps(!on);
-      Alert.alert('Não foi possível alterar', 'Verifique a internet e tente novamente.');
+      Alert.alert(t('Não foi possível alterar'), t('Verifique a internet e tente novamente.'));
     });
   };
 
@@ -52,71 +53,67 @@ export default function PrivacyScreen() {
       await deleteAccount(uid, { eraseRecords });
     } catch {
       setBusy(false);
-      Alert.alert('Não foi possível excluir a conta', 'Verifique a internet e tente novamente.');
+      Alert.alert(t('Não foi possível excluir a conta'), t('Verifique a internet e tente novamente.'));
     }
   };
 
   const onDelete = () =>
     Alert.alert(
-      'Excluir a conta?',
-      `Sua conta, o saldo de análises e o histórico de uso serão apagados e não podem ser recuperados.${
-        eraseRecords ? ' Os registros deste celular também serão apagados.' : ' Os registros deste celular serão mantidos.'
-      }`,
+      t('Excluir a conta?'),
+      t('Sua conta, o saldo de análises e o histórico de uso serão apagados e não podem ser recuperados.{0}', eraseRecords ? t(' Os registros deste celular também serão apagados.') : t(' Os registros deste celular serão mantidos.')),
       [
-        { text: 'Cancelar', style: 'cancel' },
-        { text: 'Excluir conta', style: 'destructive', onPress: runDelete },
+        { text: t('Cancelar'), style: 'cancel' },
+        { text: t('Excluir conta'), style: 'destructive', onPress: runDelete },
       ],
     );
 
   return (
     <ScrollView style={styles.safe} contentContainerStyle={{ padding: 16, paddingBottom: 40 + insets.bottom }}>
       <Pressable style={styles.card} onPress={openPrivacyPolicy} accessibilityRole="link">
-        <Text style={styles.title}>Política de privacidade</Text>
-        <Text style={styles.text}>Quais dados o LifeSnap usa e para quê</Text>
+        <Text style={styles.title}>{t('Política de privacidade')}</Text>
+        <Text style={styles.text}>{t('Quais dados o LifeSnap usa e para quê')}</Text>
       </Pressable>
 
-      <Text style={styles.section}>Leitura por IA</Text>
+      <Text style={styles.section}>{t('Leitura por IA')}</Text>
       <View style={styles.card}>
         <Text style={styles.text}>
           {consentDate
-            ? `Você autorizou o envio de registros para a IA em ${consentDate.toLocaleDateString('pt-BR')}.`
-            : 'Você ainda não autorizou o envio de registros para a IA. O app pergunta antes de enviar.'}
+            ? t('Você autorizou o envio de registros para a IA em {0}.', consentDate.toLocaleDateString(dateLocale()))
+            : t('Você ainda não autorizou o envio de registros para a IA. O app pergunta antes de enviar.')}
         </Text>
         {consentDate ? (
           <Pressable onPress={onWithdraw} accessibilityRole="button" testID="withdraw">
-            <Text style={styles.link}>Retirar autorização</Text>
+            <Text style={styles.link}>{t('Retirar autorização')}</Text>
           </Pressable>
         ) : null}
       </View>
 
-      <Text style={styles.section}>Ajudar a melhorar</Text>
+      <Text style={styles.section}>{t('Ajudar a melhorar')}</Text>
       <View style={[styles.card, styles.switchRow]}>
         <Text style={[styles.text, { flex: 1 }]}>
-          Enviar os dias em que você usou, leu, salvou ou convidou. Nunca o conteúdo dos registros. Ao desligar, apagamos o que foi enviado.
+          {t('Enviar os dias em que você usou, leu, salvou ou convidou. Nunca o conteúdo dos registros. Ao desligar, apagamos o que foi enviado.')}
         </Text>
-        <Switch value={helps} onValueChange={onHelp} accessibilityLabel="Ajudar a melhorar o LifeSnap" />
+        <Switch value={helps} onValueChange={onHelp} accessibilityLabel={t('Ajudar a melhorar o LifeSnap')} />
       </View>
 
       {hasAccount ? (
         <>
-          <Text style={styles.section}>Excluir conta</Text>
+          <Text style={styles.section}>{t('Excluir conta')}</Text>
           <View style={styles.card}>
             <Text style={styles.text}>
-              Apaga do servidor sua conta, os dados da assinatura, o saldo de análises, o histórico de uso e o que
-              você compartilhou com a família. Se você é responsável por uma família, ela é encerrada para todos. As cópias no seu
-              Google Drive continuam lá até você apagá-las.
+              {t('Apaga do servidor sua conta, os dados da assinatura, o saldo de análises, o histórico de uso e o que você compartilhou com a família. Se você é responsável por uma família, ela é encerrada para todos. As cópias no seu Google Drive continuam lá até você apagá-las.')}
             </Text>
-            <Text style={[styles.text, styles.gap]}>Excluir a conta não cancela a assinatura. Cancele antes no Google Play.</Text>
+            <Text style={[styles.text, styles.gap]}>{t('Excluir a conta não cancela a assinatura. Cancele antes no Google Play.')}</Text>
             <Pressable onPress={openPlaySubscriptions} accessibilityRole="link">
-              <Text style={styles.link}>Abrir assinaturas do Google Play</Text>
+              <Text style={styles.link}>{t('Abrir assinaturas do Google Play')}</Text>
             </Pressable>
             <View style={styles.switchRow}>
-              <Text style={[styles.text, { flex: 1 }]}>Apagar também os registros deste celular</Text>
+              <Text style={[styles.text, { flex: 1 }]}>{t('Apagar também os registros deste celular')}</Text>
               <Switch
                 value={eraseRecords}
                 onValueChange={setEraseRecords}
                 disabled={busy}
-                accessibilityLabel="Apagar também os registros deste celular"
+                accessibilityLabel={t('Apagar também os registros deste celular')}
               />
             </View>
             <Pressable
@@ -126,7 +123,7 @@ export default function PrivacyScreen() {
               accessibilityRole="button"
               testID="delete-account"
             >
-              {busy ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.dangerText}>Excluir minha conta</Text>}
+              {busy ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.dangerText}>{t('Excluir minha conta')}</Text>}
             </Pressable>
           </View>
         </>

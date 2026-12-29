@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ALERT_UNITS, MAX_ALERTS, type AlertUnit, type ReminderAlert } from '../reminders/reminderLogic';
 import { colors } from './theme';
+import { t } from '../i18n';
 
 /** Up to five notifications, each "so long before": number and unit, like Google Calendar. */
 export function AlertsEditor(props: { value: ReminderAlert[]; allDay: boolean; onChange: (alerts: ReminderAlert[]) => void }) {
@@ -12,7 +13,7 @@ export function AlertsEditor(props: { value: ReminderAlert[]; allDay: boolean; o
 
   return (
     <View>
-      {props.value.length === 0 ? <Text style={styles.none}>Sem lembrete.</Text> : null}
+      {props.value.length === 0 ? <Text style={styles.none}>{t('Sem lembrete.')}</Text> : null}
       {props.value.map((alert, i) => (
         <View key={i} style={styles.card}>
           <View style={styles.row}>
@@ -22,12 +23,12 @@ export function AlertsEditor(props: { value: ReminderAlert[]; allDay: boolean; o
               onChangeText={(t) => set(i, { amount: Math.min(999, Number(t.replace(/\D/g, '')) || 0) })}
               keyboardType="number-pad"
               selectTextOnFocus
-              accessibilityLabel={`Aviso ${i + 1}: quanto antes`}
+              accessibilityLabel={t('Aviso {0}: quanto antes', i + 1)}
             />
             <Text style={styles.text}>
-              {props.allDay ? `antes, às ${alert.at ?? '09:00'}` : 'antes'}
+              {props.allDay ? t('antes, às {0}', alert.at ?? '09:00') : t('antes')}
             </Text>
-            <Pressable style={styles.remove} onPress={() => props.onChange(props.value.filter((_, x) => x !== i))} accessibilityRole="button" accessibilityLabel={`Remover aviso ${i + 1}`}>
+            <Pressable style={styles.remove} onPress={() => props.onChange(props.value.filter((_, x) => x !== i))} accessibilityRole="button" accessibilityLabel={t('Remover aviso {0}', i + 1)}>
               <Text style={styles.removeText}>✕</Text>
             </Pressable>
           </View>
@@ -39,7 +40,7 @@ export function AlertsEditor(props: { value: ReminderAlert[]; allDay: boolean; o
                 onPress={() => set(i, { unit: u.value as AlertUnit })}
                 accessibilityRole="button"
                 accessibilityState={{ selected: alert.unit === u.value }}
-                accessibilityLabel={`Aviso ${i + 1}: ${u.label}`}
+                accessibilityLabel={t('Aviso {0}: {1}', i + 1, u.label)}
               >
                 <Text style={styles.text}>{u.label}</Text>
               </Pressable>
@@ -49,7 +50,7 @@ export function AlertsEditor(props: { value: ReminderAlert[]; allDay: boolean; o
       ))}
       {props.value.length < MAX_ALERTS ? (
         <Pressable style={styles.add} onPress={add} accessibilityRole="button">
-          <Text style={styles.link}>+ Aviso</Text>
+          <Text style={styles.link}>{t('+ Aviso')}</Text>
         </Pressable>
       ) : null}
     </View>

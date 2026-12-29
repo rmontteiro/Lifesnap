@@ -6,16 +6,17 @@ import { CaptureError } from '../capture/recordPayload';
 import { chooseFile, choosePhoto, takePhoto } from '../capture/nativeCapture';
 import { Sheet } from './Sheet';
 import { colors } from './theme';
+import { t } from '../i18n';
 
 export type EntryKind = 'photo' | 'gallery' | 'file' | 'audio' | 'text' | 'manual';
 
 export const ENTRY_OPTIONS: Array<{ kind: EntryKind; icon: string; label: string; hint: string }> = [
-  { kind: 'photo', icon: '📷', label: 'Foto', hint: 'Conta, receita, bilhete' },
-  { kind: 'audio', icon: '🎙️', label: 'Áudio', hint: 'Fale o recado, até 5 min' },
-  { kind: 'text', icon: '⌨️', label: 'Texto', hint: 'Cole ou escreva' },
-  { kind: 'gallery', icon: '🖼️', label: 'Galeria', hint: 'Foto ou print salvo' },
-  { kind: 'file', icon: '📄', label: 'Arquivo', hint: 'PDF até 10 páginas' },
-  { kind: 'manual', icon: '✏️', label: 'Manual', hint: 'Preencher sem IA' },
+  { kind: 'photo', icon: '📷', label: t('Foto'), hint: t('Conta, receita, bilhete') },
+  { kind: 'audio', icon: '🎙️', label: t('Áudio'), hint: t('Fale o recado, até 5 min') },
+  { kind: 'text', icon: '⌨️', label: t('Texto'), hint: t('Cole ou escreva') },
+  { kind: 'gallery', icon: '🖼️', label: t('Galeria'), hint: t('Foto ou print salvo') },
+  { kind: 'file', icon: '📄', label: t('Arquivo'), hint: t('PDF até 10 páginas') },
+  { kind: 'manual', icon: '✏️', label: t('Manual'), hint: t('Preencher sem IA') },
 ];
 
 /**
@@ -37,7 +38,7 @@ export function AddSheet(props: { visible: boolean; presetDate?: string | null; 
       props.onClose();
       review(record);
     } catch (e: any) {
-      Alert.alert('Não foi possível registrar', e instanceof CaptureError ? e.message : e?.message ?? 'Tente novamente.');
+      Alert.alert(t('Não foi possível registrar'), e instanceof CaptureError ? e.message : e?.message ?? t('Tente novamente.'));
     } finally {
       setBusy(false);
     }
@@ -61,7 +62,7 @@ export function AddSheet(props: { visible: boolean; presetDate?: string | null; 
     }
   };
 
-  const title = presetDate ? `Novo registro · ${shortDateLabel(presetDate, new Date())}` : 'Novo registro';
+  const title = presetDate ? t('Novo registro · {0}', shortDateLabel(presetDate, new Date())) : t('Novo registro');
   return (
     <Sheet visible={props.visible} title={title} onClose={props.onClose}>
       <View style={styles.grid}>
@@ -81,7 +82,7 @@ export function AddSheet(props: { visible: boolean; presetDate?: string | null; 
         ))}
       </View>
       {busy ? <ActivityIndicator color={colors.primary} style={{ marginTop: 12 }} /> : null}
-      <Text style={styles.note}>A IA lê foto, áudio, texto e arquivo e sugere os campos. Você confere antes de salvar.</Text>
+      <Text style={styles.note}>{t('A IA lê foto, áudio, texto e arquivo e sugere os campos. Você confere antes de salvar.')}</Text>
     </Sheet>
   );
 }

@@ -31,6 +31,7 @@ import {
 import { useGoogleAccount } from '../auth/session';
 import { AccountGate } from '../ui/AccountGate';
 import { colors } from '../ui/theme';
+import { t, dateLocale } from '../i18n';
 
 /**
  * Subscription through Google Play Billing. The phone buys with Play and sends the purchase
@@ -51,7 +52,7 @@ function SubscriptionScreenContent({ navigation }: any) {
     try {
       setStatus(await api.getSubscriptionStatus());
     } catch (e: any) {
-      Alert.alert('Não foi possível consultar a assinatura', e?.message ?? 'Tente novamente.');
+      Alert.alert(t('Não foi possível consultar a assinatura'), e?.message ?? t('Tente novamente.'));
     }
   }, []);
 
@@ -84,18 +85,18 @@ function SubscriptionScreenContent({ navigation }: any) {
       try {
         if (await verifyPurchases([purchase])) {
           await loadStatus();
-          Alert.alert(isCreditPurchase(purchase) ? 'Análises adicionadas' : 'Plano ativo',
-            'Obrigado! A leitura inteligente já está liberada.');
+          Alert.alert(isCreditPurchase(purchase) ? t('Análises adicionadas') : t('Plano ativo'),
+            t('Obrigado! A leitura inteligente já está liberada.'));
         }
       } catch (e: any) {
-        Alert.alert('Não foi possível confirmar a compra', e?.message ?? 'Toque em "Restaurar compras" para tentar de novo.');
+        Alert.alert(t('Não foi possível confirmar a compra'), e?.message ?? t('Toque em "Restaurar compras" para tentar de novo.'));
       } finally {
         if (mounted) setBusy(false);
       }
     });
     const failed = purchaseErrorListener(error => {
       if (mounted) setBusy(false);
-      if (error.code !== ErrorCode.UserCancelled) Alert.alert('Compra não concluída', error.message ?? 'Tente novamente.');
+      if (error.code !== ErrorCode.UserCancelled) Alert.alert(t('Compra não concluída'), error.message ?? t('Tente novamente.'));
     });
     (async () => {
       try {
@@ -128,7 +129,7 @@ function SubscriptionScreenContent({ navigation }: any) {
       // The result arrives in purchaseUpdatedListener / purchaseErrorListener.
     } catch (e: any) {
       setBusy(false);
-      if (e?.code !== ErrorCode.UserCancelled) Alert.alert('Compra não concluída', e?.message ?? 'Tente novamente.');
+      if (e?.code !== ErrorCode.UserCancelled) Alert.alert(t('Compra não concluída'), e?.message ?? t('Tente novamente.'));
     }
   }, []);
   const onSubscribe = useCallback((plan: PlanOption) => buy(subscriptionRequest(plan)), [buy]);
@@ -139,10 +140,10 @@ function SubscriptionScreenContent({ navigation }: any) {
     try {
       const restored = await verifyPurchases(await getAvailablePurchases());
       await loadStatus();
-      Alert.alert(restored ? 'Compras restauradas' : 'Nenhuma compra encontrada',
-        restored ? 'Seu plano foi reconhecido neste aparelho.' : 'Esta conta Google não tem um plano ativo do LifeSnap.');
+      Alert.alert(restored ? t('Compras restauradas') : t('Nenhuma compra encontrada'),
+        restored ? t('Seu plano foi reconhecido neste aparelho.') : t('Esta conta Google não tem um plano ativo do LifeSnap.'));
     } catch (e: any) {
-      Alert.alert('Não foi possível restaurar', e?.message ?? 'Tente novamente.');
+      Alert.alert(t('Não foi possível restaurar'), e?.message ?? t('Tente novamente.'));
     } finally {
       setBusy(false);
     }
@@ -157,16 +158,16 @@ function SubscriptionScreenContent({ navigation }: any) {
       setCode('');
       setShowCode(false);
       await loadStatus();
-      Alert.alert('Código aceito', 'A leitura inteligente foi liberada nesta conta.');
+      Alert.alert(t('Código aceito'), t('A leitura inteligente foi liberada nesta conta.'));
     } catch (e: any) {
       const tooMany = e?.code === 'functions/resource-exhausted' || e?.code === 'resource-exhausted';
-      Alert.alert('Código não aceito', tooMany ? 'Muitas tentativas. Tente novamente amanhã.' : 'Confira o código e tente de novo.');
+      Alert.alert(t('Código não aceito'), tooMany ? t('Muitas tentativas. Tente novamente amanhã.') : t('Confira o código e tente de novo.'));
     } finally {
       setBusy(false);
     }
   }, [code, loadStatus]);
 
-  const expiry = status?.expiryTimeMillis ? new Date(status.expiryTimeMillis).toLocaleDateString('pt-BR') : null;
+  const expiry = status?.expiryTimeMillis ? new Date(status.expiryTimeMillis).toLocaleDateString(dateLocale()) : null;
   const active = !!status?.active;
   const planName = status?.plan ? PLAN_NAMES[status.plan] ?? status.plan : null;
   const quota = status?.monthlyQuota ?? 0;
@@ -177,42 +178,41 @@ function SubscriptionScreenContent({ navigation }: any) {
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
       <ScrollView contentContainerStyle={{ padding: 16 }}>
-        <Text style={styles.h1}>Planos LifeSnap</Text>
+        <Text style={styles.h1}>{t('Planos LifeSnap')}</Text>
         <Text style={styles.note}>
-          A leitura inteligente de fotos, áudios, documentos e textos é feita pela IA no servidor.
-          Seus registros continuam guardados no seu celular.
+          {t('A leitura inteligente de fotos, áudios, documentos e textos é feita pela IA no servidor. Seus registros continuam guardados no seu celular.')}
         </Text>
         {loading ? (
           <ActivityIndicator color={colors.primary} style={{ marginTop: 24 }} />
         ) : (
           <>
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>{active && planName ? `Plano ${planName} ✓` : 'Sem plano ativo'}</Text>
+              <Text style={styles.cardTitle}>{active && planName ? t('Plano {0} ✓', planName) : t('Sem plano ativo')}</Text>
               {active && quota > 0 ? (
-                <Text style={styles.cardMeta} accessibilityLabel="Análises restantes">
-                  {left} de {quota} análises restantes este mês
+                <Text style={styles.cardMeta} accessibilityLabel={t('Análises restantes')}>
+                  {t('{0} de {1} análises restantes este mês', left, quota)}
                 </Text>
               ) : null}
-              {credits > 0 ? <Text style={styles.cardMeta}>{credits} análise(s) avulsa(s) disponível(is)</Text> : null}
+              {credits > 0 ? <Text style={styles.cardMeta}>{t('{0} análise(s) avulsa(s) disponível(is)', credits)}</Text> : null}
               {!active && status?.freeLimit ? (
                 <Text style={styles.cardMeta}>
-                  {Math.max(0, status.freeLimit - (status.freeUsed ?? 0))} de {status.freeLimit} leituras grátis restantes este mês
+                  {t('{0} de {1} leituras grátis restantes este mês', Math.max(0, status.freeLimit - (status.freeUsed ?? 0)), status.freeLimit)}
                 </Text>
               ) : null}
-              {expiry ? <Text style={styles.cardMeta}>{active ? 'Renova ou vence em' : 'Venceu em'} {expiry}</Text> : null}
+              {expiry ? <Text style={styles.cardMeta}>{active ? t('Renova ou vence em') : t('Venceu em')} {expiry}</Text> : null}
             </View>
 
             {!active ? (
               <>
-                <Text style={styles.section}>Escolha um plano</Text>
+                <Text style={styles.section}>{t('Escolha um plano')}</Text>
                 <Text style={styles.sectionNote}>
-                  Agenda, lembretes, registros à mão e 5 leituras da IA por mês são grátis. O que muda entre os planos é quantas leituras a IA faz por mês.
+                  {t('Agenda, lembretes, registros à mão e 5 leituras da IA por mês são grátis. O que muda entre os planos é quantas leituras a IA faz por mês.')}
                 </Text>
                 {plans.map(plan => (
                   <Pressable
                     key={plan.sku}
                     accessibilityRole="button"
-                    accessibilityLabel={`Assinar ${PLAN_INFO[plan.sku]?.name ?? plan.title}`}
+                    accessibilityLabel={t('Assinar {0}', PLAN_INFO[plan.sku]?.name ?? plan.title)}
                     accessibilityState={{ disabled: !canBuy }}
                     disabled={!canBuy}
                     style={[styles.planCard, !canBuy && styles.disabled]}
@@ -222,7 +222,7 @@ function SubscriptionScreenContent({ navigation }: any) {
                       <Text style={styles.cardTitle}>{PLAN_INFO[plan.sku]?.name ?? plan.title}</Text>
                       <Text style={styles.cardMeta}>{PLAN_INFO[plan.sku]?.monthly}</Text>
                       {plan.trialDays ? (
-                        <Text style={styles.trial}>{plan.trialDays === 1 ? 'Primeiro dia grátis' : `Primeiros ${plan.trialDays} dias grátis`}</Text>
+                        <Text style={styles.trial}>{plan.trialDays === 1 ? t('Primeiro dia grátis') : t('Primeiros {0} dias grátis', plan.trialDays)}</Text>
                       ) : null}
                     </View>
                     <View style={styles.priceBox}>
@@ -232,29 +232,29 @@ function SubscriptionScreenContent({ navigation }: any) {
                   </Pressable>
                 ))}
                 {storeReady && plans.length === 0 ? (
-                  <Text style={styles.cardMeta}>Os planos ainda não estão à venda na Google Play. Se você tem um código de acesso, digite abaixo.</Text>
+                  <Text style={styles.cardMeta}>{t('Os planos ainda não estão à venda na Google Play. Se você tem um código de acesso, digite abaixo.')}</Text>
                 ) : null}
               </>
             ) : (
               <Pressable accessibilityRole="button" style={styles.button} onPress={() => navigation?.goBack?.()}>
-                <Text style={styles.buttonText}>Voltar</Text>
+                <Text style={styles.buttonText}>{t('Voltar')}</Text>
               </Pressable>
             )}
 
             {packs.length > 0 ? (
               <>
-                <Text style={styles.section}>Análises avulsas</Text>
+                <Text style={styles.section}>{t('Análises avulsas')}</Text>
                 <View style={styles.packRow}>
                   {packs.map(pack => (
                     <Pressable
                       key={pack.sku}
                       accessibilityRole="button"
-                      accessibilityLabel={`Comprar ${pack.credits} análise(s)`}
+                      accessibilityLabel={t('Comprar {0} análise(s)', pack.credits)}
                       disabled={!canBuy}
                       style={[styles.pack, !canBuy && styles.disabled]}
                       onPress={() => onBuyCredits(pack)}
                     >
-                      <Text style={styles.cardTitle}>{pack.credits === 1 ? '1 análise' : `${pack.credits} análises`}</Text>
+                      <Text style={styles.cardTitle}>{pack.credits === 1 ? t('1 análise') : t('{0} análises', pack.credits)}</Text>
                       <Text style={styles.price}>{pack.displayPrice}</Text>
                     </Pressable>
                   ))}
@@ -263,16 +263,16 @@ function SubscriptionScreenContent({ navigation }: any) {
             ) : null}
 
             {busy ? <ActivityIndicator color={colors.primary} style={{ marginVertical: 12 }} /> : null}
-            {!storeReady ? <Text style={styles.cardMeta}>A Google Play não está disponível neste aparelho.</Text> : null}
+            {!storeReady ? <Text style={styles.cardMeta}>{t('A Google Play não está disponível neste aparelho.')}</Text> : null}
             <Pressable accessibilityRole="button" disabled={!canBuy} style={[styles.secondary, { marginTop: 16 }]} onPress={onRestore}>
-              <Text style={styles.secondaryText}>Restaurar compras</Text>
+              <Text style={styles.secondaryText}>{t('Restaurar compras')}</Text>
             </Pressable>
             {!active ? (
               showCode || plans.length === 0 ? (
                 <View style={styles.codeBox}>
                   <TextInput
-                    accessibilityLabel="Código de acesso"
-                    placeholder="Código de acesso"
+                    accessibilityLabel={t('Código de acesso')}
+                    placeholder={t('Código de acesso')}
                     placeholderTextColor={colors.placeholder}
                     autoCapitalize="characters"
                     autoCorrect={false}
@@ -282,23 +282,22 @@ function SubscriptionScreenContent({ navigation }: any) {
                   />
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Ativar código"
+                    accessibilityLabel={t('Ativar código')}
                     disabled={busy || !code.trim()}
                     style={[styles.secondary, (busy || !code.trim()) && styles.disabled]}
                     onPress={onRedeemCode}
                   >
-                    <Text style={styles.secondaryText}>Ativar código</Text>
+                    <Text style={styles.secondaryText}>{t('Ativar código')}</Text>
                   </Pressable>
                 </View>
               ) : (
                 <Pressable accessibilityRole="link" onPress={() => setShowCode(true)} style={styles.link}>
-                  <Text style={styles.linkText}>Tenho um código de acesso</Text>
+                  <Text style={styles.linkText}>{t('Tenho um código de acesso')}</Text>
                 </Pressable>
               )
             ) : null}
             <Text style={styles.fine}>
-              Os planos renovam automaticamente pela Google Play e as análises do mês recomeçam no dia 1º.
-              Cancele quando quiser em Play Store › Pagamentos e assinaturas.
+              {t('Os planos renovam automaticamente pela Google Play e as análises do mês recomeçam no dia 1º. Cancele quando quiser em Play Store › Pagamentos e assinaturas.')}
             </Text>
           </>
         )}
@@ -310,7 +309,7 @@ function SubscriptionScreenContent({ navigation }: any) {
 export default function SubscriptionScreen(props: any) {
   const signedIn = useGoogleAccount();
   if (!signedIn) {
-    return <AccountGate title="Planos LifeSnap" text="Para assinar é preciso uma conta Google, assim o plano não se perde se você trocar de celular." navigation={props.navigation} />;
+    return <AccountGate title={t('Planos LifeSnap')} text={t('Para assinar é preciso uma conta Google, assim o plano não se perde se você trocar de celular.')} navigation={props.navigation} />;
   }
   return <SubscriptionScreenContent {...props} />;
 }

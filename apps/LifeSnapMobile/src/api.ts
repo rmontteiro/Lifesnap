@@ -6,6 +6,7 @@ import { readFamilyState } from './family/familyStore';
 import { ensureAiUser } from './auth/session';
 import { deviceHash } from './share/incoming';
 import type { FamilyRole } from './family/roles';
+import { lang } from './i18n';
 
 export interface DemoDocument {
   id: string;
@@ -182,6 +183,9 @@ async function withFamily(data: object): Promise<Record<string, unknown>> {
   return fid ? { ...data, fid } : { ...data };
 }
 
+/** The language the AI and the e-mails answer in. Portuguese is what the server assumes. */
+const withLang = (data: object): Record<string, unknown> => (lang === 'pt' ? { ...data } : { ...data, lang });
+
 /** The phone, for the free readings of who has no plan. */
 async function withDevice(data: object): Promise<Record<string, unknown>> {
   const device = await deviceHash();
@@ -191,7 +195,7 @@ async function withDevice(data: object): Promise<Record<string, unknown>> {
 /** A call that reads with the AI: it works without a Google account. */
 async function aiCall<T>(name: string, data: object): Promise<T> {
   await ensureAiUser();
-  return call<T>(name, await withDevice(await withFamily(data)));
+  return call<T>(name, await withDevice(await withFamily(withLang(data))));
 }
 
 export const api = {
@@ -237,12 +241,12 @@ export const api = {
     call<{ saved: boolean }>('respondFamilyEvent', { eventId, response }),
   // Authorizes (or, with null, withdraws) showing the family when this person is busy. Only start and end.
   /** Replaces the e-mail reminders still to come (see reminders/emailAlerts.ts). */
-  setEmailAlerts: (items: Array<{ at: number; title: string; body: string }>) => call<{ count: number }>('setEmailAlerts', { items }),
+  setEmailAlerts: (items: Array<{ at: number; title: string; body: string }>) => call<{ count: number }>('setEmailAlerts', withLang({ items })),
   setFamilyAvailability: (blocks: Array<{ from: number; to: number }> | null) =>
     call<{ enabled: boolean }>('setFamilyAvailability', { blocks }),
   // Free times for the chosen people; a written preference has the AI put them in order.
   findFamilyTime: async (request: FindTimeRequest) =>
-    call<FreeTimeResult & { updatedAt: Record<string, number | null>; ranked: boolean; reason?: string; slots: Array<{ from: number; to: number; why?: string }> }>('findFamilyTime', await withFamily(request)),
+    call<FreeTimeResult & { updatedAt: Record<string, number | null>; ranked: boolean; reason?: string; slots: Array<{ from: number; to: number; why?: string }> }>('findFamilyTime', await withFamily(withLang(request))),
   // Viewers from outside the family: who manages invites and ends; each member authorizes only themselves.
   setExternalViewConsent: (enabled: boolean) => call<{ enabled: boolean }>('setExternalViewConsent', { enabled }),
   createViewerCode: (members: string[], level: ViewLevel, period: ViewPeriod) =>

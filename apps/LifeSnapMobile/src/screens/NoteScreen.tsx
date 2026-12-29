@@ -12,6 +12,7 @@ import { deleteRecordNote, getLocalRecord, saveRecordNote, type LocalRecord } fr
 import { recordsChanged } from '../sync/recordsChanged';
 import { DiscardGuard } from '../ui/DiscardGuard';
 import { colors } from '../ui/theme';
+import { t } from '../i18n';
 
 const MAX_NOTE_CHARS = 2000;
 type AiAction = 'organize' | 'dictate';
@@ -70,7 +71,7 @@ export default function NoteScreen({ route, navigation }: any) {
     try {
       const { note } = await api.organizeNote(noteDraft(await capture(), record));
       if (note) setSuggestion({ text: note, from });
-      else setProblem({ message: 'A IA não entendeu a observação. Tente de novo ou escreva abaixo.' });
+      else setProblem({ message: t('A IA não entendeu a observação. Tente de novo ou escreva abaixo.') });
     } catch (e: unknown) {
       setProblem(noteAiProblem(e));
     } finally {
@@ -108,7 +109,7 @@ export default function NoteScreen({ route, navigation }: any) {
       setSeconds(0);
       setRecording(true);
     } catch (e: any) {
-      Alert.alert('Não foi possível gravar', e?.message ?? 'Tente novamente.');
+      Alert.alert(t('Não foi possível gravar'), e?.message ?? t('Tente novamente.'));
     }
   };
 
@@ -123,7 +124,7 @@ export default function NoteScreen({ route, navigation }: any) {
     try {
       await giveAiConsent(currentUid());
     } catch (e: any) {
-      Alert.alert('Não foi possível continuar', e?.message ?? 'Tente novamente.');
+      Alert.alert(t('Não foi possível continuar'), e?.message ?? t('Tente novamente.'));
       return;
     }
     setAsking(null);
@@ -141,20 +142,20 @@ export default function NoteScreen({ route, navigation }: any) {
   const finish = async (change: () => Promise<LocalRecord | null>) => {
     setSaving(true);
     try {
-      if (!(await change())) throw new Error('Este registro não está mais no celular.');
+      if (!(await change())) throw new Error(t('Este registro não está mais no celular.'));
       recordsChanged();
       setFinished(true);
     } catch (e: any) {
       setSaving(false);
-      Alert.alert('Não foi possível salvar', e?.message ?? 'Tente novamente.');
+      Alert.alert(t('Não foi possível salvar'), e?.message ?? t('Tente novamente.'));
     }
   };
 
   const remove = () => {
     if (!noteId) return;
-    Alert.alert('Excluir esta observação?', 'O compromisso continua na agenda.', [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Excluir', style: 'destructive', onPress: () => finish(() => deleteRecordNote(recordId, noteId)) },
+    Alert.alert(t('Excluir esta observação?'), t('O compromisso continua na agenda.'), [
+      { text: t('Cancelar'), style: 'cancel' },
+      { text: t('Excluir'), style: 'destructive', onPress: () => finish(() => deleteRecordNote(recordId, noteId)) },
     ]);
   };
 
@@ -162,7 +163,7 @@ export default function NoteScreen({ route, navigation }: any) {
   if (record === null) {
     return (
       <View style={styles.safe}>
-        <Text style={styles.missing}>Este registro não está mais no celular.</Text>
+        <Text style={styles.missing}>{t('Este registro não está mais no celular.')}</Text>
       </View>
     );
   }
@@ -195,21 +196,21 @@ export default function NoteScreen({ route, navigation }: any) {
           maxLength={MAX_NOTE_CHARS}
           editable={!locked}
           autoFocus={!noteId}
-          placeholder="Ex.: O médico pediu para levar os exames na próxima consulta"
+          placeholder={t('Ex.: O médico pediu para levar os exames na próxima consulta')}
           placeholderTextColor={colors.placeholder}
-          accessibilityLabel="Observação"
+          accessibilityLabel={t('Observação')}
         />
 
         <View style={styles.row}>
           <AiButton
-            label={recording ? `⏹️ Parar (${clock} de 5:00)` : '🎙️ Ditar para a IA'}
+            label={recording ? t('⏹️ Parar ({0} de 5:00)', clock) : t('🎙️ Ditar para a IA')}
             onPress={recording ? finishDictation : () => start('dictate')}
             disabled={busy || saving}
             active={recording}
           />
-          <AiButton label="✨ Melhorar com a IA" onPress={() => start('organize')} disabled={locked || !text.trim()} />
+          <AiButton label={t('✨ Melhorar com a IA')} onPress={() => start('organize')} disabled={locked || !text.trim()} />
         </View>
-        <Text style={styles.hint}>A IA sugere o texto e você decide. Cada uso conta como uma análise do seu plano.</Text>
+        <Text style={styles.hint}>{t('A IA sugere o texto e você decide. Cada uso conta como uma análise do seu plano.')}</Text>
 
         {busy ? <ActivityIndicator color={colors.primary} style={{ marginTop: 16 }} /> : null}
         {problem ? (
@@ -217,24 +218,24 @@ export default function NoteScreen({ route, navigation }: any) {
             <Text style={styles.bannerText}>{problem.message}</Text>
             {problem.seePlans ? (
               <Pressable style={styles.link} onPress={() => navigation.navigate('Subscription')} accessibilityRole="button">
-                <Text style={styles.linkText}>Ver planos ou usar código</Text>
+                <Text style={styles.linkText}>{t('Ver planos ou usar código')}</Text>
               </Pressable>
             ) : null}
           </View>
         ) : null}
         {suggestion ? (
           <View style={styles.suggestion}>
-            <Text style={styles.suggestionTitle}>Sugestão da IA</Text>
+            <Text style={styles.suggestionTitle}>{t('Sugestão da IA')}</Text>
             <Text style={styles.suggestionText}>{suggestion.text}</Text>
             <View style={styles.row}>
-              <AiButton label="Usar sugestão" onPress={acceptSuggestion} active />
-              <AiButton label="Descartar" onPress={() => setSuggestion(null)} />
+              <AiButton label={t('Usar sugestão')} onPress={acceptSuggestion} active />
+              <AiButton label={t('Descartar')} onPress={() => setSuggestion(null)} />
             </View>
           </View>
         ) : null}
         {noteId ? (
           <Pressable style={styles.link} onPress={remove} disabled={locked} accessibilityRole="button">
-            <Text style={styles.removeText}>Excluir observação</Text>
+            <Text style={styles.removeText}>{t('Excluir observação')}</Text>
           </Pressable>
         ) : null}
       </ScrollView>
@@ -246,7 +247,7 @@ export default function NoteScreen({ route, navigation }: any) {
           accessibilityRole="button"
           testID="save-note"
         >
-          <Text style={styles.saveText}>{saving ? 'Salvando…' : 'Salvar observação'}</Text>
+          <Text style={styles.saveText}>{saving ? t('Salvando…') : t('Salvar observação')}</Text>
         </Pressable>
       </View>
     </SafeAreaView>

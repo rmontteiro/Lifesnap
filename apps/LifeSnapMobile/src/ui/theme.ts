@@ -1,4 +1,5 @@
 import { Platform, PlatformColor, useColorScheme, type ColorValue } from 'react-native';
+import { t } from '../i18n';
 
 /**
  * Colours shared by the screens. On Android they come from res/values (light) and res/values-night
@@ -66,14 +67,14 @@ export function categoryColor(category?: string | null): string {
 
 /** Colours the person may give an event instead of the category's. */
 export const EVENT_COLORS: Array<{ value: string; label: string; hex: string }> = [
-  { value: 'tomato', label: 'Vermelho', hex: '#ff6b6b' },
-  { value: 'tangerine', label: 'Laranja', hex: '#ff922b' },
-  { value: 'banana', label: 'Amarelo', hex: '#ffd43b' },
-  { value: 'basil', label: 'Verde', hex: '#2ecc71' },
-  { value: 'peacock', label: 'Azul', hex: '#4dabf7' },
-  { value: 'lavender', label: 'Lavanda', hex: '#8f9bff' },
-  { value: 'grape', label: 'Roxo', hex: '#b197fc' },
-  { value: 'graphite', label: 'Grafite', hex: '#9aa0b4' },
+  { value: 'tomato', label: t('Vermelho'), hex: '#ff6b6b' },
+  { value: 'tangerine', label: t('Laranja'), hex: '#ff922b' },
+  { value: 'banana', label: t('Amarelo'), hex: '#ffd43b' },
+  { value: 'basil', label: t('Verde'), hex: '#2ecc71' },
+  { value: 'peacock', label: t('Azul'), hex: '#4dabf7' },
+  { value: 'lavender', label: t('Lavanda'), hex: '#8f9bff' },
+  { value: 'grape', label: t('Roxo'), hex: '#b197fc' },
+  { value: 'graphite', label: t('Grafite'), hex: '#9aa0b4' },
 ];
 
 export function eventColor(e: { color?: string | null; category?: string | null }): string {

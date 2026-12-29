@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { WEEKDAY_INITIALS, fromDateIso, monthMatrix, toDateIso } from '../agenda/agendaLogic';
 import { colors } from './theme';
+import { t } from '../i18n';
 
 /**
  * Month in a grid, Sunday first, like Google Calendar's month view. Days with items show up to
@@ -34,7 +35,7 @@ export function MonthGrid(props: {
                 style={styles.cell}
                 onPress={() => props.onSelect(iso)}
                 accessibilityRole="button"
-                accessibilityLabel={`Dia ${fromDateIso(iso).getDate()}${dots.length ? `, ${dots.length} item(ns)` : ''}`}
+                accessibilityLabel={t('Dia {0}{1}', fromDateIso(iso).getDate(), dots.length ? t(', {0} item(ns)', dots.length) : '')}
                 accessibilityState={{ selected }}
               >
                 <View style={[styles.day, iso === todayIso && styles.today, selected && styles.selected]}>

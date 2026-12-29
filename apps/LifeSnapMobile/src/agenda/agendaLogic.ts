@@ -7,6 +7,7 @@
 
 import { LOCATION_PARTS, type RecordLocation } from '@lifesnap/shared';
 import { expandSeries } from './schedule';
+import { t, dayMonth, dayMonthYear, lang } from '../i18n';
 
 export type Lapso = 'daily' | 'weekly' | 'biweekly' | 'monthly';
 
@@ -39,15 +40,15 @@ export interface AgendaEvent {
 }
 
 export const LAPSO_OPTIONS: Array<{ value: Lapso; label: string }> = [
-  { value: 'daily', label: 'Dia' },
-  { value: 'weekly', label: 'Semana' },
-  { value: 'biweekly', label: '15 dias' },
-  { value: 'monthly', label: 'Mês' },
+  { value: 'daily', label: t('Dia') },
+  { value: 'weekly', label: t('Semana') },
+  { value: 'biweekly', label: t('15 dias') },
+  { value: 'monthly', label: t('Mês') },
 ];
 
 const MONTHS_PT = [
-  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
-  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
+  t('Janeiro'), t('Fevereiro'), t('Março'), t('Abril'), t('Maio'), t('Junho'),
+  t('Julho'), t('Agosto'), t('Setembro'), t('Outubro'), t('Novembro'), t('Dezembro'),
 ];
 
 /** Convert a Date to a local-time ISO date string (YYYY-MM-DD). */
@@ -123,7 +124,7 @@ export function shiftCursor(cursor: Date, lapso: Lapso, dir: 1 | -1): Date {
   return addDays(cursor, dir * span);
 }
 
-/** Human-readable period label for the current window (pt-BR). */
+/** Human-readable period label for the current window. */
 export function periodLabel(cursor: Date, lapso: Lapso): string {
   const range = rangeForLapso(cursor, lapso);
   const first = fromDateIso(range[0]);
@@ -131,13 +132,14 @@ export function periodLabel(cursor: Date, lapso: Lapso): string {
   const shortMonth = (d: Date) => MONTHS_PT[d.getMonth()].slice(0, 3);
   switch (lapso) {
     case 'daily':
-      return `${first.getDate()} de ${MONTHS_PT[first.getMonth()]} de ${first.getFullYear()}`;
+      return t('{0} de {1} de {2}', first.getDate(), MONTHS_PT[first.getMonth()], first.getFullYear());
     case 'monthly':
       return `${MONTHS_PT[first.getMonth()]} ${first.getFullYear()}`;
     default:
       if (first.getMonth() === last.getMonth()) {
-        return `${first.getDate()}–${last.getDate()} de ${MONTHS_PT[first.getMonth()]} ${first.getFullYear()}`;
+        return t('{0}–{1} de {2} {3}', first.getDate(), last.getDate(), MONTHS_PT[first.getMonth()], first.getFullYear());
       }
+      if (lang === 'en') return `${shortMonth(first)} ${first.getDate()} – ${shortMonth(last)} ${last.getDate()}, ${last.getFullYear()}`;
       return `${first.getDate()} ${shortMonth(first)} – ${last.getDate()} ${shortMonth(last)} ${last.getFullYear()}`;
   }
 }
@@ -198,7 +200,7 @@ export function collectAgendaEvents(input: {
     const ex = doc.extraction;
     const ev: AgendaEvent = {
       id: `doc:${doc.id}`,
-      title: ex?.title?.value || 'Evento',
+      title: ex?.title?.value || t('Evento'),
       date: ex?.dueDate?.value ?? '',
       category: ex?.category?.value ?? null,
       amountMinor: ex?.amountMinor?.value ?? null,
@@ -213,7 +215,7 @@ export function collectAgendaEvents(input: {
   for (const g of input.gcalEvents ?? []) {
     const ev: AgendaEvent = {
       id: `gcal:${g.id}`,
-      title: g.summary || 'Compromisso',
+      title: g.summary || t('Compromisso'),
       date: g.date ?? '',
       source: g.source ?? 'gcal',
     };
@@ -262,7 +264,7 @@ export function recordsToAgendaEvents(
   for (const r of expandSeries(records, from, to)) {
     const ev: AgendaEvent = {
       id: r.id,
-      title: r.title || 'Registro',
+      title: r.title || t('Registro'),
       date: r.dueDate ?? '',
       category: r.category ?? null,
       amountMinor: r.amountMinor ?? null,
@@ -295,9 +297,9 @@ export const isLate = (e: AgendaEvent, todayIso: string): boolean =>
 export function timeRange(e: AgendaEvent, day?: string): string | null {
   if (!e.time) return null;
   if (!e.endDate) return e.endTime && e.endTime !== e.time ? `${e.time}–${e.endTime}` : e.time;
-  if (day === e.date) return `a partir de ${e.time}`;
-  if (day === e.endDate) return `até ${e.endTime ?? e.time}`;
-  return day ? 'o dia todo' : e.time;
+  if (day === e.date) return t('a partir de {0}', e.time);
+  if (day === e.endDate) return t('até {0}', e.endTime ?? e.time);
+  return day ? t('o dia todo') : e.time;
 }
 
 /** Dated events before today, oldest first (things that may have been missed). */
@@ -307,10 +309,10 @@ export function overdueEvents(events: AgendaEvent[], today: Date): AgendaEvent[]
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
-  bill: 'Conta',
-  prescription: 'Receita',
-  school: 'Escola',
-  other: 'Outro',
+  bill: t('Conta'),
+  prescription: t('Receita'),
+  school: t('Escola'),
+  other: t('Outro'),
 };
 
 export function categoryLabel(category?: string | null): string | null {
@@ -334,20 +336,22 @@ export function locationLabel(location?: RecordLocation | null): string | null {
 /** "R$ 120,50" from an amount in cents. */
 export function formatAmount(amountMinor?: number | null, currency?: string | null): string | null {
   if (amountMinor === null || amountMinor === undefined) return null;
-  const value = (amountMinor / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const [whole, cents] = (amountMinor / 100).toFixed(2).split('.');
+  const [group, decimal] = lang === 'en' ? [',', '.'] : ['.', ','];
+  const value = `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, group)}${decimal}${cents}`;
   const symbol = !currency || currency === 'BRL' ? 'R$' : currency;
   return `${symbol} ${value}`;
 }
 
-const WEEKDAYS_PT = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+const WEEKDAYS_PT = [t('Domingo'), t('Segunda'), t('Terça'), t('Quarta'), t('Quinta'), t('Sexta'), t('Sábado')];
 
 /** "Hoje", "Amanhã" or "Quarta, 18/12". */
 export function dayLabel(iso: string, today: Date): string {
   const todayIso = toDateIso(today);
-  if (iso === todayIso) return 'Hoje';
-  if (iso === toDateIso(addDays(today, 1))) return 'Amanhã';
+  if (iso === todayIso) return t('Hoje');
+  if (iso === toDateIso(addDays(today, 1))) return t('Amanhã');
   const d = fromDateIso(iso);
-  return `${WEEKDAYS_PT[d.getDay()]}, ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+  return `${WEEKDAYS_PT[d.getDay()]}, ${dayMonth(d)}`;
 }
 
 /** All-day events first, then by time, then by title; done items go last. */
@@ -398,28 +402,28 @@ export function monthMatrix(cursor: Date): Array<Array<string | null>> {
 export function quickDates(today: Date): Array<{ label: string; date: string }> {
   const nextMonday = addDays(today, ((8 - today.getDay()) % 7) || 7);
   return [
-    { label: 'Hoje', date: toDateIso(today) },
-    { label: 'Amanhã', date: toDateIso(addDays(today, 1)) },
-    { label: 'Próxima semana', date: toDateIso(nextMonday) },
-    { label: 'Daqui a 1 mês', date: toDateIso(addMonths(today, 1)) },
+    { label: t('Hoje'), date: toDateIso(today) },
+    { label: t('Amanhã'), date: toDateIso(addDays(today, 1)) },
+    { label: t('Próxima semana'), date: toDateIso(nextMonday) },
+    { label: t('Daqui a 1 mês'), date: toDateIso(addMonths(today, 1)) },
   ];
 }
 
 /** "20/01/2027" from "2027-01-20". */
 export function formatDateBr(iso: string): string {
   if (!isDateIso(iso)) return '';
-  return iso.split('-').reverse().join('/');
+  return dayMonthYear(fromDateIso(iso));
 }
 
 /** "Hoje", "Amanhã" or "Qua, 20 de jan." for buttons and confirmations. */
 export function shortDateLabel(iso: string, today: Date): string {
-  if (!isDateIso(iso)) return 'Escolher data';
+  if (!isDateIso(iso)) return t('Escolher data');
   const todayIso = toDateIso(today);
-  if (iso === todayIso) return 'Hoje';
-  if (iso === toDateIso(addDays(today, 1))) return 'Amanhã';
+  if (iso === todayIso) return t('Hoje');
+  if (iso === toDateIso(addDays(today, 1))) return t('Amanhã');
   const d = fromDateIso(iso);
-  const year = d.getFullYear() === today.getFullYear() ? '' : ` de ${d.getFullYear()}`;
-  return `${WEEKDAYS_PT[d.getDay()].slice(0, 3)}, ${d.getDate()} de ${MONTHS_PT[d.getMonth()].slice(0, 3).toLowerCase()}.${year}`;
+  const year = d.getFullYear() === today.getFullYear() ? '' : t(' de {0}', d.getFullYear());
+  return t('{0}, {1} de {2}.{3}', WEEKDAYS_PT[d.getDay()].slice(0, 3), d.getDate(), lang === 'en' ? MONTHS_PT[d.getMonth()].slice(0, 3) : MONTHS_PT[d.getMonth()].slice(0, 3).toLowerCase(), year);
 }
 
 /** Same as shortDateLabel, but with a numeric date for other years ("Seg, 04/01/2027") so it fits a narrow field. */
@@ -435,14 +439,19 @@ export function monthTitle(d: Date): string {
   return `${MONTHS_PT[d.getMonth()]} ${d.getFullYear()}`;
 }
 
-export const WEEKDAY_INITIALS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+export const WEEKDAY_INITIALS = {
+  pt: ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'],
+  en: ['S', 'M', 'T', 'W', 'T', 'F', 'S'],
+  es: ['D', 'L', 'M', 'X', 'J', 'V', 'S'],
+}[lang];
 
 /** "R$ 120,50" or "120,5" typed by the person → cents. Null when empty or not a number. */
 export function parseAmount(text: string): number | null {
   const clean = text.replace(/[^\d,.-]/g, '').trim();
   if (!clean) return null;
-  // Brazilian format: dots for thousands, comma for decimals.
-  const normalized = clean.includes(',') ? clean.replace(/\./g, '').replace(',', '.') : clean;
+  // Brazilian and Spanish: dots for thousands, comma for decimals. English: the other way round.
+  const normalized =
+    lang === 'en' ? clean.replace(/,/g, '') : clean.includes(',') ? clean.replace(/\./g, '').replace(',', '.') : clean;
   const value = Number(normalized);
   if (!Number.isFinite(value) || value < 0) return null;
   return Math.round(value * 100);
@@ -451,5 +460,6 @@ export function parseAmount(text: string): number | null {
 /** Cents → "120,50" for an input field. */
 export function amountInput(amountMinor?: number | null): string {
   if (amountMinor === null || amountMinor === undefined) return '';
-  return (amountMinor / 100).toFixed(2).replace('.', ',');
+  const value = (amountMinor / 100).toFixed(2);
+  return lang === 'en' ? value : value.replace('.', ',');
 }

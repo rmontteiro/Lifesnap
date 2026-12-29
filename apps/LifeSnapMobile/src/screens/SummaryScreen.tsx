@@ -10,6 +10,7 @@ import { setOccurrenceDone, setRecordDone, type LocalRecord } from '../records/l
 import { buildSummary, type Summary } from '../summary/summaryLogic';
 import { recordsChanged } from '../sync/recordsChanged';
 import { categoryColor, colors } from '../ui/theme';
+import { t, dateLocale } from '../i18n';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -17,10 +18,10 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export function headline(summary: Summary): string {
   const late = summary.overdue.length;
   const today = summary.today.length;
-  if (late && today) return `${plural(late, 'atraso', 'atrasos')} e ${plural(today, 'compromisso', 'compromissos')} hoje.`;
-  if (late) return `${plural(late, 'item atrasado', 'itens atrasados')}. Nada mais para hoje.`;
-  if (today) return `Você tem ${plural(today, 'compromisso', 'compromissos')} hoje.`;
-  return 'Nada para hoje.';
+  if (late && today) return t('{0} e {1} hoje.', plural(late, 'atraso', 'atrasos'), plural(today, 'compromisso', 'compromissos'));
+  if (late) return t('{0}. Nada mais para hoje.', plural(late, t('item atrasado'), t('itens atrasados')));
+  if (today) return t('Você tem {0} hoje.', plural(today, 'compromisso', 'compromissos'));
+  return t('Nada para hoje.');
 }
 
 /** "Hoje", the first screen: what is late, today, tomorrow, the rest of the week and the month's bills. */
@@ -41,7 +42,7 @@ export default function SummaryScreen({ navigation, reloadKey }: { navigation?: 
 
   useEffect(() => onFamilyChanged(load), [load]);
 
-  const longDate = today.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const longDate = today.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' });
   const dateText = longDate.charAt(0).toUpperCase() + longDate.slice(1);
   const open = (ev: AgendaEvent) => navigation?.navigate?.('Detail', ev.occurrence ? { id: ev.recordId, date: ev.occurrence } : { id: ev.id });
 
@@ -75,12 +76,12 @@ export default function SummaryScreen({ navigation, reloadKey }: { navigation?: 
       {late && canPay(ev) ? (
         <View style={styles.payRow}>
           {codeOf(ev) ? (
-            <Pressable style={styles.pay} onPress={() => copyBarcode(codeOf(ev)!)} accessibilityRole="button" accessibilityLabel={`Copiar código: ${ev.title}`}>
-              <Text style={styles.payText}>Copiar código</Text>
+            <Pressable style={styles.pay} onPress={() => copyBarcode(codeOf(ev)!)} accessibilityRole="button" accessibilityLabel={t('Copiar código: {0}', ev.title)}>
+              <Text style={styles.payText}>{t('Copiar código')}</Text>
             </Pressable>
           ) : null}
-          <Pressable style={[styles.pay, !!codeOf(ev) && styles.paySecond]} onPress={() => pay(ev)} accessibilityRole="button" accessibilityLabel={`Já paguei: ${ev.title}`}>
-            <Text style={[styles.payText, !!codeOf(ev) && styles.paySecondText]}>Já paguei</Text>
+          <Pressable style={[styles.pay, !!codeOf(ev) && styles.paySecond]} onPress={() => pay(ev)} accessibilityRole="button" accessibilityLabel={t('Já paguei: {0}', ev.title)}>
+            <Text style={[styles.payText, !!codeOf(ev) && styles.paySecondText]}>{t('Já paguei')}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -92,7 +93,7 @@ export default function SummaryScreen({ navigation, reloadKey }: { navigation?: 
       const record = await takePhoto();
       if (record) navigation?.navigate?.('Review', { did: `rec-${Date.now()}`, record });
     } catch (e: any) {
-      Alert.alert('Não foi possível registrar', e instanceof CaptureError ? e.message : e?.message ?? 'Tente novamente.');
+      Alert.alert(t('Não foi possível registrar'), e instanceof CaptureError ? e.message : e?.message ?? t('Tente novamente.'));
     }
   };
 
@@ -106,35 +107,35 @@ export default function SummaryScreen({ navigation, reloadKey }: { navigation?: 
       <Text style={styles.date}>{dateText}</Text>
       {!data || !summary ? null : data.records.length === 0 ? (
         <>
-          <Text style={styles.h1}>Sua agenda começa com um papel.</Text>
-          <Start title="Fotografar um papel" text="Bilhete da escola, conta, receita" onPress={photograph} primary />
-          <Start title="Gravar um recado" text="Fale e a IA monta o compromisso" onPress={() => navigation?.navigate?.('Capture', { mode: 'audio' })} />
-          <Start title="Escrever à mão" text="Sem IA, sem limite" onPress={() => navigation?.navigate?.('Review', { did: `rec-${Date.now()}`, manual: true })} />
-          <Text style={styles.hint}>Recebeu pelo WhatsApp? Toque em Compartilhar na foto, no PDF ou na mensagem e escolha o LifeSnap.</Text>
+          <Text style={styles.h1}>{t('Sua agenda começa com um papel.')}</Text>
+          <Start title={t('Fotografar um papel')} text={t('Bilhete da escola, conta, receita')} onPress={photograph} primary />
+          <Start title={t('Gravar um recado')} text={t('Fale e a IA monta o compromisso')} onPress={() => navigation?.navigate?.('Capture', { mode: 'audio' })} />
+          <Start title={t('Escrever à mão')} text={t('Sem IA, sem limite')} onPress={() => navigation?.navigate?.('Review', { did: `rec-${Date.now()}`, manual: true })} />
+          <Text style={styles.hint}>{t('Recebeu pelo WhatsApp? Toque em Compartilhar na foto, no PDF ou na mensagem e escolha o LifeSnap.')}</Text>
         </>
       ) : (
         <>
           <Text style={styles.h1}>{headline(summary)}</Text>
 
-          {summary.overdue.length > 0 ? <Text style={[styles.section, styles.warn]}>Atrasados</Text> : null}
+          {summary.overdue.length > 0 ? <Text style={[styles.section, styles.warn]}>{t('Atrasados')}</Text> : null}
           {summary.overdue.map((ev) => line(ev, true, true))}
 
-          <Text style={styles.section}>Hoje</Text>
-          {summary.today.length === 0 ? <Text style={styles.empty}>Nada para hoje.</Text> : summary.today.map((ev) => line(ev))}
+          <Text style={styles.section}>{t('Hoje')}</Text>
+          {summary.today.length === 0 ? <Text style={styles.empty}>{t('Nada para hoje.')}</Text> : summary.today.map((ev) => line(ev))}
 
-          <Text style={styles.section}>Amanhã</Text>
-          {tomorrow.length === 0 ? <Text style={styles.empty}>Nada para amanhã.</Text> : tomorrow.map((ev) => line(ev))}
+          <Text style={styles.section}>{t('Amanhã')}</Text>
+          {tomorrow.length === 0 ? <Text style={styles.empty}>{t('Nada para amanhã.')}</Text> : tomorrow.map((ev) => line(ev))}
 
-          {later.length > 0 ? <Text style={styles.section}>Próximos 7 dias</Text> : null}
+          {later.length > 0 ? <Text style={styles.section}>{t('Próximos 7 dias')}</Text> : null}
           {later.map((ev) => line(ev, true))}
 
           <UsageQuestion />
 
           <View style={styles.tile}>
-            <Text style={styles.tileLabel}>Contas a pagar no mês</Text>
+            <Text style={styles.tileLabel}>{t('Contas a pagar no mês')}</Text>
             <Text style={styles.tileValue}>{formatAmount(summary.billsOpenMinor, 'BRL') ?? 'R$ 0,00'}</Text>
             {summary.billsPaidMinor > 0 ? (
-              <Text style={styles.paid}>Já pago este mês: {formatAmount(summary.billsPaidMinor, 'BRL')}</Text>
+              <Text style={styles.paid}>{t('Já pago este mês: {0}', formatAmount(summary.billsPaidMinor, 'BRL'))}</Text>
             ) : null}
           </View>
         </>

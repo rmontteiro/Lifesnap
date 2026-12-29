@@ -1,6 +1,7 @@
 import { NativeModules } from 'react-native';
 import type { RecordForAnalysis } from '../api';
 import { CaptureError, MAX_TEXT_CHARS, fileRecord, textRecord } from '../capture/recordPayload';
+import { t } from '../i18n';
 
 /** What the native side read from a "Compartilhar" (see LifeSnapShareModule.kt). */
 export interface SharedItem {
@@ -24,7 +25,7 @@ export async function takeShared(): Promise<{ record: RecordForAnalysis; others:
   try {
     item = (await NativeModules.LifeSnapShare?.take()) ?? null;
   } catch (e: any) {
-    throw new CaptureError(e?.message ?? 'Não foi possível ler o que foi compartilhado.');
+    throw new CaptureError(e?.message ?? t('Não foi possível ler o que foi compartilhado.'));
   }
   return item ? { record: sharedRecord(item), others: item.others } : null;
 }

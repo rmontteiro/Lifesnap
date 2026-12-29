@@ -1,16 +1,26 @@
 import { formatRule, occurrences, parseRule, type RepeatRule } from '@lifesnap/shared';
 import { addDays, addMonths, formatDateBr, fromDateIso, isDateIso, toDateIso } from './agendaLogic';
+import { t, lang } from '../i18n';
 
-const WEEKDAYS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
-const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-const ORDINALS = ['primeiro', 'segundo', 'terceiro', 'quarto'];
+const WEEKDAYS = [t('domingo'), t('segunda-feira'), t('terça-feira'), t('quarta-feira'), t('quinta-feira'), t('sexta-feira'), t('sábado')];
+const MONTHS = [t('janeiro'), t('fevereiro'), t('março'), t('abril'), t('maio'), t('junho'), t('julho'), t('agosto'), t('setembro'), t('outubro'), t('novembro'), t('dezembro')];
+const ORDINALS = [t('primeiro'), t('segundo'), t('terceiro'), t('quarto')];
 const WORKDAYS = [1, 2, 3, 4, 5];
 
 /** "segunda segunda-feira", "último domingo". */
 function nthLabel(week: number, day: number): string {
   const feminine = day >= 1 && day <= 5;
-  const ordinal = week === -1 ? 'último' : ORDINALS[week - 1];
-  return `${feminine ? ordinal.replace(/o$/, 'a') : ordinal} ${WEEKDAYS[day]}`;
+  const ordinal = week === -1 ? t('último') : ORDINALS[week - 1];
+  // Only Portuguese has feminine weekdays.
+  return `${feminine && lang === 'pt' ? ordinal.replace(/o$/, 'a') : ordinal} ${WEEKDAYS[day]}`;
+}
+
+/** "na segunda segunda-feira", "on the second Monday", "el segundo lunes". */
+function onThe({ week, day }: { week: number; day: number }): string {
+  const label = nthLabel(week, day);
+  if (lang === 'en') return `on the ${label}`;
+  if (lang === 'es') return `el ${label}`;
+  return `${day === 0 || day === 6 ? 'no' : 'na'} ${label}`;
 }
 
 /** Which "nth weekday of the month" a date is; from the fifth on it is the last one. */
@@ -41,31 +51,31 @@ export function repeatChoices(date: string): Array<{ value: string; label: strin
 /** "Semanal: cada segunda-feira", "A cada 2 semanas: segunda e quarta, até 30/06/2027". */
 export function describeRule(repeat: string | null | undefined, date: string): string {
   const rule = parseRule(repeat);
-  if (!rule || !isDateIso(date)) return 'Não se repete';
+  if (!rule || !isDateIso(date)) return t('Não se repete');
   const d = fromDateIso(date);
   const many = rule.interval > 1;
   const days = rule.byDay ?? [d.getDay()];
   const names = days.map(day => WEEKDAYS[day].replace('-feira', ''));
-  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}` : WEEKDAYS[days[0]];
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} ${t('e')} ${names[names.length - 1]}` : WEEKDAYS[days[0]];
   let text: string;
   if (rule.freq === 'DAILY') {
-    text = many ? `A cada ${rule.interval} dias` : 'Todos os dias';
+    text = many ? t('A cada {0} dias', rule.interval) : t('Todos os dias');
   } else if (rule.freq === 'WEEKLY') {
     const workdays = !many && days.length === 5 && WORKDAYS.every(w => days.includes(w));
-    text = workdays ? 'Dias úteis (segunda a sexta)' : many ? `A cada ${rule.interval} semanas: ${list}` : `Semanal: ${list}`;
+    text = workdays ? t('Dias úteis (segunda a sexta)') : many ? t('A cada {0} semanas: {1}', rule.interval, list) : t('Semanal: {0}', list);
   } else if (rule.freq === 'MONTHLY') {
     const when = rule.nth
-      ? `${rule.nth.day === 0 || rule.nth.day === 6 ? 'no' : 'na'} ${nthLabel(rule.nth.week, rule.nth.day)}`
+      ? onThe(rule.nth)
       : rule.monthDay === -1
-        ? 'no último dia'
-        : `no dia ${rule.monthDay ?? d.getDate()}`;
-    text = many ? `A cada ${rule.interval} meses ${when}` : `Mensal ${when}`;
+        ? t('no último dia')
+        : t('no dia {0}', rule.monthDay ?? d.getDate());
+    text = many ? t('A cada {0} meses {1}', rule.interval, when) : t('Mensal {0}', when);
   } else {
-    const when = `${d.getDate()} de ${MONTHS[d.getMonth()]}`;
-    text = many ? `A cada ${rule.interval} anos em ${when}` : `Anual em ${when}`;
+    const when = t('{0} de {1}', d.getDate(), MONTHS[d.getMonth()]);
+    text = many ? t('A cada {0} anos em {1}', rule.interval, when) : t('Anual em {0}', when);
   }
-  if (rule.until) return `${text}, até ${formatDateBr(rule.until)}`;
-  if (rule.count) return `${text}, ${rule.count} ${rule.count === 1 ? 'vez' : 'vezes'}`;
+  if (rule.until) return t('{0}, até {1}', text, formatDateBr(rule.until));
+  if (rule.count) return `${text}, ${rule.count === 1 ? t('1 vez') : t('{0} vezes', rule.count)}`;
   return text;
 }
 

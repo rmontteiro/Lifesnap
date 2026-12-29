@@ -6,6 +6,7 @@ import { familyProblem, periodLabel } from '../family/familyMessages';
 import { colors, memberColor } from '../ui/theme';
 import { useGoogleAccount } from '../auth/session';
 import { AccountGate } from '../ui/AccountGate';
+import { t, dayMonthYear } from '../i18n';
 
 const clock = (t: number) => {
   const d = new Date(t);
@@ -15,10 +16,10 @@ const clock = (t: number) => {
 
 /** When an item is, in this phone's time. */
 function when(item: ViewedAgenda['items'][number]): string {
-  if (item.allDay) return item.endDate ? `Dia inteiro, até ${item.endDate.split('-').reverse().join('/')}` : 'Dia inteiro';
+  if (item.allDay) return item.endDate ? t('Dia inteiro, até {0}', item.endDate.split('-').reverse().join('/')) : t('Dia inteiro');
   if (item.to <= item.from) return clock(item.from);
   const sameDay = toDateIso(new Date(item.from)) === toDateIso(new Date(item.to));
-  return `${clock(item.from)} às ${clock(item.to)}${sameDay ? '' : ` (${toDateIso(new Date(item.to)).split('-').reverse().join('/')})`}`;
+  return t('{0} às {1}{2}', clock(item.from), clock(item.to), sameDay ? '' : ` (${dayMonthYear(new Date(item.to))})`);
 }
 
 /**
@@ -66,10 +67,10 @@ function ViewingScreenContent() {
     setOpen({ id: viewingId, agenda: await api.getViewedAgenda(viewingId) });
   });
   const stop = (id: string) =>
-    Alert.alert('Deixar de acompanhar?', 'Para ver de novo, será preciso um novo convite.', [
-      { text: 'Cancelar', style: 'cancel' },
+    Alert.alert(t('Deixar de acompanhar?'), t('Para ver de novo, será preciso um novo convite.'), [
+      { text: t('Cancelar'), style: 'cancel' },
       {
-        text: 'Deixar',
+        text: t('Deixar'),
         style: 'destructive',
         onPress: () => run(async () => {
           await api.stopViewing(id);
@@ -88,38 +89,38 @@ function ViewingScreenContent() {
   let body: React.ReactNode;
   if (open) {
     const { agenda } = open;
-    const nameOf = (i: number) => agenda.members[i]?.name ?? 'Sem nome';
+    const nameOf = (i: number) => agenda.members[i]?.name ?? t('Sem nome');
     const dayOf = (item: ViewedAgenda['items'][number]) => item.date ?? toDateIso(new Date(item.from));
     const days = [...new Set(agenda.items.map(dayOf))].sort();
-    const hidden = agenda.members.filter((m) => !m.authorized).map((m) => m.name ?? 'Sem nome');
+    const hidden = agenda.members.filter((m) => !m.authorized).map((m) => m.name ?? t('Sem nome'));
     body = (
       <>
-        {link('‹ Voltar', () => setOpen(null))}
-        <Text style={styles.title}>{`Família de ${agenda.familyOf ?? 'quem convidou'}`}</Text>
+        {link(t('‹ Voltar'), () => setOpen(null))}
+        <Text style={styles.title}>{t('Família de {0}', agenda.familyOf ?? t('quem convidou'))}</Text>
         <Text style={styles.note}>{periodLabel(agenda.from, agenda.to)}</Text>
-        {hidden.length ? <Text style={styles.warn}>{`Ainda sem autorização para mostrar: ${hidden.join(', ')}.`}</Text> : null}
-        {days.length === 0 ? <Text style={styles.note}>Nada marcado neste período.</Text> : null}
+        {hidden.length ? <Text style={styles.warn}>{t('Ainda sem autorização para mostrar: {0}.', hidden.join(', '))}</Text> : null}
+        {days.length === 0 ? <Text style={styles.note}>{t('Nada marcado neste período.')}</Text> : null}
         {days.map((day) => (
           <View key={day}>
             <Text style={styles.day}>{dayLabel(day, new Date())}</Text>
             {agenda.items.filter((i) => dayOf(i) === day).map((item, n) => (
               <View key={`${item.from}-${n}`} style={[styles.item, { borderLeftColor: memberColor(String(item.who[0])) }]}>
-                <Text style={styles.itemTitle}>{item.title ?? 'Ocupado'}</Text>
+                <Text style={styles.itemTitle}>{item.title ?? t('Ocupado')}</Text>
                 <Text style={styles.note}>{`${when(item)} · ${item.who.map(nameOf).join(', ')}`}</Text>
                 {item.location ? <Text style={styles.note}>{`📍 ${item.location}`}</Text> : null}
               </View>
             ))}
           </View>
         ))}
-        {link('Atualizar', () => { see(open.id); })}
-        {link('Deixar de acompanhar', () => stop(open.id))}
+        {link(t('Atualizar'), () => { see(open.id); })}
+        {link(t('Deixar de acompanhar'), () => stop(open.id))}
       </>
     );
   } else {
     body = (
       <>
         <View style={styles.card}>
-          <Text style={styles.itemTitle}>Recebi um convite</Text>
+          <Text style={styles.itemTitle}>{t('Recebi um convite')}</Text>
           <TextInput
             style={styles.input}
             value={code}
@@ -128,18 +129,18 @@ function ViewingScreenContent() {
             placeholderTextColor={colors.placeholder}
             autoCapitalize="characters"
             autoCorrect={false}
-            accessibilityLabel="Código do convite"
+            accessibilityLabel={t('Código do convite')}
           />
-          <Text style={styles.note}>Quem convidou verá o seu nome.</Text>
+          <Text style={styles.note}>{t('Quem convidou verá o seu nome.')}</Text>
           <Pressable style={[styles.primary, (busy || !code.trim()) && { opacity: 0.5 }]} onPress={join} disabled={busy || !code.trim()} accessibilityRole="button">
-            <Text style={[styles.itemTitle, { color: colors.onPrimary }]}>Acompanhar</Text>
+            <Text style={[styles.itemTitle, { color: colors.onPrimary }]}>{t('Acompanhar')}</Text>
           </Pressable>
         </View>
-        {list?.length === 0 ? <Text style={styles.note}>Você ainda não acompanha nenhuma agenda.</Text> : null}
+        {list?.length === 0 ? <Text style={styles.note}>{t('Você ainda não acompanha nenhuma agenda.')}</Text> : null}
         {list?.map((v) => (
           <Pressable key={v.id} style={styles.card} onPress={() => see(v.id)} disabled={busy} accessibilityRole="button">
-            <Text style={styles.itemTitle}>{`Família de ${v.familyOf ?? 'quem convidou'}`}</Text>
-            <Text style={styles.note}>{`${v.level === 'details' ? 'Detalhes' : 'Só Ocupado'} · ${periodLabel(v.from, v.to)}`}</Text>
+            <Text style={styles.itemTitle}>{t('Família de {0}', v.familyOf ?? t('quem convidou'))}</Text>
+            <Text style={styles.note}>{`${v.level === 'details' ? t('Detalhes') : t('Só Ocupado')} · ${periodLabel(v.from, v.to)}`}</Text>
           </Pressable>
         ))}
       </>
@@ -158,7 +159,7 @@ function ViewingScreenContent() {
 export default function ViewingScreen(props: any) {
   const signedIn = useGoogleAccount();
   if (!signedIn) {
-    return <AccountGate title="Agendas que acompanho" text="Entre com a sua conta Google para ver a agenda para a qual convidaram você." navigation={props.navigation} />;
+    return <AccountGate title={t('Agendas que acompanho')} text={t('Entre com a sua conta Google para ver a agenda para a qual convidaram você.')} navigation={props.navigation} />;
   }
   return <ViewingScreenContent {...props} />;
 }

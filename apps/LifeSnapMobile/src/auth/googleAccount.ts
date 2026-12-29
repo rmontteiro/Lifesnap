@@ -23,6 +23,7 @@ import {
   type User,
 } from 'firebase/auth';
 import { GOOGLE_WEB_CLIENT_ID, configureGoogleSignIn } from './configureGoogleSignIn';
+import { t } from '../i18n';
 
 export { GOOGLE_WEB_CLIENT_ID, configureGoogleSignIn };
 
@@ -33,16 +34,16 @@ export class GoogleSignInError extends Error {
     /** Technical code from Google or Firebase, shown so problems can be diagnosed. */
     public readonly code?: string,
   ) {
-    super(code ? `${message} (código: ${code})` : message);
+    super(code ? t('{0} (código: {1})', message, code) : message);
   }
 }
 
 const MESSAGES: Record<GoogleSignInError['reason'], string> = {
-  cancelled: 'Login cancelado.',
-  'in-progress': 'O login já está em andamento.',
-  'play-services': 'Atualize o Google Play Services para entrar com o Google.',
-  'no-id-token': 'O Google não devolveu a identificação da conta. Tente novamente.',
-  failed: 'Não foi possível entrar com o Google. Tente novamente.',
+  cancelled: t('Login cancelado.'),
+  'in-progress': t('O login já está em andamento.'),
+  'play-services': t('Atualize o Google Play Services para entrar com o Google.'),
+  'no-id-token': t('O Google não devolveu a identificação da conta. Tente novamente.'),
+  failed: t('Não foi possível entrar com o Google. Tente novamente.'),
 };
 
 function fail(reason: GoogleSignInError['reason'], code?: string): never {

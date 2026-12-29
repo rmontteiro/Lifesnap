@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'rea
 import { addAttachment, openAttachment, removeAttachment } from '../attachments/attachments';
 import type { LocalRecord } from '../records/localRecords';
 import { colors } from './theme';
+import { t } from '../i18n';
 
 const sizeLabel = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
@@ -14,7 +15,7 @@ export function Attachments({ record, onChange }: { record: LocalRecord; onChang
     try {
       await action();
     } catch (e: any) {
-      Alert.alert('Anexo', e?.message ?? 'Não foi possível concluir.');
+      Alert.alert(t('Anexo'), e?.message ?? t('Não foi possível concluir.'));
     }
     setBusy(false);
   };
@@ -24,10 +25,10 @@ export function Attachments({ record, onChange }: { record: LocalRecord; onChang
       if (updated) onChange(updated);
     });
   const remove = (id: string, name: string) =>
-    Alert.alert('Remover o anexo?', name, [
-      { text: 'Cancelar', style: 'cancel' },
+    Alert.alert(t('Remover o anexo?'), name, [
+      { text: t('Cancelar'), style: 'cancel' },
       {
-        text: 'Remover',
+        text: t('Remover'),
         style: 'destructive',
         onPress: () => run(async () => {
           const updated = await removeAttachment(record.id, id);
@@ -38,21 +39,21 @@ export function Attachments({ record, onChange }: { record: LocalRecord; onChang
 
   return (
     <View>
-      <Text style={styles.section}>Anexos</Text>
+      <Text style={styles.section}>{t('Anexos')}</Text>
       {(record.attachments ?? []).map((a) => (
         <View key={a.id} style={styles.item}>
-          <Pressable style={styles.open} onPress={() => run(() => openAttachment(a))} accessibilityRole="button" accessibilityLabel={`Abrir ${a.name}`}>
+          <Pressable style={styles.open} onPress={() => run(() => openAttachment(a))} accessibilityRole="button" accessibilityLabel={t('Abrir {0}', a.name)}>
             <Text style={styles.name} numberOfLines={1}>{`${a.mime.startsWith('image/') ? '🖼' : '📄'}  ${a.name}`}</Text>
             {a.size ? <Text style={styles.size}>{sizeLabel(a.size)}</Text> : null}
           </Pressable>
-          <Pressable style={styles.remove} onPress={() => remove(a.id, a.name)} accessibilityRole="button" accessibilityLabel={`Remover ${a.name}`}>
+          <Pressable style={styles.remove} onPress={() => remove(a.id, a.name)} accessibilityRole="button" accessibilityLabel={t('Remover {0}', a.name)}>
             <Text style={styles.size}>✕</Text>
           </Pressable>
         </View>
       ))}
       {busy ? <ActivityIndicator color={colors.primary} /> : null}
       <View style={styles.row}>
-        {([['photo', '+ Foto'], ['file', '+ Arquivo']] as const).map(([from, label]) => (
+        {([['photo', t('+ Foto')], ['file', t('+ Arquivo')]] as const).map(([from, label]) => (
           <Pressable key={from} style={styles.add} onPress={() => add(from)} disabled={busy} accessibilityRole="button">
             <Text style={styles.link}>{label}</Text>
           </Pressable>

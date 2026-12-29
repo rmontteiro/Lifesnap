@@ -5,21 +5,22 @@ import { colors, memberColor } from '../ui/theme';
 import { expiryLabel } from './familyMessages';
 import type { FamilyState } from './familyStore';
 import { can } from './roles';
+import { t } from '../i18n';
 
 export const MAX_COMMENT_CHARS = 500;
 
 const ACTIONS: Record<FamilyChange['action'], string> = {
-  shared: 'compartilhou',
-  edited: 'editou',
-  rescheduled: 'reagendou',
-  done: 'marcou como feito',
-  undone: 'desmarcou como feito',
+  shared: t('compartilhou'),
+  edited: t('editou'),
+  rescheduled: t('reagendou'),
+  done: t('marcou como feito'),
+  undone: t('desmarcou como feito'),
 };
 
 const ANSWERS: Array<{ value: ParticipantResponse; label: string; said: string }> = [
-  { value: 'yes', label: 'Sim', said: 'vai' },
-  { value: 'no', label: 'Não', said: 'não vai' },
-  { value: 'maybe', label: 'Talvez', said: 'talvez' },
+  { value: 'yes', label: t('Sim'), said: t('vai') },
+  { value: 'no', label: t('Não'), said: t('não vai') },
+  { value: 'maybe', label: t('Talvez'), said: t('talvez') },
 ];
 
 /** Who was invited and what each one answered; the person invited answers here. */
@@ -33,18 +34,18 @@ export function Invitees({ eventId, participants, family, busy, run }: {
 }) {
   const responses = (eventId && family.activity?.[eventId]?.responses) || {};
   const nameOf = (uid: string) =>
-    uid === family.uid ? 'Você' : family.info?.members.find((m) => m.uid === uid)?.displayName ?? 'Alguém que saiu da família';
+    uid === family.uid ? t('Você') : family.info?.members.find((m) => m.uid === uid)?.displayName ?? t('Alguém que saiu da família');
   const mine = responses[family.uid];
 
   return (
     <View>
-      <Text style={styles.section}>Convidados</Text>
+      <Text style={styles.section}>{t('Convidados')}</Text>
       {participants.map((uid) => (
-        <Text key={uid} style={styles.history}>{`${nameOf(uid)}: ${ANSWERS.find((a) => a.value === responses[uid])?.said ?? 'sem resposta'}`}</Text>
+        <Text key={uid} style={styles.history}>{`${nameOf(uid)}: ${ANSWERS.find((a) => a.value === responses[uid])?.said ?? t('sem resposta')}`}</Text>
       ))}
       {eventId && participants.includes(family.uid) ? (
         <>
-          <Text style={styles.hint}>Você vai?</Text>
+          <Text style={styles.hint}>{t('Você vai?')}</Text>
           <View style={styles.answers}>
             {ANSWERS.map((a) => (
               <Pressable
@@ -77,7 +78,7 @@ export function FamilyActivity({ eventId, family, busy, run }: {
   const { comments = [], history = [] } = family.activity?.[eventId] ?? {};
   const role = family.info?.role;
   const nameOf = (uid: string) =>
-    uid === family.uid ? 'Você' : family.info?.members.find((m) => m.uid === uid)?.displayName ?? 'Alguém que saiu da família';
+    uid === family.uid ? t('Você') : family.info?.members.find((m) => m.uid === uid)?.displayName ?? t('Alguém que saiu da família');
 
   const send = async () => {
     if (await run(() => api.addFamilyComment(eventId, text.trim()))) setText('');
@@ -85,8 +86,8 @@ export function FamilyActivity({ eventId, family, busy, run }: {
 
   return (
     <View>
-      <Text style={styles.section}>Comentários da família</Text>
-      {comments.length === 0 ? <Text style={styles.hint}>Nenhum comentário ainda.</Text> : null}
+      <Text style={styles.section}>{t('Comentários da família')}</Text>
+      {comments.length === 0 ? <Text style={styles.hint}>{t('Nenhum comentário ainda.')}</Text> : null}
       {comments.map((c) => (
         <View key={c.id} style={[styles.comment, { borderLeftColor: memberColor(c.uid) }]}>
           <Text style={styles.meta}>{`${nameOf(c.uid)} · ${expiryLabel(c.at)}`}</Text>
@@ -97,9 +98,9 @@ export function FamilyActivity({ eventId, family, busy, run }: {
               onPress={() => run(() => api.deleteFamilyComment(eventId, c.id))}
               disabled={busy}
               accessibilityRole="button"
-              accessibilityLabel={`Apagar comentário de ${nameOf(c.uid)}`}
+              accessibilityLabel={t('Apagar comentário de {0}', nameOf(c.uid))}
             >
-              <Text style={styles.linkText}>Apagar</Text>
+              <Text style={styles.linkText}>{t('Apagar')}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -110,9 +111,9 @@ export function FamilyActivity({ eventId, family, busy, run }: {
             style={styles.input}
             value={text}
             onChangeText={setText}
-            placeholder="Escreva para a família"
+            placeholder={t('Escreva para a família')}
             placeholderTextColor={colors.placeholder}
-            accessibilityLabel="Comentário para a família"
+            accessibilityLabel={t('Comentário para a família')}
             maxLength={MAX_COMMENT_CHARS}
             multiline
           />
@@ -121,14 +122,14 @@ export function FamilyActivity({ eventId, family, busy, run }: {
             onPress={send}
             disabled={busy || !text.trim()}
             accessibilityRole="button"
-            accessibilityLabel="Enviar comentário"
+            accessibilityLabel={t('Enviar comentário')}
           >
-            <Text style={styles.sendText}>Enviar</Text>
+            <Text style={styles.sendText}>{t('Enviar')}</Text>
           </Pressable>
         </View>
       ) : null}
 
-      {history.length > 0 ? <Text style={styles.section}>Histórico</Text> : null}
+      {history.length > 0 ? <Text style={styles.section}>{t('Histórico')}</Text> : null}
       {[...history].reverse().map((h, i) => (
         <Text key={`${h.at}-${i}`} style={styles.history}>{`${expiryLabel(h.at)} · ${nameOf(h.uid)} ${ACTIONS[h.action] ?? 'alterou'}`}</Text>
       ))}

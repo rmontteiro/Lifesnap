@@ -2,12 +2,13 @@ import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../ui/theme';
+import { t } from '../i18n';
 
 const FIELDS: Array<[string, string]> = [
-  ['Título', 'Reunião de pais'],
-  ['Data', 'Quinta-feira, 15 de abril'],
-  ['Hora', '19:00'],
-  ['Local', 'Escola, sala 3'],
+  [t('Título'), t('Reunião de pais')],
+  [t('Data'), t('Quinta-feira, 15 de abril')],
+  [t('Hora'), '19:00'],
+  [t('Local'), t('Escola, sala 3')],
 ];
 
 /** A made-up school note and what the AI reads from it. Nothing is sent or saved. */
@@ -15,22 +16,22 @@ export default function ExampleScreen({ navigation }: any) {
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
       <ScrollView contentContainerStyle={{ padding: 16 }}>
-        <Text style={styles.label}>O bilhete</Text>
+        <Text style={styles.label}>{t('O bilhete')}</Text>
         <View style={styles.paper}>
           <Text style={styles.paperText}>
-            Senhores pais, a reunião do 3º ano será na quinta-feira, 15 de abril, às 19h, na sala 3. Contamos com a sua presença.
+            {t('Senhores pais, a reunião do 3º ano será na quinta-feira, 15 de abril, às 19h, na sala 3. Contamos com a sua presença.')}
           </Text>
         </View>
-        <Text style={styles.label}>O que a IA lê</Text>
+        <Text style={styles.label}>{t('O que a IA lê')}</Text>
         {FIELDS.map(([name, value]) => (
           <View key={name} style={styles.field}>
             <Text style={styles.fieldName}>{name}</Text>
             <Text style={styles.fieldValue}>{value}</Text>
           </View>
         ))}
-        <Text style={styles.note}>Você confere, corrige o que quiser e só então salva. Este é um exemplo, nada foi salvo.</Text>
+        <Text style={styles.note}>{t('Você confere, corrige o que quiser e só então salva. Este é um exemplo, nada foi salvo.')}</Text>
         <Pressable style={styles.button} onPress={() => navigation.goBack()} accessibilityRole="button">
-          <Text style={styles.buttonText}>Voltar e fotografar o meu</Text>
+          <Text style={styles.buttonText}>{t('Voltar e fotografar o meu')}</Text>
         </Pressable>
       </ScrollView>
     </SafeAreaView>
