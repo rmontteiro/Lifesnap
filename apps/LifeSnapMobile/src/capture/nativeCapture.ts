@@ -18,7 +18,7 @@ const PHOTO_OPTIONS = { mediaType: 'photo' as const, includeBase64: true, maxWid
 
 function fromImagePicker(result: ImagePickerResponse): RecordForAnalysis | null {
   if (result.didCancel) return null;
-  if (result.errorCode === 'permission') throw new CaptureError(t('Permita o acesso à câmera nas configurações do Android.'));
+  if (result.errorCode === 'permission') throw new CaptureError(t('Permita o acesso à câmera nas configurações do celular.'));
   if (result.errorCode === 'camera_unavailable') throw new CaptureError(t('Câmera indisponível neste aparelho.'));
   if (result.errorCode) throw new CaptureError(result.errorMessage ?? t('Não foi possível abrir a câmera.'));
   const asset = result.assets?.[0];

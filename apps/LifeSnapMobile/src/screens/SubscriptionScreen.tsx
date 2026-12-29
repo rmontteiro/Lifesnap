@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ErrorCode,
@@ -100,6 +100,8 @@ function SubscriptionScreenContent({ navigation }: any) {
     });
     (async () => {
       try {
+        // The server only checks Google Play purchases, so nothing is sold on the iPhone yet.
+        if (Platform.OS === 'ios') throw new Error('no store');
         await initConnection();
         const subs = await fetchProducts({ skus: SKUS_FOR_SALE, type: 'subs' });
         const oneTime = await fetchProducts({ skus: CREDIT_SKUS, type: 'in-app' }).catch(() => []);
@@ -118,7 +120,7 @@ function SubscriptionScreenContent({ navigation }: any) {
       mounted = false;
       updated.remove();
       failed.remove();
-      endConnection();
+      if (Platform.OS !== 'ios') endConnection();
     };
   }, [loadStatus, verifyPurchases]);
 
@@ -204,6 +206,7 @@ function SubscriptionScreenContent({ navigation }: any) {
 
             {!active ? (
               <>
+                {Platform.OS === 'ios' ? <Text style={styles.cardMeta}>{t('Os planos ainda não estão à venda no iPhone.')}</Text> : null}
                 <Text style={styles.section}>{t('Escolha um plano')}</Text>
                 <Text style={styles.sectionNote}>
                   {t('Agenda, lembretes, registros à mão e 5 leituras da IA por mês são grátis. O que muda entre os planos é quantas leituras a IA faz por mês.')}
@@ -263,10 +266,12 @@ function SubscriptionScreenContent({ navigation }: any) {
             ) : null}
 
             {busy ? <ActivityIndicator color={colors.primary} style={{ marginVertical: 12 }} /> : null}
-            {!storeReady ? <Text style={styles.cardMeta}>{t('A Google Play não está disponível neste aparelho.')}</Text> : null}
-            <Pressable accessibilityRole="button" disabled={!canBuy} style={[styles.secondary, { marginTop: 16 }]} onPress={onRestore}>
-              <Text style={styles.secondaryText}>{t('Restaurar compras')}</Text>
-            </Pressable>
+            {!storeReady && Platform.OS === 'android' ? <Text style={styles.cardMeta}>{t('A Google Play não está disponível neste aparelho.')}</Text> : null}
+            {Platform.OS === 'android' ? (
+              <Pressable accessibilityRole="button" disabled={!canBuy} style={[styles.secondary, { marginTop: 16 }]} onPress={onRestore}>
+                <Text style={styles.secondaryText}>{t('Restaurar compras')}</Text>
+              </Pressable>
+            ) : null}
             {!active ? (
               showCode || plans.length === 0 ? (
                 <View style={styles.codeBox}>
@@ -296,9 +301,11 @@ function SubscriptionScreenContent({ navigation }: any) {
                 </Pressable>
               )
             ) : null}
-            <Text style={styles.fine}>
-              {t('Os planos renovam automaticamente pela Google Play e as análises do mês recomeçam no dia 1º. Cancele quando quiser em Play Store › Pagamentos e assinaturas.')}
-            </Text>
+            {Platform.OS === 'android' ? (
+              <Text style={styles.fine}>
+                {t('Os planos renovam automaticamente pela Google Play e as análises do mês recomeçam no dia 1º. Cancele quando quiser em Play Store › Pagamentos e assinaturas.')}
+              </Text>
+            ) : null}
           </>
         )}
       </ScrollView>

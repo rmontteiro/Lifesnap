@@ -1,7 +1,7 @@
 import { UsageQuestion } from '../ui/UsageQuestion';
 import { copyBarcode } from '../share/copyBarcode';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View, Platform } from 'react-native';
 import { addDays, dayLabel, formatAmount, toDateIso, type AgendaEvent } from '../agenda/agendaLogic';
 import { CaptureError } from '../capture/recordPayload';
 import { takePhoto } from '../capture/nativeCapture';
@@ -111,7 +111,7 @@ export default function SummaryScreen({ navigation, reloadKey }: { navigation?: 
           <Start title={t('Fotografar um papel')} text={t('Bilhete da escola, conta, receita')} onPress={photograph} primary />
           <Start title={t('Gravar um recado')} text={t('Fale e a IA monta o compromisso')} onPress={() => navigation?.navigate?.('Capture', { mode: 'audio' })} />
           <Start title={t('Escrever à mão')} text={t('Sem IA, sem limite')} onPress={() => navigation?.navigate?.('Review', { did: `rec-${Date.now()}`, manual: true })} />
-          <Text style={styles.hint}>{t('Recebeu pelo WhatsApp? Toque em Compartilhar na foto, no PDF ou na mensagem e escolha o LifeSnap.')}</Text>
+          {Platform.OS === 'android' ? <Text style={styles.hint}>{t('Recebeu pelo WhatsApp? Toque em Compartilhar na foto, no PDF ou na mensagem e escolha o LifeSnap.')}</Text> : null}
         </>
       ) : (
         <>

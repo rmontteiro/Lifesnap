@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import * as IAP from 'react-native-iap';
+import { Platform } from 'react-native';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
@@ -19,6 +20,11 @@ const product = {
   id: 'lifesnap_pleno', platform: 'android', type: 'subs', title: 'LifeSnap Premium', displayPrice: 'R$ 29,90',
   subscriptionOffers: [{ id: 'monthly', basePlanIdAndroid: 'monthly', offerTokenAndroid: 'base-token', displayPrice: 'R$ 29,90' }],
 };
+
+// Buying is through Google Play (the last test is the iPhone's screen).
+beforeEach(() => {
+  (Platform as { OS: string }).OS = 'android';
+});
 
 const texts = (r: ReactTestRenderer.ReactTestRenderer) =>
   r.root.findAll(n => typeof n.props.children === 'string' || Array.isArray(n.props.children))
@@ -104,4 +110,13 @@ test('with no plan for sale yet, the access code field is already open', async (
   expect(texts(r)).toContain('Os planos ainda não estão à venda');
   expect(r.root.findAll(n => n.props.accessibilityLabel === 'Código de acesso' && typeof n.props.onChangeText === 'function').length).toBeGreaterThan(0);
   await act(async () => { r.unmount(); });
+});
+
+test('the iPhone sells nothing yet and never opens the store', async () => {
+  (Platform as { OS: string }).OS = 'ios';
+  jest.clearAllMocks();
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { r = ReactTestRenderer.create(<SubscriptionScreen />); });
+  expect(texts(r)).toContain('Os planos ainda não estão à venda no iPhone.');
+  expect(IAP.initConnection).not.toHaveBeenCalled();
 });

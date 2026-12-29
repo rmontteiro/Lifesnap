@@ -1,5 +1,6 @@
 // Portuguese (the source text) → [English, Spanish]. Every t('…') in the app needs a line here.
 export const STRINGS: Record<string, readonly [en: string, es: string]> = {
+  'Os planos ainda não estão à venda no iPhone.': ['Plans aren\'t on sale on iPhone yet.', 'Los planes aún no están a la venta en iPhone.'],
   'Dia': ['Day', 'Día'],
   'Semana': ['Week', 'Semana'],
   '15 dias': ['15 days', '15 días'],
@@ -95,7 +96,7 @@ export const STRINGS: Record<string, readonly [en: string, es: string]> = {
   'a cada 3 meses': ['every 3 months', 'cada 3 meses'],
   'a cada 6 meses': ['every 6 months', 'cada 6 meses'],
   'por ano': ['per year', 'por año'],
-  'Permita o acesso à câmera nas configurações do Android.': ['Allow camera access in your phone settings.', 'Permite el acceso a la cámara en los ajustes del teléfono.'],
+  'Permita o acesso à câmera nas configurações do celular.': ['Allow camera access in your phone settings.', 'Permite el acceso a la cámara en los ajustes del teléfono.'],
   'Câmera indisponível neste aparelho.': ['Camera not available on this device.', 'Cámara no disponible en este dispositivo.'],
   'Não foi possível abrir a câmera.': ['Couldn\'t open the camera.', 'No se pudo abrir la cámara.'],
   'Gravar áudio': ['Record audio', 'Grabar audio'],

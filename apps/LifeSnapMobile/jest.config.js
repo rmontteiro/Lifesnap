@@ -1,5 +1,8 @@
 const path = require('path');
 
+// The tests run as an iPhone (React Native's default): Google sign-in needs its client id there.
+process.env.GOOGLE_IOS_CLIENT_ID ??= 'test.apps.googleusercontent.com';
+
 module.exports = {
   preset: '@react-native/jest-preset',
   // With an empty cache (CI runs with --ci and no cache), the first test that renders a screen also
