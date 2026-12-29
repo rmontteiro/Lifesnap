@@ -17,6 +17,9 @@ export function AiConsent(props: { onAgree: () => void; onManual: () => void }) 
         <Text style={styles.text}>
           Nosso servidor não guarda o conteúdo. O Google informa que o mantém por 55 dias, só para detectar uso indevido.
         </Text>
+        <Text style={styles.text}>
+          Para contar as leituras grátis, o servidor também recebe um código embaralhado do seu celular.
+        </Text>
         <Text style={styles.highlight}>
           O conteúdo pode incluir dados de saúde, como uma receita ou consulta, e dados de crianças ou adolescentes. Ao
           concordar, você autoriza o envio desses dados e confirma que é responsável pelas crianças e adolescentes citados.
@@ -46,9 +49,9 @@ const styles = StyleSheet.create({
     color: colors.text, fontSize: 15, lineHeight: 22, marginBottom: 12, padding: 14, borderRadius: 12,
     borderWidth: 1, borderColor: colors.warn, backgroundColor: colors.surface,
   },
-  link: { color: '#8f9bff', fontSize: 15, paddingVertical: 8 },
+  link: { color: colors.link, fontSize: 15, paddingVertical: 8 },
   primary: { backgroundColor: colors.primary, borderRadius: 12, minHeight: 50, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
-  primaryText: { color: '#fff', fontWeight: '700', fontSize: 16 },
+  primaryText: { color: colors.onPrimary, fontWeight: '700', fontSize: 16 },
   secondary: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, minHeight: 50, alignItems: 'center', justifyContent: 'center', marginTop: 10 },
   secondaryText: { color: colors.textSoft, fontWeight: '600', fontSize: 16 },
 });

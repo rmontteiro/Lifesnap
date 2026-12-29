@@ -8,10 +8,12 @@ import { myBusyBlocks, syncFamily } from '../family/familySync';
 import { ROLES, can, canChangeRole, canRemove, grantableRoles, type FamilyRole } from '../family/roles';
 import { getFirebaseAuth } from '../firebase';
 import { Sheet } from '../ui/Sheet';
+import { useGoogleAccount } from '../auth/session';
+import { AccountGate } from '../ui/AccountGate';
 import { colors, memberColor } from '../ui/theme';
 
 /** Family panel: join with a code, see who is in it and, for who manages, invite, choose roles and remove people. */
-export default function FamilyScreen({ navigation }: { navigation?: any }) {
+function FamilyScreenContent({ navigation }: { navigation?: any }) {
   const [state, setState] = useState<FamilyState | null>(null);
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
@@ -289,6 +291,14 @@ function TextAction({ label, hint, onPress, disabled, danger }: { label: string;
   );
 }
 
+export default function FamilyScreen(props: any) {
+  const signedIn = useGoogleAccount();
+  if (!signedIn) {
+    return <AccountGate title="Família" text="Com a sua conta Google você convida quem mora com você e divide os compromissos. Os registros deste celular continuam aqui." navigation={props.navigation} />;
+  }
+  return <FamilyScreenContent {...props} />;
+}
+
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   h1: { color: colors.text, fontSize: 24, fontWeight: '800' },
@@ -297,19 +307,19 @@ const styles = StyleSheet.create({
   card: { backgroundColor: colors.surface, borderRadius: 14, padding: 14, marginBottom: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   avatar: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: '#151930', fontWeight: '800', fontSize: 16 },
+  avatarText: { color: colors.onCategory, fontWeight: '800', fontSize: 16 },
   cardTitle: { color: colors.text, fontWeight: '700', fontSize: 16 },
   cardMeta: { color: colors.textMuted, marginTop: 4, fontSize: 13, lineHeight: 18 },
   code: { color: colors.text, fontSize: 26, fontWeight: '800', letterSpacing: 2, textAlign: 'center', marginVertical: 12 },
   input: { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, borderRadius: 12, minHeight: 48, color: colors.text, paddingHorizontal: 12, fontSize: 18, letterSpacing: 1, marginTop: 10, marginBottom: 6 },
   primary: { backgroundColor: colors.primary, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
-  primaryText: { color: colors.text, fontWeight: '700', fontSize: 16 },
+  primaryText: { color: colors.onPrimary, fontWeight: '700', fontSize: 16 },
   disabled: { opacity: 0.5 },
   section: { color: colors.textSoft, fontWeight: '700', marginTop: 8, marginBottom: 8 },
   chevron: { color: colors.textMuted, fontSize: 24 },
   role: { borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 8, minHeight: 48 },
   roleCurrent: { borderColor: colors.link },
-  dangerLabel: { color: '#ff8a80' },
+  dangerLabel: { color: colors.dangerText },
   textAction: { minHeight: 44, minWidth: 44, justifyContent: 'center', paddingHorizontal: 6 },
   textActionLabel: { color: colors.link, fontWeight: '700' },
 });

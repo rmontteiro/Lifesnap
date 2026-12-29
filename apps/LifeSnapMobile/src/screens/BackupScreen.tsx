@@ -6,6 +6,9 @@ import { DRIVE_ROOT_FOLDER } from '../drive/pathUtils';
 import { listLocalRecords } from '../records/localRecords';
 import { rescheduleReminders } from '../reminders/reminders';
 import { refreshWidget } from '../widget/widgetTask';
+import { useGoogleAccount } from '../auth/session';
+import { AccountGate } from '../ui/AccountGate';
+import { colors } from '../ui/theme';
 
 type Status = 'loading' | 'off' | 'on';
 
@@ -19,7 +22,7 @@ function failureMessage(r: BackupResult): string {
   return `${r.failed} registro(s) não foram enviados. ${r.error ?? 'Tente de novo.'}`;
 }
 
-export default function BackupScreen() {
+function BackupScreenContent() {
   const insets = useSafeAreaInsets();
   const [status, setStatus] = useState<Status>('loading');
   const [email, setEmail] = useState<string | undefined>();
@@ -92,11 +95,11 @@ export default function BackupScreen() {
         o resto do seu Drive continua privado.
       </Text>
 
-      {status === 'loading' ? <ActivityIndicator color="#5261f5" /> : null}
+      {status === 'loading' ? <ActivityIndicator color={colors.primary} /> : null}
 
       {status === 'off' ? (
         <Pressable onPress={enable} disabled={busy} style={[styles.button, busy && styles.disabled]} accessibilityRole="button">
-          {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Ligar backup no Drive</Text>}
+          {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.buttonText}>Ligar backup no Drive</Text>}
         </Pressable>
       ) : null}
 
@@ -110,7 +113,7 @@ export default function BackupScreen() {
             </Text>
           </View>
           <Pressable onPress={backup} disabled={busy} style={[styles.button, busy && styles.disabled]} accessibilityRole="button">
-            {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Fazer backup agora</Text>}
+            {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.buttonText}>Fazer backup agora</Text>}
           </Pressable>
           <Pressable onPress={restore} disabled={busy} style={styles.secondaryButton} accessibilityRole="button">
             <Text style={styles.secondaryText}>Restaurar do Drive</Text>
@@ -127,18 +130,26 @@ export default function BackupScreen() {
   );
 }
 
+export default function BackupScreen(props: any) {
+  const signedIn = useGoogleAccount();
+  if (!signedIn) {
+    return <AccountGate title="Cópia no Google Drive" text="Entre com a sua conta Google para guardar uma cópia dos registros no seu Drive." navigation={props.navigation} />;
+  }
+  return <BackupScreenContent {...props} />;
+}
+
 const styles = StyleSheet.create({
   container: { flex: 1, padding: 16 },
-  title: { color: '#fff', fontSize: 22, fontWeight: '700' },
-  subtitle: { color: '#9aa3c7', fontSize: 13, lineHeight: 19 },
-  card: { backgroundColor: '#151930', borderRadius: 12, padding: 14, gap: 4 },
-  label: { color: '#9aa3c7', fontSize: 12 },
-  value: { color: '#fff', fontSize: 15, fontWeight: '600' },
-  button: { backgroundColor: '#5261f5', borderRadius: 12, padding: 14, alignItems: 'center' },
+  title: { color: colors.text, fontSize: 22, fontWeight: '700' },
+  subtitle: { color: colors.textMuted, fontSize: 13, lineHeight: 19 },
+  card: { backgroundColor: colors.surface, borderRadius: 12, padding: 14, gap: 4 },
+  label: { color: colors.textMuted, fontSize: 12 },
+  value: { color: colors.text, fontSize: 15, fontWeight: '600' },
+  button: { backgroundColor: colors.primary, borderRadius: 12, padding: 14, alignItems: 'center' },
   disabled: { opacity: 0.6 },
-  buttonText: { color: '#fff', fontWeight: '700', fontSize: 15 },
-  secondaryButton: { borderWidth: 1, borderColor: '#2d355c', borderRadius: 12, padding: 12, alignItems: 'center' },
-  secondaryText: { color: '#cdd5f5', fontWeight: '600' },
-  hint: { color: '#9aa3c7', fontSize: 12, lineHeight: 18 },
-  message: { color: '#ffd166', fontSize: 13 },
+  buttonText: { color: colors.onPrimary, fontWeight: '700', fontSize: 15 },
+  secondaryButton: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 12, alignItems: 'center' },
+  secondaryText: { color: colors.textSoft, fontWeight: '600' },
+  hint: { color: colors.textMuted, fontSize: 12, lineHeight: 18 },
+  message: { color: colors.warn, fontSize: 13 },
 });

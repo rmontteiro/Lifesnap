@@ -1,6 +1,6 @@
 import type { ExtractionV1 } from '@lifesnap/shared';
 import type { DemoMember, RecordForAnalysis } from '../api';
-import { isSubscriptionRequired } from '../serverErrors';
+import { AccountNeededError, isSubscriptionRequired } from '../serverErrors';
 import { serverLimitMessage } from '../capture/recordPayload';
 
 /**
@@ -29,16 +29,18 @@ export function manualExtraction(record?: RecordForAnalysis): ExtractionV1 {
 }
 
 export type AiUnavailable = {
-  reason: 'subscription' | 'limit' | 'offline';
+  reason: 'subscription' | 'limit' | 'offline' | 'free-limit' | 'account';
   message: string;
   /** The person can solve it in the subscription screen (plan, access code or extra analyses). */
   seePlans?: boolean;
   /** Sending the same record again can work (a file over the limits never will). */
   canRetry?: boolean;
+  /** Signing in with Google solves it. */
+  signIn?: boolean;
 };
 
 /** Refusals about the plan, not about the file. */
-const PLAN_LIMITS = ['monthly-limit', 'family-full'];
+const PLAN_LIMITS = ['monthly-limit', 'family-full', 'free-unavailable'];
 
 /** Explains, in the person's words, why the AI did not fill the fields. */
 export function aiUnavailable(error: unknown): AiUnavailable {
@@ -46,6 +48,18 @@ export function aiUnavailable(error: unknown): AiUnavailable {
     return {
       reason: 'subscription',
       message: 'A IA não leu este registro porque sua conta está sem plano ativo. Ative um plano ou um código de acesso, ou preencha os campos abaixo.',
+      seePlans: true,
+      canRetry: true,
+    };
+  }
+  if (error instanceof AccountNeededError) {
+    return { reason: 'account', message: `${error.message} Ou preencha os campos abaixo.`, signIn: true, canRetry: true };
+  }
+  const details = (error as { details?: { reason?: string } } | null)?.details;
+  if (details?.reason === 'free-limit') {
+    return {
+      reason: 'free-limit',
+      message: `${serverLimitMessage(error)} Preencher à mão, a agenda e os avisos continuam grátis.`,
       seePlans: true,
       canRetry: true,
     };

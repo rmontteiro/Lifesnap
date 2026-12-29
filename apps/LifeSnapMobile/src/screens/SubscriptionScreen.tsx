@@ -28,6 +28,8 @@ import {
   type CreditPackOption,
   type PlanOption,
 } from '../billing/playBilling';
+import { useGoogleAccount } from '../auth/session';
+import { AccountGate } from '../ui/AccountGate';
 import { colors } from '../ui/theme';
 
 /**
@@ -35,7 +37,7 @@ import { colors } from '../ui/theme';
  * token to the server (verifyPlaySubscription), which checks it with Google and grants access
  * to the AI. The phone never decides on its own that the user is subscribed.
  */
-export default function SubscriptionScreen({ navigation }: any) {
+function SubscriptionScreenContent({ navigation }: any) {
   const [status, setStatus] = useState<SubscriptionStatus | null>(null);
   const [plans, setPlans] = useState<PlanOption[]>([]);
   const [packs, setPacks] = useState<CreditPackOption[]>([]);
@@ -181,7 +183,7 @@ export default function SubscriptionScreen({ navigation }: any) {
           Seus registros continuam guardados no seu celular.
         </Text>
         {loading ? (
-          <ActivityIndicator color="#5261f5" style={{ marginTop: 24 }} />
+          <ActivityIndicator color={colors.primary} style={{ marginTop: 24 }} />
         ) : (
           <>
             <View style={styles.card}>
@@ -192,6 +194,11 @@ export default function SubscriptionScreen({ navigation }: any) {
                 </Text>
               ) : null}
               {credits > 0 ? <Text style={styles.cardMeta}>{credits} análise(s) avulsa(s) disponível(is)</Text> : null}
+              {!active && status?.freeLimit ? (
+                <Text style={styles.cardMeta}>
+                  {Math.max(0, status.freeLimit - (status.freeUsed ?? 0))} de {status.freeLimit} leituras grátis restantes este mês
+                </Text>
+              ) : null}
               {expiry ? <Text style={styles.cardMeta}>{active ? 'Renova ou vence em' : 'Venceu em'} {expiry}</Text> : null}
             </View>
 
@@ -199,7 +206,7 @@ export default function SubscriptionScreen({ navigation }: any) {
               <>
                 <Text style={styles.section}>Escolha um plano</Text>
                 <Text style={styles.sectionNote}>
-                  Agenda, lembretes e registros à mão são grátis. O que muda entre os planos é quantas leituras a IA faz por mês.
+                  Agenda, lembretes, registros à mão e 5 leituras da IA por mês são grátis. O que muda entre os planos é quantas leituras a IA faz por mês.
                 </Text>
                 {plans.map(plan => (
                   <Pressable
@@ -255,7 +262,7 @@ export default function SubscriptionScreen({ navigation }: any) {
               </>
             ) : null}
 
-            {busy ? <ActivityIndicator color="#5261f5" style={{ marginVertical: 12 }} /> : null}
+            {busy ? <ActivityIndicator color={colors.primary} style={{ marginVertical: 12 }} /> : null}
             {!storeReady ? <Text style={styles.cardMeta}>A Google Play não está disponível neste aparelho.</Text> : null}
             <Pressable accessibilityRole="button" disabled={!canBuy} style={[styles.secondary, { marginTop: 16 }]} onPress={onRestore}>
               <Text style={styles.secondaryText}>Restaurar compras</Text>
@@ -300,36 +307,44 @@ export default function SubscriptionScreen({ navigation }: any) {
   );
 }
 
+export default function SubscriptionScreen(props: any) {
+  const signedIn = useGoogleAccount();
+  if (!signedIn) {
+    return <AccountGate title="Planos LifeSnap" text="Para assinar é preciso uma conta Google, assim o plano não se perde se você trocar de celular." navigation={props.navigation} />;
+  }
+  return <SubscriptionScreenContent {...props} />;
+}
+
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#0f1220' },
-  h1: { color: '#fff', fontSize: 24, fontWeight: '700', marginBottom: 8 },
-  note: { color: '#aab1d6', fontSize: 15, lineHeight: 22, marginBottom: 16 },
-  card: { backgroundColor: '#151930', borderColor: '#2d355c', borderWidth: 1, borderRadius: 12, padding: 16, marginBottom: 16 },
-  cardTitle: { color: '#fff', fontSize: 17, fontWeight: '600' },
-  cardMeta: { color: '#aab1d6', fontSize: 14, marginTop: 4 },
-  button: { backgroundColor: '#5261f5', borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  secondary: { borderColor: '#2d355c', borderWidth: 1, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  secondaryText: { color: '#fff', fontSize: 16 },
+  safe: { flex: 1, backgroundColor: colors.background },
+  h1: { color: colors.text, fontSize: 24, fontWeight: '700', marginBottom: 8 },
+  note: { color: colors.textMuted, fontSize: 15, lineHeight: 22, marginBottom: 16 },
+  card: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 16, marginBottom: 16 },
+  cardTitle: { color: colors.text, fontSize: 17, fontWeight: '600' },
+  cardMeta: { color: colors.textMuted, fontSize: 14, marginTop: 4 },
+  button: { backgroundColor: colors.primary, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
+  buttonText: { color: colors.onPrimary, fontSize: 16, fontWeight: '700' },
+  secondary: { borderColor: colors.border, borderWidth: 1, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  secondaryText: { color: colors.text, fontSize: 16 },
   disabled: { opacity: 0.5 },
   codeBox: { marginTop: 12 },
-  input: { borderColor: '#2d355c', borderWidth: 1, borderRadius: 12, minHeight: 48, color: '#fff', paddingHorizontal: 12, fontSize: 16, marginBottom: 12 },
+  input: { borderColor: colors.border, borderWidth: 1, borderRadius: 12, minHeight: 48, color: colors.text, paddingHorizontal: 12, fontSize: 16, marginBottom: 12 },
   link: { minHeight: 44, justifyContent: 'center', alignItems: 'center', marginTop: 8 },
-  linkText: { color: '#aab1d6', fontSize: 15, textDecorationLine: 'underline' },
-  fine: { color: '#9aa0b4', fontSize: 13, lineHeight: 18, marginTop: 16 },
-  section: { color: '#fff', fontSize: 17, fontWeight: '700', marginTop: 8, marginBottom: 8 },
-  sectionNote: { color: '#aab1d6', fontSize: 14, lineHeight: 20, marginBottom: 12 },
-  trial: { color: '#7fe0a8', fontSize: 14, marginTop: 4 },
+  linkText: { color: colors.textMuted, fontSize: 15, textDecorationLine: 'underline' },
+  fine: { color: colors.textMuted, fontSize: 13, lineHeight: 18, marginTop: 16 },
+  section: { color: colors.text, fontSize: 17, fontWeight: '700', marginTop: 8, marginBottom: 8 },
+  sectionNote: { color: colors.textMuted, fontSize: 14, lineHeight: 20, marginBottom: 12 },
+  trial: { color: colors.success, fontSize: 14, marginTop: 4 },
   priceBox: { alignItems: 'flex-end', marginLeft: 12 },
-  period: { color: '#aab1d6', fontSize: 13, marginTop: 2 },
+  period: { color: colors.textMuted, fontSize: 13, marginTop: 2 },
   planCard: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: '#151930', borderColor: '#5261f5', borderWidth: 1,
+    flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderColor: colors.primary, borderWidth: 1,
     borderRadius: 12, padding: 16, marginBottom: 10, minHeight: 64,
   },
-  price: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  price: { color: colors.text, fontSize: 17, fontWeight: '700' },
   packRow: { flexDirection: 'row', gap: 10 },
   pack: {
-    flex: 1, backgroundColor: '#151930', borderColor: '#2d355c', borderWidth: 1, borderRadius: 12, padding: 14,
+    flex: 1, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 14,
     minHeight: 64, alignItems: 'center', justifyContent: 'center',
   },
 });

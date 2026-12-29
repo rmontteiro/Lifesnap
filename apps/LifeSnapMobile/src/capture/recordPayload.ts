@@ -16,6 +16,8 @@ const LIMIT_MESSAGES: Record<string, string> = {
   'audio-too-long': 'O áudio pode ter até 5 minutos. Grave um recado mais curto.',
   'pdf-too-long': 'O PDF pode ter até 10 páginas. Envie só as páginas importantes ou tire fotos delas.',
   'unreadable-file': 'Não conseguimos abrir este arquivo. Se o PDF tiver senha, envie uma foto dele.',
+  'free-limit': 'Suas 5 leituras grátis deste mês acabaram. Elas voltam no dia 1º.',
+  'free-unavailable': 'As leituras grátis estão indisponíveis agora.',
   'monthly-limit': 'As análises do seu plano neste mês acabaram. Compre análises avulsas ou mude de plano.',
   'daily-limit': 'Você atingiu o limite de análises de hoje. Tente novamente amanhã.',
   'family-full': 'A família tem mais pessoas do que o plano cobre. Adicione um membro ao plano.',

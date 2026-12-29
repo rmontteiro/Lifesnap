@@ -60,7 +60,7 @@ const styles = StyleSheet.create({
   cell: { flex: 1, alignItems: 'center', paddingVertical: 2, minHeight: 48 },
   day: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   today: { borderWidth: 1.5, borderColor: colors.primary },
-  selected: { backgroundColor: colors.primary },
+  selected: { backgroundColor: colors.primarySoft },
   dayText: { color: colors.text, fontSize: 15 },
   selectedText: { fontWeight: '800' },
   dots: { flexDirection: 'row', gap: 3, height: 6, marginTop: 2 },

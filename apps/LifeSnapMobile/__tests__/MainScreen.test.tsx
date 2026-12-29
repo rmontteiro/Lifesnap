@@ -25,15 +25,15 @@ const press = async (r: ReactTestRenderer.ReactTestRenderer, label: string) => {
   await act(async () => { await n.props.onPress(); });
 };
 
-test('opens on the agenda, with tabs and a single "+" for every way of adding', async () => {
+test('opens on "Hoje", with tabs and a camera button for every way of adding', async () => {
   let r!: ReactTestRenderer.ReactTestRenderer;
   await act(async () => { r = ReactTestRenderer.create(<MainScreen navigation={{ navigate: jest.fn(), setParams: jest.fn() }} route={{}} />); });
-  expect(texts(r)).toContain('Programação');
-  for (const tab of ['Agenda', 'Resumo', 'Família', 'Mais']) expect(texts(r)).toContain(tab);
+  expect(texts(r)).toContain('Sua agenda começa com um papel.');
+  for (const tab of ['Hoje', 'Agenda', 'Família', 'Mais']) expect(texts(r)).toContain(tab);
   await press(r, 'Novo registro');
   for (const way of ['Foto', 'Áudio', 'Texto', 'Galeria', 'Arquivo', 'Manual']) expect(texts(r)).toContain(way);
-  await press(r, 'Resumo');
-  expect(texts(r)).toContain('Contas a pagar no mês');
+  await press(r, 'Agenda');
+  expect(texts(r)).toContain('Programação');
   await act(async () => { r.unmount(); });
 });
 

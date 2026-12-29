@@ -3,18 +3,32 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { signInAnonymously } from 'firebase/auth';
 import { getFirebaseAuth, usingEmulators } from '../firebase';
+import { syncFamily } from '../family/familySync';
+import { colors } from '../ui/theme';
+import { markWelcomed } from '../welcome';
 import { openPrivacyPolicy } from '../privacy/links';
 import { GoogleSignInError, signInWithGoogle } from '../auth/googleAccount';
 
-export default function SignInScreen() {
+/** The Google account, for who wants to subscribe, share with the family or back up. */
+export default function SignInScreen({ navigation }: any) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+
+  /** Back to what asked for the account; from the first opening, into the app. */
+  const done = async () => {
+    await markWelcomed();
+    syncFamily().catch(() => undefined);
+    const routes = navigation.getState().routes;
+    if (routes[routes.length - 2]?.name === 'Welcome') navigation.reset({ index: 0, routes: [{ name: 'Main' }] });
+    else navigation.goBack();
+  };
 
   const onGoogle = async () => {
     setBusy(true);
     setMessage(null);
     try {
       await signInWithGoogle(getFirebaseAuth());
+      await done();
     } catch (e: any) {
       if (!(e instanceof GoogleSignInError && e.reason === 'cancelled')) {
         setMessage(e instanceof GoogleSignInError ? e.message : 'Não foi possível entrar com o Google. Tente novamente.');
@@ -28,6 +42,7 @@ export default function SignInScreen() {
     setBusy(true);
     try {
       await signInAnonymously(getFirebaseAuth());
+      await done();
     } finally {
       setBusy(false);
     }
@@ -36,11 +51,10 @@ export default function SignInScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.body}>
-        <Text style={styles.title}>LifeSnap</Text>
-        <Text style={styles.motto}>A IA sugere, a pessoa decide.</Text>
+        <Text style={styles.title}>Entrar no LifeSnap</Text>
         <Text style={styles.text}>
-          Entre com sua conta Google para guardar sua assinatura, sua família e o backup dos seus registros no
-          seu Google Drive.
+          Com a conta Google você assina um plano, divide a agenda com a família e guarda uma cópia dos registros no seu
+          Google Drive. Os registros que já estão no celular continuam aqui.
         </Text>
         <Pressable
           style={[styles.button, busy && styles.disabled]}
@@ -48,7 +62,7 @@ export default function SignInScreen() {
           disabled={busy}
           accessibilityRole="button"
         >
-          {busy ? <ActivityIndicator color="#0f1220" /> : <Text style={styles.buttonText}>Entrar com o Google</Text>}
+          {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.buttonText}>Entrar com o Google</Text>}
         </Pressable>
         {message ? <Text style={styles.error}>{message}</Text> : null}
         <Text style={styles.small}>
@@ -68,21 +82,14 @@ export default function SignInScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#0f1220' },
+  safe: { flex: 1, backgroundColor: colors.background },
   body: { flex: 1, justifyContent: 'center', paddingHorizontal: 28 },
-  title: { color: '#fff', fontSize: 34, fontWeight: '800' },
-  motto: { color: '#9aa0b4', fontSize: 15, marginTop: 4 },
-  text: { color: '#d6d9e6', fontSize: 15, lineHeight: 22, marginTop: 28 },
-  button: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginTop: 24,
-  },
+  title: { color: colors.text, fontSize: 28, fontWeight: '800' },
+  text: { color: colors.textSoft, fontSize: 15, lineHeight: 22, marginTop: 16 },
+  button: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 24 },
   disabled: { opacity: 0.6 },
-  buttonText: { color: '#0f1220', fontWeight: '700', fontSize: 16 },
-  error: { color: '#ff8a8a', marginTop: 12 },
-  small: { color: '#9aa0b4', fontSize: 12, marginTop: 24 },
-  link: { color: '#8f9bff', marginTop: 16 },
+  buttonText: { color: colors.onPrimary, fontWeight: '700', fontSize: 16 },
+  error: { color: colors.dangerText, marginTop: 12 },
+  small: { color: colors.textMuted, fontSize: 12, marginTop: 24 },
+  link: { color: colors.link, marginTop: 16 },
 });

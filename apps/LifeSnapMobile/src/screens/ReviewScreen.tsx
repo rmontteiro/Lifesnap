@@ -8,7 +8,8 @@ import { eventFromRecord, getAnyRecord, isShared, readFamilyState, sharesAvailab
 import { syncFamilyIfMember } from '../family/familySync';
 import { can } from '../family/roles';
 import { recordsChanged } from '../sync/recordsChanged';
-import { ensureSignedIn, getFirebaseAuth } from '../firebase';
+import { getFirebaseAuth } from '../firebase';
+import { currentUid, hasGoogleAccount } from '../auth/session';
 import { AiConsent } from '../privacy/AiConsent';
 import { giveAiConsent, hasAiConsent } from '../privacy/consent';
 import { api, type DemoMember, type RecordForAnalysis } from '../api';
@@ -23,6 +24,7 @@ import { RepeatField } from '../ui/RepeatField';
 import { boldSelection, listLine } from '../ui/formatting';
 import { createMeetRoom } from '../meet/createMeetRoom';
 import { FindTime, type Picked } from '../ui/FindTime';
+import { OriginalRecord } from '../ui/OriginalRecord';
 import { ScheduleEditor, type Doubtful } from '../ui/ScheduleFields';
 import { EVENT_COLORS, categoryColor, colors, memberColor } from '../ui/theme';
 import { listAllRecords } from '../family/familyStore';
@@ -143,8 +145,7 @@ export default function ReviewScreen({ route, navigation }: any) {
   useEffect(() => {
     if (!needsAi) return undefined;
     let cancelled = false;
-    ensureSignedIn()
-      .then(hasAiConsent)
+    hasAiConsent(currentUid())
       .catch(() => false)
       .then((ok) => {
         if (!cancelled) setAiChoice(ok ? 'ai' : 'ask');
@@ -156,7 +157,7 @@ export default function ReviewScreen({ route, navigation }: any) {
 
   const onAgree = async () => {
     try {
-      await giveAiConsent(await ensureSignedIn());
+      await giveAiConsent(currentUid());
       setAiChoice('ai');
     } catch (e: any) {
       Alert.alert('Não foi possível continuar', e?.message ?? 'Tente novamente.');
@@ -265,7 +266,12 @@ export default function ReviewScreen({ route, navigation }: any) {
     navigation.navigate('Subscription');
   };
 
-  // Back from the subscription screen: read the same photo or audio again, unless something was typed.
+  const openSignIn = () => {
+    openedPlans.current = true;
+    navigation.navigate('SignIn');
+  };
+
+  // Back from the sign-in or subscription screen: read the same photo or audio again, unless something was typed.
   useEffect(
     () =>
       navigation?.addListener?.('focus', () => {
@@ -517,7 +523,7 @@ export default function ReviewScreen({ route, navigation }: any) {
         await saveInFamily(extraction, existing);
       } else if (record || manual || editId) {
         // Records are stored only on this phone; only the AI analysis went to the server.
-        const uid = await ensureSignedIn();
+        const uid = currentUid();
         // One date (or a date and the next ones) of a series is saved apart from the series.
         const series = existing?.repeat && date && scope !== 'all' ? existing : null;
         const split = series && (scope === 'one' || countBefore(series.repeat!, series.dueDate, date!) > 0) ? series : null;
@@ -548,7 +554,7 @@ export default function ReviewScreen({ route, navigation }: any) {
         if (split) await (scope === 'one' ? skipOccurrence(split.id, date!) : endSeriesBefore(split.id, date!));
         recordsChanged();
       } else {
-        await api.confirmDemo(did, [], assigneeUid ?? (await ensureSignedIn()));
+        await api.confirmDemo(did, [], assigneeUid ?? currentUid());
       }
       setSavedFlash(`${editId ? 'Alterado' : 'Salvo'} · ${shortDateLabel(date, new Date())}${dueTime ? ` às ${dueTime}` : ''}`);
     } catch (e: any) {
@@ -567,10 +573,17 @@ export default function ReviewScreen({ route, navigation }: any) {
   if (aiChoice === 'ask') return <AiConsent onAgree={onAgree} onManual={() => setAiChoice('manual')} />;
 
   if (loading || !extraction) {
+    const reading = !!record && aiChoice === 'ai';
     return (
       <SafeAreaView style={styles.safe}>
-        <ActivityIndicator style={{ marginTop: 48 }} color={colors.primary} />
-        {record && aiChoice === 'ai' ? <Text style={styles.loadingText}>A IA está lendo o registro…</Text> : null}
+        <View style={{ padding: 16 }}>{record ? <OriginalRecord record={record} /> : null}</View>
+        <ActivityIndicator style={{ marginTop: 16 }} color={colors.primary} />
+        {reading ? (
+          <>
+            <Text style={styles.loadingText}>A IA está lendo o registro…</Text>
+            <Text style={styles.loadingText}>Nada é salvo antes de você conferir.</Text>
+          </>
+        ) : null}
       </SafeAreaView>
     );
   }
@@ -582,9 +595,15 @@ export default function ReviewScreen({ route, navigation }: any) {
       <DiscardGuard active={(edited || (!!record && !aiNote)) && savedFlash === null} editing={!!editId} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
         <Text style={styles.h1}>{heading}</Text>
+        {record ? <OriginalRecord record={record} /> : null}
         {aiNote ? (
           <View style={styles.banner}>
             <Text style={styles.bannerText}>{aiNote.message}</Text>
+            {aiNote.signIn ? (
+              <Pressable accessibilityRole="button" style={styles.bannerAction} onPress={openSignIn}>
+                <Text style={styles.bannerLink}>Entrar com o Google</Text>
+              </Pressable>
+            ) : null}
             {aiNote.seePlans ? (
               <Pressable accessibilityRole="button" style={styles.bannerAction} onPress={openPlans}>
                 <Text style={styles.bannerLink}>Ver planos ou usar código</Text>
@@ -650,7 +669,7 @@ export default function ReviewScreen({ route, navigation }: any) {
                 setAlerts(next);
               }}
             />
-            {shownAlerts.length ? (
+            {shownAlerts.length && hasGoogleAccount() ? (
               <View style={styles.shareRow}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.shareTitle}>Avisar também por e-mail</Text>
@@ -887,7 +906,7 @@ export default function ReviewScreen({ route, navigation }: any) {
             {doubt('action') ? <CheckButton onPress={() => checkField('action')} /> : null}
 
             {extraction.assigneeHint.value ? (
-              <Text style={[styles.note, doubt('assigneeHint') && { color: '#f2e3b3' }]}>
+              <Text style={[styles.note, doubt('assigneeHint') && { color: colors.doubtText }]}>
                 A IA sugeriu: {extraction.assigneeHint.value}
                 {doubt('assigneeHint') ? <Text style={styles.bannerLink} onPress={() => checkField('assigneeHint')}>  Está certo</Text> : null}
               </Text>
@@ -947,13 +966,13 @@ const styles = StyleSheet.create({
   loadingText: { color: colors.textMuted, textAlign: 'center', marginTop: 12 },
   h1: { color: colors.text, fontSize: 20, fontWeight: '800', marginBottom: 8 },
   note: { color: colors.textMuted, marginBottom: 8, lineHeight: 20 },
-  banner: { backgroundColor: '#332b17', borderRadius: 10, padding: 12, marginBottom: 12 },
-  bannerText: { color: '#f2e3b3', fontSize: 14, lineHeight: 20 },
+  banner: { backgroundColor: colors.doubtBackground, borderRadius: 10, padding: 12, marginBottom: 12 },
+  bannerText: { color: colors.doubtText, fontSize: 14, lineHeight: 20 },
   bannerAction: { minHeight: 44, justifyContent: 'center' },
-  bannerLink: { color: '#8f9bff', fontWeight: '700', marginTop: 6 },
+  bannerLink: { color: colors.link, fontWeight: '700', marginTop: 6 },
   titleInput: { color: colors.text, fontSize: 22, fontWeight: '700', borderBottomWidth: 1, borderBottomColor: colors.border, paddingVertical: 10, marginBottom: 12 },
-  doubt: { backgroundColor: '#332b17', borderColor: '#d8b64c', borderWidth: 1, borderRadius: 10, paddingHorizontal: 10 },
-  doubtBox: { backgroundColor: '#332b17', borderRadius: 12, padding: 6 },
+  doubt: { backgroundColor: colors.doubtBackground, borderColor: colors.doubtBorder, borderWidth: 1, borderRadius: 10, paddingHorizontal: 10 },
+  doubtBox: { backgroundColor: colors.doubtBackground, borderRadius: 12, padding: 6 },
   swatch: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent' },
   swatchActive: { borderColor: colors.text },
   swatchDot: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
@@ -961,7 +980,7 @@ const styles = StyleSheet.create({
   label: { color: colors.textSoft, fontWeight: '700', marginTop: 18, marginBottom: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { backgroundColor: colors.surface, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9 },
-  chipActive: { backgroundColor: colors.primary },
+  chipActive: { backgroundColor: colors.primarySoft },
   chipText: { color: colors.text, fontWeight: '600' },
   memberChip: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   memberDot: { width: 10, height: 10, borderRadius: 5 },
@@ -977,12 +996,12 @@ const styles = StyleSheet.create({
   shareTitle: { color: colors.text, fontWeight: '700' },
   shareText: { color: colors.textMuted, fontSize: 13, lineHeight: 18, marginTop: 2 },
   moreBtn: { marginTop: 20, paddingVertical: 10 },
-  moreText: { color: '#8f9bff', fontWeight: '700' },
+  moreText: { color: colors.link, fontWeight: '700' },
   checkBtn: { alignSelf: 'flex-start', marginTop: 6, paddingVertical: 4 },
-  checkText: { color: '#d8b64c', fontWeight: '700' },
+  checkText: { color: colors.doubtBorder, fontWeight: '700' },
   // In the normal flow, not position absolute: absolute children ignore the SafeAreaView padding and end up behind the navigation bar.
   footer: { padding: 16, backgroundColor: colors.background, borderTopWidth: 1, borderTopColor: colors.border },
   saveHint: { color: colors.textMuted, fontSize: 12, marginBottom: 8, textAlign: 'center' },
   saveBtn: { backgroundColor: colors.success, borderRadius: 14, paddingVertical: 14, alignItems: 'center' },
-  saveText: { color: '#04240f', fontSize: 16, fontWeight: '800' },
+  saveText: { color: colors.onSuccess, fontSize: 16, fontWeight: '800' },
 });

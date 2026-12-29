@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { api, type RecordForAnalysis } from '../api';
 import { cancelRecording, startRecording, stopRecording } from '../capture/nativeCapture';
 import { MAX_AUDIO_SECONDS, textRecord } from '../capture/recordPayload';
-import { ensureSignedIn } from '../firebase';
+import { currentUid } from '../auth/session';
 import { noteAiProblem, noteDraft } from '../notes/noteAi';
 import { AiConsent } from '../privacy/AiConsent';
 import { giveAiConsent, hasAiConsent } from '../privacy/consent';
@@ -113,7 +113,7 @@ export default function NoteScreen({ route, navigation }: any) {
   };
 
   const start = async (action: AiAction) => {
-    const ok = await ensureSignedIn().then(hasAiConsent).catch(() => false);
+    const ok = await hasAiConsent(currentUid()).catch(() => false);
     if (ok) await run(action);
     else setAsking(action);
   };
@@ -121,7 +121,7 @@ export default function NoteScreen({ route, navigation }: any) {
   const onAgree = async () => {
     const action = asking;
     try {
-      await giveAiConsent(await ensureSignedIn());
+      await giveAiConsent(currentUid());
     } catch (e: any) {
       Alert.alert('Não foi possível continuar', e?.message ?? 'Tente novamente.');
       return;
@@ -276,19 +276,19 @@ const styles = StyleSheet.create({
   },
   row: { flexDirection: 'row', gap: 8, marginTop: 12 },
   aiButton: { flex: 1, minHeight: 48, backgroundColor: colors.surfaceRaised, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
-  aiButtonActive: { backgroundColor: colors.primary },
+  aiButtonActive: { backgroundColor: colors.primarySoft },
   aiButtonText: { color: colors.text, fontWeight: '700', textAlign: 'center' },
   hint: { color: colors.textMuted, fontSize: 12, lineHeight: 18, marginTop: 8 },
-  banner: { backgroundColor: '#332b17', borderRadius: 10, padding: 12, marginTop: 16 },
-  bannerText: { color: '#f2e3b3', fontSize: 14, lineHeight: 20 },
+  banner: { backgroundColor: colors.doubtBackground, borderRadius: 10, padding: 12, marginTop: 16 },
+  bannerText: { color: colors.doubtText, fontSize: 14, lineHeight: 20 },
   link: { minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start' },
   linkText: { color: colors.link, fontWeight: '700' },
-  removeText: { color: '#ff8a80', fontWeight: '700' },
+  removeText: { color: colors.dangerText, fontWeight: '700' },
   suggestion: { backgroundColor: colors.surface, borderColor: colors.primary, borderWidth: 1, borderRadius: 12, padding: 12, marginTop: 16 },
   suggestionTitle: { color: colors.link, fontWeight: '700', marginBottom: 6 },
   suggestionText: { color: colors.text, fontSize: 15, lineHeight: 22 },
   // In the normal flow, not position absolute: see ReviewScreen.
   footer: { padding: 16, backgroundColor: colors.background, borderTopWidth: 1, borderTopColor: colors.border },
   save: { backgroundColor: colors.success, borderRadius: 14, paddingVertical: 14, alignItems: 'center' },
-  saveText: { color: '#04240f', fontSize: 16, fontWeight: '800' },
+  saveText: { color: colors.onSuccess, fontSize: 16, fontWeight: '800' },
 });

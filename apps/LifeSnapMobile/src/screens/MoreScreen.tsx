@@ -4,6 +4,7 @@ import { api, type DemoDocument } from '../api';
 import { getFirebaseAuth } from '../firebase';
 import { signOutGoogle } from '../auth/googleAccount';
 import { forgetFamily } from '../family/familySync';
+import { useGoogleAccount } from '../auth/session';
 import { colors } from '../ui/theme';
 
 /** Everything that is not used every day: account, subscription, Drive backup, documents waiting on the server. */
@@ -22,7 +23,8 @@ export default function MoreScreen({ navigation }: { navigation: any }) {
   }, [navigation, load]);
 
   const user = getFirebaseAuth().currentUser;
-  const account = user?.email ?? (user?.isAnonymous ? 'Sessão de teste' : 'Conta Google');
+  const signedIn = useGoogleAccount();
+  const account = signedIn ? user?.email ?? (user?.isAnonymous ? 'Sessão de teste' : 'Conta Google') : 'Sem conta: tudo fica neste celular';
 
   const onSignOut = () =>
     Alert.alert('Sair da conta', 'Seus registros continuam guardados neste celular.', [
@@ -59,7 +61,11 @@ export default function MoreScreen({ navigation }: { navigation: any }) {
       <Item title="Assinatura" sub="Planos da leitura por IA" onPress={() => navigation.navigate('Subscription')} />
       <Item title="Cópia no Google Drive" sub="Guarde seus registros na sua conta" onPress={() => navigation.navigate('Backup')} />
       <Item title="Privacidade e conta" sub="Política, consentimento da IA e excluir conta" onPress={() => navigation.navigate('Privacy')} />
-      <Item title="Sair" sub="Os registros ficam no celular" onPress={onSignOut} />
+      {signedIn ? (
+        <Item title="Sair" sub="Os registros ficam no celular" onPress={onSignOut} />
+      ) : (
+        <Item title="Entrar com o Google" sub="Para assinar, usar a família e o backup" onPress={() => navigation.navigate('SignIn')} />
+      )}
     </ScrollView>
   );
 }

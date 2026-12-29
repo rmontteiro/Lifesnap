@@ -214,7 +214,7 @@ export default function DetailScreen({ route, navigation }: any) {
         {record.done ? <Text style={styles.doneBadge}>✓ Feito</Text> : null}
         {meeting ? (
           <Pressable style={styles.join} onPress={join} accessibilityRole="button">
-            <Text style={styles.actionText}>Entrar na reunião</Text>
+            <Text style={[styles.actionText, styles.onPrimary]}>Entrar na reunião</Text>
           </Pressable>
         ) : null}
         {rows.filter(([, v]) => v).map(([k, v]) => (
@@ -308,7 +308,7 @@ function Action({ label, onPress, primary, danger, disabled }: { label: string; 
       disabled={disabled}
       accessibilityRole="button"
     >
-      <Text style={styles.actionText}>{label}</Text>
+      <Text style={[styles.actionText, primary && styles.onPrimary]}>{label}</Text>
     </Pressable>
   );
 }
@@ -340,6 +340,7 @@ const styles = StyleSheet.create({
   actionRow: { flexDirection: 'row', gap: 8 },
   action: { flex: 1, backgroundColor: colors.surface, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   primary: { backgroundColor: colors.primary, flex: 1.4 },
-  danger: { backgroundColor: '#3a1a1f' },
+  danger: { backgroundColor: colors.dangerSoft },
   actionText: { color: colors.text, fontWeight: '700', textAlign: 'center' },
+  onPrimary: { color: colors.onPrimary },
 });

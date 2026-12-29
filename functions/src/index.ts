@@ -22,7 +22,7 @@ import { InvalidRecordError, parseRecordInput, quotaDay } from './analyze';
 import { organizeNoteWithGemini, parseNoteInput } from './note';
 import { CREDIT_PRODUCTS, SUBSCRIPTION_PRODUCT_IDS, quotaMonth } from './plans';
 import { MediaLimitError, enforceMediaLimits } from './mediaLimits';
-import { QuotaError, monthlyUsagePath, recordTokenUsage, refundAnalysis, reserveAnalysis, type QuotaFailure } from './quota';
+import { QuotaError, freeReadingsUsed, monthlyUsagePath, parseDeviceHash, recordTokenUsage, refundAnalysis, reserveAnalysis, type QuotaFailure } from './quota';
 import * as logger from 'firebase-functions/logger';
 import { getStorage } from 'firebase-admin/storage';
 import { GoogleGenAI } from '@google/genai';
@@ -124,6 +124,9 @@ const playPackageName = defineString('PLAY_PACKAGE_NAME', { default: 'lifesnap.a
 const playProducts = defineString('PLAY_SUBSCRIPTION_PRODUCTS', { default: SUBSCRIPTION_PRODUCT_IDS.join(',') });
 // Safety ceiling per person per day, above every plan's normal use (Gold = 750/month ≈ 25/day).
 const aiDailyLimit = defineInt('AI_DAILY_LIMIT', { default: 100 });
+// Free readings for who has no plan: per person and phone, with a ceiling for everybody together.
+const freeAiLimit = defineInt('FREE_AI_MONTHLY_LIMIT', { default: 5 });
+const freeAiCeiling = defineInt('FREE_AI_MONTHLY_CEILING', { default: 20000 });
 const playRtdnTopic = defineString('PLAY_RTDN_TOPIC', { default: 'play-billing' });
 
 let playApi: PlayApi | null = null;
@@ -146,15 +149,33 @@ const dailyLimit = () => {
   return Number.isSafeInteger(value) && value > 0 ? value : 100;
 };
 
+const freeAllowance = () => {
+  const whole = (value: number, fallback: number) => (Number.isSafeInteger(value) && value > 0 ? value : fallback);
+  return { limit: whole(Number(freeAiLimit.value()), 5), ceiling: whole(Number(freeAiCeiling.value()), 20000) };
+};
+
+/**
+ * Sessions without a Google account exist only to use the free readings. Anyone can create
+ * them without limit, so they may not guess codes, buy or join families.
+ */
+function requireAccount(auth: { uid: string; token?: { firebase?: { sign_in_provider?: string } } }): void {
+  if (process.env.FUNCTIONS_EMULATOR === 'true') return;
+  if (auth.token?.firebase?.sign_in_provider === 'anonymous') {
+    throw new HttpsError('failed-precondition', 'Sign in with Google to continue.', { reason: 'account-required' });
+  }
+}
+
 const quotaMessages: Record<QuotaFailure, string> = {
   'subscription-required': 'An active LifeSnap plan or analysis credits are required.',
+  'free-limit': 'The free readings of this month are used up.',
+  'free-unavailable': 'Free readings are not available right now.',
   'monthly-limit': 'Your plan allowance for this month is used up. Buy extra analyses or upgrade your plan.',
   'daily-limit': 'Daily AI limit reached. Try again tomorrow.',
   'family-full': 'This family has more members than the plan covers. Add a member to the plan.'
 };
 
 function quotaHttpsError(error: QuotaError): HttpsError {
-  const code = error.reason === 'subscription-required' || error.reason === 'family-full' ? 'permission-denied' : 'resource-exhausted';
+  const code = ['subscription-required', 'free-limit', 'free-unavailable', 'family-full'].includes(error.reason) ? 'permission-denied' : 'resource-exhausted';
   return new HttpsError(code, quotaMessages[error.reason], { reason: error.reason });
 }
 
@@ -164,7 +185,7 @@ const readRecord = (input: ExtractionInput): GeminiCall<{ extraction: Extraction
   (client, model, today) => extractWithGeminiDetailed(client, model, input, today);
 
 /** Reserves one analysis (plan allowance or credit), runs the AI, refunds it if the AI fails. */
-async function analyzeWithQuota<T extends { usage: TokenUsage }>(uid: string, fid: unknown, input: ExtractionInput, kind: string, call: GeminiCall<T>): Promise<T> {
+async function analyzeWithQuota<T extends { usage: TokenUsage }>(uid: string, fid: unknown, input: ExtractionInput, kind: string, call: GeminiCall<T>, device?: unknown): Promise<T> {
   try {
     await enforceMediaLimits(input);
   } catch (error) {
@@ -173,7 +194,10 @@ async function analyzeWithQuota<T extends { usage: TokenUsage }>(uid: string, fi
   }
   let reservation;
   try {
-    reservation = await reserveAnalysis({ db, uid, fid, billingEnforced: billingEnforced(), dailyLimit: dailyLimit() });
+    reservation = await reserveAnalysis({
+      db, uid, fid, billingEnforced: billingEnforced(), dailyLimit: dailyLimit(),
+      deviceHash: parseDeviceHash(device), free: freeAllowance()
+    });
   } catch (error) {
     if (error instanceof QuotaError) throw quotaHttpsError(error);
     throw error;
@@ -207,7 +231,7 @@ export const analyzeRecord = onCall({ secrets: [geminiApiKey], memory: '512MiB',
     if (error instanceof InvalidRecordError) throw new HttpsError('invalid-argument', error.message);
     throw error;
   }
-  const { extraction } = await analyzeWithQuota(uid, request.data?.fid, parsed.input, parsed.kind, readRecord(parsed.input));
+  const { extraction } = await analyzeWithQuota(uid, request.data?.fid, parsed.input, parsed.kind, readRecord(parsed.input), request.data?.device);
   return { kind: parsed.kind, extraction };
 });
 
@@ -227,7 +251,7 @@ export const organizeNote = onCall({ secrets: [geminiApiKey], memory: '512MiB', 
   }
   const { input, event } = parsed;
   const { note } = await analyzeWithQuota(uid, request.data?.fid, input, 'note',
-    (client, model, today) => organizeNoteWithGemini(client, model, input, event, today));
+    (client, model, today) => organizeNoteWithGemini(client, model, input, event, today), request.data?.device);
   return { note };
 });
 
@@ -235,6 +259,8 @@ export const getSubscriptionStatus = onCall(async request => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Authentication required.');
   const now = Date.now();
+  const deviceHash = parseDeviceHash(request.data?.device);
+  const freeUsed = deviceHash ? await freeReadingsUsed(db, uid, deviceHash, quotaMonth(now)) : null;
   const [sub, usage, credits] = await Promise.all([
     db.doc(subscriptionDocPath(uid)).get(),
     db.doc(monthlyUsagePath(uid, quotaMonth(now))).get(),
@@ -251,6 +277,7 @@ export const getSubscriptionStatus = onCall(async request => {
     usedThisMonth: Number(usage.get('aiRequests') ?? 0),
     maxMembers: active ? Number(data?.maxMembers ?? 1) : 1,
     credits: Number(credits.get('balance') ?? 0),
+    ...(freeUsed === null ? {} : { freeLimit: freeAllowance().limit, freeUsed }),
     expiryTimeMillis: (data?.expiryTimeMillis as number | undefined) ?? null,
     state: (data?.state as string | undefined) ?? null
   };
@@ -265,6 +292,7 @@ const reviewerAccessCode = defineSecret('REVIEWER_ACCESS_CODE');
 export const redeemReviewerAccess = onCall({ secrets: [reviewerAccessCode] }, async request => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Authentication required.');
+  requireAccount(request.auth!);
   let configured: string | null = null;
   try {
     configured = reviewerAccessCode.value() || null;
@@ -286,6 +314,7 @@ export const redeemReviewerAccess = onCall({ secrets: [reviewerAccessCode] }, as
 export const verifyPlaySubscription = onCall(async request => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Authentication required.');
+  requireAccount(request.auth!);
   const purchaseToken = request.data?.purchaseToken;
   if (typeof purchaseToken !== 'string' || purchaseToken.length < 10 || purchaseToken.length > 4096) {
     throw new HttpsError('invalid-argument', 'Invalid purchase token.');
@@ -313,6 +342,7 @@ export const verifyPlaySubscription = onCall(async request => {
 export const verifyPlayCredits = onCall(async request => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Authentication required.');
+  requireAccount(request.auth!);
   const { purchaseToken, productId } = request.data ?? {};
   if (typeof purchaseToken !== 'string' || purchaseToken.length < 10 || purchaseToken.length > 4096 || typeof productId !== 'string') {
     throw new HttpsError('invalid-argument', 'Invalid purchase.');
@@ -377,10 +407,11 @@ const asHttps = (error: unknown): never => {
 };
 
 /** A signed-in callable whose refusals reach the app as `details.reason`. */
-const familyCall = <T>(run: (uid: string, data: Record<string, unknown>, name: unknown) => Promise<T>) =>
+const familyCall = <T>(run: (uid: string, data: Record<string, unknown>, name: unknown) => Promise<T>, needsAccount = false) =>
   onCall({ maxInstances: 10 }, async request => {
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError('unauthenticated', 'Authentication required.');
+    if (needsAccount) requireAccount(request.auth!);
     try {
       return await run(uid, (request.data ?? {}) as Record<string, unknown>, request.auth?.token?.name);
     } catch (error) {
@@ -392,7 +423,7 @@ export const getMyFamily = familyCall(uid => readFamily({ db, uid, billingEnforc
 
 /** Returns the invite code. It is shown once: the server keeps only its hash. */
 export const createFamilyInvite = familyCall((uid, data, displayName) =>
-  createInvite({ db, uid, displayName, role: data.role, billingEnforced: billingEnforced() }));
+  createInvite({ db, uid, displayName, role: data.role, billingEnforced: billingEnforced() }), true);
 
 export const revokeFamilyInvite = familyCall(async (uid, data) => {
   await revokeInvite({ db, uid, inviteId: data.inviteId });
@@ -400,7 +431,7 @@ export const revokeFamilyInvite = familyCall(async (uid, data) => {
 });
 
 export const acceptFamilyInvite = familyCall((uid, data, displayName) =>
-  acceptInvite({ db, uid, displayName, code: data.code, day: quotaDay(Date.now()), billingEnforced: billingEnforced() }));
+  acceptInvite({ db, uid, displayName, code: data.code, day: quotaDay(Date.now()), billingEnforced: billingEnforced() }), true);
 
 export const removeFamilyMember = familyCall(async (uid, data) => {
   await removeMember({ db, uid, memberUid: data.uid });
@@ -507,10 +538,10 @@ export const setExternalViewConsent = familyCall((uid, data) => setExternalConse
 /** Returns the code once: the server keeps only its hash. */
 export const createViewerCode = familyCall((uid, data) => createViewerInvite({
   db, uid, members: data.members, level: data.level, period: data.period, day: quotaDay(Date.now()), billingEnforced: billingEnforced()
-}));
+}), true);
 
 export const acceptViewerCode = familyCall((uid, data, displayName) =>
-  acceptViewerInvite({ db, uid, displayName, code: data.code, day: quotaDay(Date.now()) }));
+  acceptViewerInvite({ db, uid, displayName, code: data.code, day: quotaDay(Date.now()) }), true);
 
 export const getViewers = familyCall(uid => listViewers({ db, uid, billingEnforced: billingEnforced() }));
 

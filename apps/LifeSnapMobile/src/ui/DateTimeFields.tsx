@@ -137,12 +137,12 @@ export function TimeField(props: {
 
 const styles = StyleSheet.create({
   field: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.background, borderRadius: 12, paddingHorizontal: 12, minHeight: 48, borderWidth: 1, borderColor: colors.border },
-  highlight: { borderColor: '#d8b64c', backgroundColor: '#332b17' },
+  highlight: { borderColor: colors.doubtBorder, backgroundColor: colors.doubtBackground },
   icon: { fontSize: 18, marginRight: 10 },
   value: { color: colors.text, fontSize: 16, fontWeight: '600', flexShrink: 1 },
   placeholder: { color: colors.textMuted, fontWeight: '400' },
   chip: { backgroundColor: colors.surfaceRaised, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9 },
-  chipActive: { backgroundColor: colors.primary },
+  chipActive: { backgroundColor: colors.primarySoft },
   chipText: { color: colors.text, fontWeight: '600' },
   monthNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   navBtn: { paddingHorizontal: 16, paddingVertical: 4 },

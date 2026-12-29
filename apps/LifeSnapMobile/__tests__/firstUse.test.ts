@@ -1,0 +1,75 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { signInAnonymously } from 'firebase/auth';
+import { NativeModules } from 'react-native';
+import { currentUid, ensureAiUser, hasGoogleAccount, LOCAL_UID } from '../src/auth/session';
+import { MAX_TEXT_CHARS } from '../src/capture/recordPayload';
+import { giveAiConsent, hasAiConsent } from '../src/privacy/consent';
+import { aiUnavailable } from '../src/review/reviewStart';
+import { headline } from '../src/screens/SummaryScreen';
+import { AccountNeededError } from '../src/serverErrors';
+import { deviceHash, sharedRecord, takeShared } from '../src/share/incoming';
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
+jest.mock('../src/api', () => ({ api: {} }));
+jest.mock('firebase/auth', () => ({ signInAnonymously: jest.fn() }));
+const mockAuth: { currentUser: any; authStateReady: () => Promise<void> } = { currentUser: null, authStateReady: async () => undefined };
+jest.mock('../src/firebase', () => ({ getFirebaseAuth: () => mockAuth, usingEmulators: () => false }));
+
+beforeEach(async () => {
+  mockAuth.currentUser = null;
+  await AsyncStorage.clear();
+});
+
+test('without an account the phone stands for the person, and there is no Google account', () => {
+  expect(currentUid()).toBe(LOCAL_UID);
+  expect(hasGoogleAccount()).toBe(false);
+  mockAuth.currentUser = { uid: 'anon', isAnonymous: true };
+  expect(hasGoogleAccount()).toBe(false);
+  mockAuth.currentUser = { uid: 'g', isAnonymous: false };
+  expect(hasGoogleAccount()).toBe(true);
+});
+
+test('the anonymous account is created only for the AI and keeps the consent given before', async () => {
+  await giveAiConsent(currentUid());
+  (signInAnonymously as jest.Mock).mockResolvedValueOnce({ user: { uid: 'anon-1' } });
+  await expect(ensureAiUser()).resolves.toBe('anon-1');
+  await expect(hasAiConsent('anon-1')).resolves.toBe(true);
+  await expect(hasAiConsent(LOCAL_UID)).resolves.toBe(false);
+});
+
+test('with anonymous sign-in turned off, the app asks for the Google account', async () => {
+  (signInAnonymously as jest.Mock).mockRejectedValueOnce({ code: 'auth/admin-restricted-operation' });
+  await expect(ensureAiUser()).rejects.toBeInstanceOf(AccountNeededError);
+  expect(aiUnavailable(new AccountNeededError())).toMatchObject({ reason: 'account', signIn: true });
+});
+
+test('the end of the free readings offers the plans and filling by hand', () => {
+  const problem = aiUnavailable({ code: 'functions/permission-denied', details: { reason: 'free-limit' } });
+  expect(problem).toMatchObject({ reason: 'free-limit', seePlans: true });
+  expect(problem.message).toContain('5 leituras grátis');
+});
+
+test('what another app shares becomes a record', async () => {
+  expect(sharedRecord({ text: ' Reunião dia 15 ', others: 0 })).toEqual({ kind: 'text', text: 'Reunião dia 15' });
+  expect(sharedRecord({ text: 'a'.repeat(MAX_TEXT_CHARS + 10), others: 0 })).toMatchObject({ kind: 'text' });
+  expect(sharedRecord({ base64: 'AAAA', mimeType: 'application/pdf', others: 0 })).toMatchObject({ kind: 'document' });
+  expect(sharedRecord({ base64: 'AAAA', mimeType: 'application/octet-stream', name: 'audio.ogg', others: 0 })).toMatchObject({ kind: 'audio', mimeType: 'audio/ogg' });
+  expect(() => sharedRecord({ text: '', others: 0 })).toThrow('Escreva alguma coisa');
+
+  NativeModules.LifeSnapShare = {
+    take: jest.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({ text: 'Dentista amanhã', others: 2 }),
+    deviceHash: jest.fn().mockResolvedValue('abc'),
+  };
+  await expect(takeShared()).resolves.toBeNull();
+  await expect(takeShared()).resolves.toEqual({ record: { kind: 'text', text: 'Dentista amanhã' }, others: 2 });
+  await expect(deviceHash()).resolves.toBe('abc');
+});
+
+test('"Hoje" opens with the day in one sentence', () => {
+  const day = (late: number, today: number) =>
+    headline({ overdue: Array(late), today: Array(today), nextDays: [], billsOpenMinor: 0, billsPaidMinor: 0, billsOpenCount: 0 });
+  expect(day(0, 0)).toBe('Nada para hoje.');
+  expect(day(0, 2)).toBe('Você tem 2 compromissos hoje.');
+  expect(day(1, 1)).toBe('1 atraso e 1 compromisso hoje.');
+});

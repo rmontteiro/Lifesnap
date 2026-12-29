@@ -2,7 +2,20 @@
 
 Decisão do Robson (16/12/2026): **só a análise de IA vai para o servidor**. Todo o resto
 (armazenamento dos registros, agenda, índice SQLite, backup no Google Drive) acontece no celular.
-O uso da IA exige **assinatura ativa** do app.
+O uso da IA exige **assinatura ativa** do app, exceto pelas leituras grátis abaixo.
+
+## Leituras grátis e uso sem conta (29/12/2026)
+
+- O app abre sem login. Na primeira leitura por IA sem conta Google ele cria uma **conta anônima** do Firebase.
+  É preciso ligar o provedor **Anônimo** em Firebase › Authentication › Método de login; desligado, o app pede o Google.
+- O app envia `device`, um SHA-256 do ANDROID_ID. Sem ele não há leitura grátis (versões antigas continuam como antes).
+- Ordem de cobrança: plano, leitura grátis, crédito avulso. Plano pago que acabou no mês não recebe grátis.
+- `FREE_AI_MONTHLY_LIMIT` (padrão 5) vale por conta e por aparelho (`freeDevices/{hash}/months/{mês}`).
+- `FREE_AI_MONTHLY_CEILING` (padrão 20000) é o teto mensal de leituras grátis de todos (`freeStats/{mês}`), para limitar o custo.
+- Contas anônimas não compram, não usam código de acesso e não entram em família nem em agenda de outros.
+- O código do aparelho pode ser falsificado por um app modificado. O teto mensal limita o prejuízo; o App Check do Firebase
+  é o próximo passo se houver abuso.
+- Nos emuladores a restrição para contas anônimas não é aplicada.
 
 ## Fluxo
 

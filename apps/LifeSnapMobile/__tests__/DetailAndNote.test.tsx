@@ -2,7 +2,7 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: ({ children }: any) => children, useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 48, left: 0 }) }));
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ dispatch: jest.fn() }), usePreventRemove: jest.fn() }));
-jest.mock('../src/firebase', () => ({ ensureSignedIn: jest.fn().mockResolvedValue('me') }));
+jest.mock('../src/firebase', () => ({ getFirebaseAuth: () => ({ currentUser: { uid: 'me' } }) }));
 jest.mock('../src/sync/recordsChanged', () => ({ recordsChanged: jest.fn() }));
 jest.mock('../src/capture/nativeCapture', () => ({
   startRecording: jest.fn().mockResolvedValue(undefined),
