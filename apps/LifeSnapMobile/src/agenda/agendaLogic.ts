@@ -6,6 +6,7 @@
  */
 
 import { LOCATION_PARTS, type RecordLocation } from '@lifesnap/shared';
+import { expandSeries } from './schedule';
 
 export type Lapso = 'daily' | 'weekly' | 'biweekly' | 'monthly';
 
@@ -32,6 +33,9 @@ export interface AgendaEvent {
   endDate?: string | null;
   endTime?: string | null;
   color?: string | null;
+  /** For one date of a series: the record it belongs to and that date. */
+  recordId?: string;
+  occurrence?: string;
 }
 
 export const LAPSO_OPTIONS: Array<{ value: Lapso; label: string }> = [
@@ -237,13 +241,25 @@ export interface AgendaRecordInput {
   endDate?: string | null;
   endTime?: string | null;
   color?: string | null;
+  repeat?: string | null;
+  exdates?: string[] | null;
+  doneDates?: string[] | null;
 }
 
+/** How far before and after today the dates of a series are worked out, unless asked otherwise. */
+export const SERIES_WINDOW_DAYS = 60;
+
 /** Turns the confirmed records saved on the phone into agenda events. */
-export function recordsToAgendaEvents(records: AgendaRecordInput[]): { dated: AgendaEvent[]; undated: AgendaEvent[] } {
+export function recordsToAgendaEvents(
+  records: AgendaRecordInput[],
+  window?: { from: string; to: string },
+): { dated: AgendaEvent[]; undated: AgendaEvent[] } {
   const dated: AgendaEvent[] = [];
   const undated: AgendaEvent[] = [];
-  for (const r of records) {
+  const now = new Date();
+  const from = window?.from ?? toDateIso(addDays(now, -SERIES_WINDOW_DAYS));
+  const to = window?.to ?? toDateIso(addDays(now, SERIES_WINDOW_DAYS));
+  for (const r of expandSeries(records, from, to)) {
     const ev: AgendaEvent = {
       id: r.id,
       title: r.title || 'Registro',
@@ -261,6 +277,7 @@ export function recordsToAgendaEvents(records: AgendaRecordInput[]): { dated: Ag
       endDate: isDateIso(r.endDate) && r.endDate > r.dueDate ? r.endDate : null,
       endTime: isTime(r.dueTime) && isTime(r.endTime) ? r.endTime : null,
       color: r.color ?? null,
+      ...(r.occurrence ? { id: `${r.id}@${r.occurrence}`, recordId: r.id, occurrence: r.occurrence } : {}),
     };
     if (/^\d{4}-\d{2}-\d{2}$/.test(ev.date) && !Number.isNaN(fromDateIso(ev.date).getTime())) dated.push(ev);
     else undated.push(ev);
@@ -269,6 +286,10 @@ export function recordsToAgendaEvents(records: AgendaRecordInput[]): { dated: Ag
 }
 
 export const lastDay = (e: AgendaEvent): string => (e.endDate && e.endDate > e.date ? e.endDate : e.date);
+
+/** Past and not done. Of a series only bills stay late: a daily medicine would fill the list. */
+export const isLate = (e: AgendaEvent, todayIso: string): boolean =>
+  !e.done && lastDay(e) < todayIso && (!e.occurrence || e.category === 'bill');
 
 /** "15:00–16:00" on a card; for events of several days, what matters on the day shown. */
 export function timeRange(e: AgendaEvent, day?: string): string | null {
@@ -282,7 +303,7 @@ export function timeRange(e: AgendaEvent, day?: string): string | null {
 /** Dated events before today, oldest first (things that may have been missed). */
 export function overdueEvents(events: AgendaEvent[], today: Date): AgendaEvent[] {
   const todayIso = toDateIso(today);
-  return events.filter(e => e.date && lastDay(e) < todayIso && !e.done).sort((a, b) => a.date.localeCompare(b.date));
+  return events.filter(e => e.date && isLate(e, todayIso)).sort((a, b) => a.date.localeCompare(b.date));
 }
 
 const CATEGORY_LABELS: Record<string, string> = {

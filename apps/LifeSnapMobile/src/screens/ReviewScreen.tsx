@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LOCATION_PARTS, buildConfirmedEvent, canConfirm, highUncertaintyFields, type Category, type ExtractionV1, type LocationPart } from '@lifesnap/shared';
-import { getLocalRecord, saveConfirmedRecord, type LocalRecord } from '../records/localRecords';
+import { LOCATION_PARTS, buildConfirmedEvent, canConfirm, countBefore, highUncertaintyFields, type Category, type ExtractionV1, type LocationPart } from '@lifesnap/shared';
+import { endSeriesBefore, getLocalRecord, saveConfirmedRecord, singleDateId, skipOccurrence, type LocalRecord } from '../records/localRecords';
 import { familyProblem } from '../family/familyMessages';
 import { eventFromRecord, getAnyRecord, isShared, readFamilyState, type FamilyState } from '../family/familyStore';
 import { syncFamilyIfMember } from '../family/familySync';
@@ -14,10 +14,12 @@ import { giveAiConsent, hasAiConsent } from '../privacy/consent';
 import { api, type DemoMember, type RecordForAnalysis } from '../api';
 import { aiUnavailable, manualExtraction, reviewMembers, type AiUnavailable } from '../review/reviewStart';
 import { amountInput, isDateIso, isTime, parseAmount, shortDateLabel } from '../agenda/agendaLogic';
-import { DEFAULT_MINUTES, addMinutes, conflictsWith, endOf, endProblem, isBusy, kindOf, scheduleLabel, type ScheduleFields } from '../agenda/schedule';
+import { DEFAULT_MINUTES, addMinutes, endOf, endProblem, isBusy, kindOf, occurrenceOf, ruleFrom, scheduleLabel, seriesConflicts, type ScheduleFields } from '../agenda/schedule';
+import { movedRule } from '../agenda/repeatLabels';
 import { alertsOf, type ReminderAlert, type ReminderOption } from '../reminders/reminderLogic';
 import { DiscardGuard } from '../ui/DiscardGuard';
 import { AlertsEditor } from '../ui/AlertsEditor';
+import { RepeatField } from '../ui/RepeatField';
 import { ScheduleEditor, type Doubtful } from '../ui/ScheduleFields';
 import { EVENT_COLORS, categoryColor, colors, memberColor } from '../ui/theme';
 import { listAllRecords } from '../family/familyStore';
@@ -34,6 +36,7 @@ const FIELD_LABELS: Record<string, string> = {
   title: 'Título',
   dueDate: 'Data',
   dueTime: 'Hora',
+  repeat: 'Repetição',
   'end.date': 'Data do fim',
   'end.time': 'Hora do fim',
   amountMinor: 'Valor',
@@ -54,7 +57,7 @@ const AREA_PARTS = LOCATION_PARTS.filter((p) => p !== 'address');
 /** Fields that live under "Mais detalhes"; the sheet opens by itself when the AI doubts one of them. */
 const DETAIL_FIELDS = ['category', 'amountMinor', 'currency', 'assigneeHint', 'action'];
 
-type FieldKey = Exclude<keyof ExtractionV1, 'schemaVersion' | 'location' | 'additionalInfo' | 'end'>;
+type FieldKey = Exclude<keyof ExtractionV1, 'schemaVersion' | 'location' | 'additionalInfo' | 'end' | 'repeat'>;
 
 function extractionFromRecord(r: LocalRecord): ExtractionV1 {
   const f = <T,>(value: T | null | undefined) => (value === null || value === undefined || value === ''
@@ -67,6 +70,7 @@ function extractionFromRecord(r: LocalRecord): ExtractionV1 {
     dueDate: f(r.dueDate),
     dueTime: f(r.dueTime),
     end: { date: f(r.endDate), time: f(r.endTime) },
+    ...(r.repeat ? { repeat: { rule: { value: r.repeat, uncertainty: 'low' as const } } } : {}),
     amountMinor: f(r.amountMinor),
     currency: f(r.currency),
     assigneeHint: f(r.assigneeHint),
@@ -87,6 +91,9 @@ export default function ReviewScreen({ route, navigation }: any) {
   const record: RecordForAnalysis | undefined = route?.params?.record;
   const manual: boolean = !!route?.params?.manual;
   const editId: string | undefined = route?.params?.editId;
+  /** For a repeating record: which date was opened and what the change applies to. */
+  const date: string | undefined = isDateIso(route?.params?.date) ? route.params.date : undefined;
+  const scope: 'one' | 'following' | 'all' = route?.params?.scope ?? 'all';
   const presetDate: string | undefined = isDateIso(route?.params?.presetDate) ? route.params.presetDate : undefined;
 
   const [extraction, setExtraction] = useState<ExtractionV1 | null>(null);
@@ -155,7 +162,13 @@ export default function ReviewScreen({ route, navigation }: any) {
       let saved: LocalRecord | null = null;
       if (editId) {
         saved = (await getLocalRecord(editId)) ?? (await getAnyRecord(editId));
-        result = saved ? extractionFromRecord(saved) : manualExtraction();
+        let shown = saved;
+        if (saved?.repeat && date && scope !== 'all') {
+          shown = occurrenceOf(saved, date);
+          // One date alone does not repeat; from a date on, a count goes down by the dates already past.
+          shown = { ...shown, repeat: scope === 'one' ? undefined : ruleFrom(saved.repeat, saved.dueDate, date) };
+        }
+        result = shown ? extractionFromRecord(shown) : manualExtraction();
       } else if (manual || aiChoice === 'manual') {
         result = manualExtraction(record);
       } else {
@@ -212,7 +225,7 @@ export default function ReviewScreen({ route, navigation }: any) {
     return () => {
       cancelled = true;
     };
-  }, [did, record, manual, editId, presetDate, aiChoice, attempt]);
+  }, [did, record, manual, editId, presetDate, date, scope, aiChoice, attempt]);
 
   const retryAi = useCallback(() => {
     setLoading(true);
@@ -261,6 +274,11 @@ export default function ReviewScreen({ route, navigation }: any) {
     endTime: extraction?.end?.time.value ?? null,
     ...zones,
   };
+  const repeat = extraction?.repeat?.rule.value ?? null;
+  const setRepeat = (rule: string | null) => {
+    setEdited(true);
+    setExtraction((prev) => (prev ? { ...prev, repeat: rule ? { rule: { value: rule, uncertainty: 'low' } } : undefined } : prev));
+  };
   const shownAlerts = alertsOf({ alerts, reminder, dueTime });
 
   const setSchedule = (next: ScheduleFields, touched: Doubtful[]) => {
@@ -277,8 +295,13 @@ export default function ReviewScreen({ route, navigation }: any) {
         value
           ? { value, uncertainty: touched.includes(key) || before?.uncertainty !== 'high' ? ('low' as const) : ('high' as const) }
           : { value: null, uncertainty: 'missing' as const };
+      const rule = prev.repeat?.rule.value;
       return {
         ...prev,
+        // "Every Monday" moved to a Tuesday becomes every Tuesday.
+        ...(rule && prev.dueDate.value && next.dueDate
+          ? { repeat: { rule: { ...prev.repeat!.rule, value: movedRule(rule, prev.dueDate.value, next.dueDate) } } }
+          : {}),
         dueDate: field(next.dueDate, prev.dueDate, 'dueDate'),
         dueTime: field(next.dueTime, prev.dueTime, 'dueTime'),
         end: { date: field(next.endDate, prev.end?.date, 'endDate'), time: field(next.endTime, prev.end?.time, 'endTime') },
@@ -396,7 +419,8 @@ export default function ReviewScreen({ route, navigation }: any) {
   /** Asks before saving over another busy item. */
   const acceptsConflict = async (category: string | null) => {
     const others = await listAllRecords().catch(() => []);
-    const clashes = conflictsWith({ id: did, ...schedule, ...storedEnd(), category, busy: busy ?? existing?.busy }, others);
+    const item = { id: existing?.id ?? did, ...schedule, ...storedEnd(), repeat, exdates: existing?.exdates, category, busy: busy ?? existing?.busy };
+    const clashes = seriesConflicts(item, others);
     if (clashes.length === 0) return true;
     const list = clashes.slice(0, 3).map((c) => `• ${c.title}: ${scheduleLabel(c, new Date())}`).join('\n');
     const more = clashes.length > 3 ? `\ne mais ${clashes.length - 3}` : '';
@@ -415,6 +439,8 @@ export default function ReviewScreen({ route, navigation }: any) {
 
   /** Shared by someone else: it is changed on the server, not on this phone. */
   const fromFamily = existing?.source === 'family';
+  /** The record being changed repeats. */
+  const series = !!existing?.repeat && !!date;
   /** Sends only what changed here, so what others changed meanwhile in the other fields stays. */
   const saveInFamily = async (x: ExtractionV1, item: LocalRecord) => {
     const before = eventFromRecord(item);
@@ -427,6 +453,7 @@ export default function ReviewScreen({ route, navigation }: any) {
       endTime: end.endTime ?? undefined,
       startZone: end.startZone ?? undefined,
       endZone: end.endZone ?? undefined,
+      repeat: repeat ?? undefined,
     });
     // A field that was emptied is missing in `after` and is sent as null.
     const keys = Object.keys({ ...before, ...after }) as Array<keyof typeof before>;
@@ -453,8 +480,13 @@ export default function ReviewScreen({ route, navigation }: any) {
       } else if (record || manual || editId) {
         // Records are stored only on this phone; only the AI analysis went to the server.
         const uid = await ensureSignedIn();
+        // One date (or a date and the next ones) of a series is saved apart from the series.
+        const series = existing?.repeat && date && scope !== 'all' ? existing : null;
+        const split = series && (scope === 'one' || countBefore(series.repeat!, series.dueDate, date!) > 0) ? series : null;
         await saveConfirmedRecord({
-          id: did,
+          id: split ? singleDateId(split.id, date!) : did,
+          repeat,
+          seriesId: split && scope === 'one' ? split.id : undefined,
           source: existing?.source ?? (record ? record.kind : 'manual'),
           extraction,
           reviewedUncertainFields: [],
@@ -468,9 +500,10 @@ export default function ReviewScreen({ route, navigation }: any) {
           color,
           link,
           additionalInfo,
-          done: existing?.done ?? false,
-          family: family?.info ? (shared ? { fid: family.info.fid, uid: family.uid } : null) : undefined,
+          done: split ? !!split.doneDates?.includes(date!) && scope === 'one' : existing?.done ?? false,
+          family: family?.info ? (shared ? { fid: family.info.fid, uid: family.uid } : null) : split?.family,
         });
+        if (split) await (scope === 'one' ? skipOccurrence(split.id, date!) : endSeriesBefore(split.id, date!));
         recordsChanged();
       } else {
         await api.confirmDemo(did, [], assigneeUid ?? (await ensureSignedIn()));
@@ -537,6 +570,12 @@ export default function ReviewScreen({ route, navigation }: any) {
         {doubt('title') ? <CheckButton onPress={() => checkField('title')} /> : null}
 
         <ScheduleEditor value={schedule} onChange={setSchedule} doubt={scheduleDoubt} />
+        {series && scope === 'one' ? (
+          <Text style={[styles.note, { marginTop: 8 }]}>A mudança vale só para esta data.</Text>
+        ) : (
+          <RepeatField date={schedule.dueDate} value={repeat} onChange={setRepeat} highlight={uncertainFields.includes('repeat')} />
+        )}
+        {uncertainFields.includes('repeat') ? <CheckButton onPress={() => setRepeat(repeat)} /> : null}
         {(['dueDate', 'dueTime', 'endDate', 'endTime'] as const).some(scheduleDoubt) ? <CheckButton onPress={checkSchedule} /> : null}
 
         <Text style={styles.label}>Local (opcional)</Text>

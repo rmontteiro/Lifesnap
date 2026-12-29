@@ -1,5 +1,6 @@
 import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+import { formatRule, parseRule, seriesLast } from '@lifesnap/shared';
 import { FieldValue, type DocumentReference, type DocumentSnapshot, type Firestore, type Transaction } from 'firebase-admin/firestore';
 import { isEntitlementActive, subscriptionDocPath } from './billing';
 import { FAMILY_INCLUDED_MEMBERS } from './plans';
@@ -367,7 +368,25 @@ export interface FamilyEventInput {
   endTime: string | null;
   startZone: string | null;
   endZone: string | null;
+  /** RRULE; `exdates` are the dates taken out of the series, `doneDates` the ones marked as done. */
+  repeat: string | null;
+  exdates: string[] | null;
+  doneDates: string[] | null;
 }
+
+const MAX_SERIES_DATES = 1000;
+function ruleOf(value: unknown): string | null {
+  if (absent(value)) return null;
+  const rule = parseRule(value);
+  return rule ? formatRule(rule) : invalid();
+}
+function datesOf(value: unknown): string[] | null {
+  if (absent(value)) return null;
+  if (!Array.isArray(value) || value.length > MAX_SERIES_DATES || !value.every(isDate)) return invalid();
+  return value.length ? [...new Set(value)].sort() : null;
+}
+/** Until when the item still matters: what the phones are sent. */
+const lastDateOf = (e: FamilyEventInput) => (e.repeat ? seriesLast(e.repeat, e.dueDate) : e.dueDate);
 
 const invalid = (): never => { throw new FamilyError('event-invalid'); };
 const isDate = (v: unknown): v is string => {
@@ -414,7 +433,10 @@ export function parseFamilyEvent(raw: unknown): FamilyEventInput {
     endDate: optional(e.endDate, isDate),
     endTime: optional(e.endTime, isTime),
     startZone: optional(e.startZone, text(64)),
-    endZone: optional(e.endZone, text(64))
+    endZone: optional(e.endZone, text(64)),
+    repeat: ruleOf(e.repeat),
+    exdates: datesOf(e.exdates),
+    doneDates: datesOf(e.doneDates)
   };
 }
 
@@ -429,6 +451,9 @@ export function keepSchedule(current: Record<string, unknown> | undefined, sent:
   const raw = (sent ?? {}) as Record<string, unknown>;
   if (!current) return next;
   const kept = { ...next };
+  if (!('repeat' in raw)) kept.repeat = (current.repeat as string | undefined) ?? null;
+  if (!('exdates' in raw)) kept.exdates = (current.exdates as string[] | undefined) ?? null;
+  if (!('doneDates' in raw)) kept.doneDates = (current.doneDates as string[] | undefined) ?? null;
   if (!('startZone' in raw)) kept.startZone = (current.startZone as string | undefined) ?? null;
   if (!('endZone' in raw)) kept.endZone = (current.endZone as string | undefined) ?? null;
   if ('endDate' in raw || 'endTime' in raw) return kept;
@@ -457,10 +482,12 @@ function historyAfter(current: DocumentSnapshot, next: Record<string, unknown>, 
   const changed = Object.keys(next).filter(key => !isDeepStrictEqual(next[key] ?? null, old[key] ?? null));
   const actions: FamilyChange['action'][] = [];
   if (changed.includes('done')) actions.push(next.done ? 'done' : 'undone');
+  const doneCount = (v: unknown) => (Array.isArray(v) ? v.length : 0);
+  if (changed.includes('doneDates')) actions.push(doneCount(next.doneDates) > doneCount(old.doneDates) ? 'done' : 'undone');
   if (changed.includes('dueDate') || changed.includes('dueTime')) actions.push('rescheduled');
   // The end moving with the start is the same change.
   const followsStart = actions.includes('rescheduled') ? ['endDate', 'endTime'] : [];
-  if (changed.some(key => !['done', 'dueDate', 'dueTime', ...followsStart].includes(key))) actions.push('edited');
+  if (changed.some(key => !['done', 'doneDates', 'dueDate', 'dueTime', ...followsStart].includes(key))) actions.push('edited');
   return [...((old.history as FamilyChange[] | undefined) ?? []), ...actions.map(action => ({ uid, action, at }))].slice(-MAX_HISTORY);
 }
 
@@ -492,6 +519,7 @@ export async function saveEvent(args: { db: Firestore; uid: string; recordId: un
     const rev = Number(current.get('rev') ?? 0) + 1;
     tx.set(ref, {
       ...next,
+      lastDate: lastDateOf(next),
       ...commentFields(commentsOf(current)),
       history: historyAfter(current, next, uid, now),
       sharedBy: uid, recordId, status: 'confirmed', rev, updatedBy: uid, updatedAt: now
@@ -518,7 +546,7 @@ export async function updateEvent(args: { db: Firestore; uid: string; eventId: u
     const event = parseFamilyEvent({ ...current.data(), ...raw });
     const next = { ...keepSchedule(current.data(), raw, event), assigneeUid: await activeAssignee(tx, family, event.assigneeUid, current.get('sharedBy')) };
     const rev = Number(current.get('rev') ?? 0) + 1;
-    tx.update(ref, { ...next, history: historyAfter(current, next, uid, now), rev, updatedBy: uid, updatedAt: now });
+    tx.update(ref, { ...next, lastDate: lastDateOf(next), history: historyAfter(current, next, uid, now), rev, updatedBy: uid, updatedAt: now });
     return { rev };
   });
 }
@@ -586,11 +614,15 @@ export async function readFamily(args: { db: Firestore; uid: string; billingEnfo
   }
   const { family, fid, role, ownerUid } = membership;
   const since = eventsSince(now);
-  const [members, invites, events] = await Promise.all([
+  const shared = family.collection('events');
+  const [members, invites, recent, running] = await Promise.all([
     activeMembers(family).get(),
     CAN[role].includes('manage') ? pendingInvites(family).get() : null,
-    family.collection('events').where('dueDate', '>=', since).get()
+    shared.where('dueDate', '>=', since).get(),
+    // Series that started long ago and are still happening.
+    shared.where('lastDate', '>=', since).get()
   ]);
+  const events = [...new Map([...recent.docs, ...running.docs].map(d => [d.id, d])).values()];
   const sub = (await db.doc(subscriptionDocPath(ownerUid)).get()).data();
   const capacity = familyCapacity(sub, now, args.billingEnforced);
   return {
@@ -610,8 +642,8 @@ export async function readFamily(args: { db: Firestore; uid: string; billingEnfo
     },
     canCreate: false,
     eventsSince: since,
-    events: events.docs.filter(d => d.get('sharedBy')).map(d => {
-      const { status: _status, updatedBy: _by, commentUids: _uids, ...event } = d.data();
+    events: events.filter(d => d.get('sharedBy')).map(d => {
+      const { status: _status, updatedBy: _by, commentUids: _uids, lastDate: _last, ...event } = d.data();
       return { ...event, id: d.id };
     })
   };

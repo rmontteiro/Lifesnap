@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { buildConfirmedEvent, canConfirm, type ConfirmedEventV1, type ExtractionV1 } from '@lifesnap/shared';
+import { buildConfirmedEvent, canConfirm, countBefore, formatRule, parseRule, type ConfirmedEventV1, type ExtractionV1 } from '@lifesnap/shared';
 import { movedEnd } from '../agenda/schedule';
 import type { ReminderAlert, ReminderOption } from '../reminders/reminderLogic';
 
@@ -45,6 +45,14 @@ export interface LocalRecord extends ConfirmedEventV1 {
   busy?: boolean;
   /** Colour chosen by the person. Absent = the category's. */
   color?: string;
+  /** RRULE. The record is the whole series; `dueDate` is its first time. */
+  repeat?: string;
+  /** Dates taken out of the series (deleted, or turned into a record of their own). */
+  exdates?: string[];
+  /** Dates of the series marked as done. */
+  doneDates?: string[];
+  /** A single date that was changed on its own: the series it came from. */
+  seriesId?: string;
   /** Meeting link. Stays on this phone. */
   link?: string;
   /** "Informações complementares": free text. The AI may suggest how to join (link, password); the person confirms. Absent when empty. */
@@ -93,6 +101,8 @@ export async function saveConfirmedRecord(args: {
   busy?: boolean | null;
   color?: string | null;
   link?: string | null;
+  repeat?: string | null;
+  seriesId?: string | null;
   /** null stops sharing; absent keeps the choice made before. */
   family?: LocalRecord['family'] | null;
 }): Promise<LocalRecord> {
@@ -120,6 +130,13 @@ export async function saveConfirmedRecord(args: {
   const previous = all.find(r => r.id === args.id);
   if (previous?.reschedules) record.reschedules = previous.reschedules;
   if (previous?.notes) record.notes = previous.notes;
+  if (args.repeat) {
+    record.repeat = args.repeat;
+    if (previous?.exdates) record.exdates = previous.exdates;
+    if (previous?.doneDates) record.doneDates = previous.doneDates;
+  }
+  const seriesId = args.seriesId ?? previous?.seriesId;
+  if (seriesId) record.seriesId = seriesId;
   const family = args.family === undefined ? previous?.family : args.family;
   if (family) record.family = family;
   const others = all.filter(r => r.id !== args.id);
@@ -163,6 +180,60 @@ export function rescheduleRecord(id: string, dueDate: string, dueTime: string | 
     reschedules: [...(r.reschedules ?? []), { fromDate: r.dueDate, fromTime: r.dueTime ?? null, at: now.toISOString() }],
     };
   });
+}
+
+const addDate = (list: string[] | undefined, date: string) => [...new Set([...(list ?? []), date])].sort();
+
+export function setOccurrenceDone(id: string, date: string, done: boolean): Promise<LocalRecord | null> {
+  return updateRecord(id, r => ({ doneDates: done ? addDate(r.doneDates, date) : (r.doneDates ?? []).filter(d => d !== date) }));
+}
+
+/** Takes one date out of a series. */
+export function skipOccurrence(id: string, date: string): Promise<LocalRecord | null> {
+  return updateRecord(id, r => ({ exdates: addDate(r.exdates, date) }));
+}
+
+/** The series stops before `date`; from its first date on, the whole record goes. */
+export async function endSeriesBefore(id: string, date: string): Promise<void> {
+  const record = await getLocalRecord(id);
+  const rule = parseRule(record?.repeat);
+  if (!record || !rule) return;
+  if (countBefore(record.repeat!, record.dueDate, date) === 0) {
+    await deleteLocalRecord(id);
+    return;
+  }
+  const [y, m, d] = date.split('-').map(Number);
+  const until = new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
+  await updateRecord(id, () => ({ repeat: formatRule({ ...rule, count: undefined, until }) }));
+}
+
+/** A record of one date only, separate from the series it came from. */
+export const singleDateId = (seriesId: string, date: string) => `${seriesId}-${date.replace(/-/g, '')}`;
+
+/**
+ * Moves one date of a series: it leaves the series and becomes a record of its own, in the new day
+ * and time. `occurrence` is that date as a record (see occurrenceOf).
+ */
+export async function moveOccurrence(occurrence: LocalRecord, date: string, dueDate: string, dueTime: string | null, now = new Date()): Promise<LocalRecord | null> {
+  const all = await listLocalRecords();
+  const series = all.find(r => r.id === occurrence.id);
+  if (!series) return null;
+  const { repeat: _repeat, exdates: _exdates, doneDates: _done, notes: _notes, occurrence: _date, ...own } =
+    occurrence as LocalRecord & { occurrence?: string };
+  const end = movedEnd(occurrence, dueDate, dueTime);
+  const moved: LocalRecord = {
+    ...own,
+    id: singleDateId(series.id, date),
+    seriesId: series.id,
+    dueDate,
+    dueTime,
+    endDate: end.endDate ?? undefined,
+    endTime: end.endTime ?? undefined,
+    reschedules: [{ fromDate: occurrence.dueDate, fromTime: occurrence.dueTime ?? null, at: now.toISOString() }],
+  };
+  const others = all.filter(r => r.id !== moved.id).map(r => (r.id === series.id ? { ...r, exdates: addDate(r.exdates, date) } : r));
+  await AsyncStorage.setItem(KEY, JSON.stringify([moved, ...others]));
+  return moved;
 }
 
 /** Adds a note, or changes the one with `noteId`. */

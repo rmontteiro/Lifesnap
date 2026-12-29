@@ -1,4 +1,4 @@
-import { LOCATION_PARTS, isExtractionV1, type Category, type ExtractedLocation, type ExtractionV1, type Field, type Uncertainty } from '@lifesnap/shared';
+import { LOCATION_PARTS, formatRule, isExtractionV1, parseRule, type Category, type ExtractedLocation, type ExtractionV1, type Field, type Uncertainty } from '@lifesnap/shared';
 
 /**
  * Document extraction with Google Gemini.
@@ -60,6 +60,10 @@ Regras obrigatórias:
 - end: quando o compromisso termina, só se o documento disser o fim ou a duração ("das 15h às 16h",
   "duração de 2 horas", "de 10 a 12 de março"); sem isso, use null. date no formato AAAA-MM-DD e time no
   formato HH:MM; o que não se aplica fica como "missing". Nunca invente uma duração.
+- repeat: só quando o documento diz que o compromisso se repete ("toda terça", "todo dia 10", "de 2 em 2
+  semanas", "até junho"); sem isso, use null. rule é uma regra iCalendar RRULE, só com FREQ (DAILY, WEEKLY,
+  MONTHLY, YEARLY), INTERVAL, BYDAY (MO,TU... ou, no mensal, 2MO e -1FR), BYMONTHDAY, UNTIL (AAAAMMDD) e
+  COUNT. dueDate é a primeira vez. Nunca invente uma repetição.
 - amountMinor: valor em centavos, inteiro (R$ 152,37 => 15237). currency: código ISO 4217 (ex.: "BRL").
 - assigneeHint: nome da pessoa a quem o documento se refere (paciente, aluno, titular), se houver.
 - action: o que a família precisa fazer, curto e no infinitivo (ex.: "Pagar boleto", "Comprar remédio").
@@ -111,6 +115,16 @@ export const RESPONSE_JSON_SCHEMA = {
         { type: 'null' }
       ]
     },
+    repeat: {
+      anyOf: [
+        {
+          type: 'object',
+          properties: { rule: fieldSchema({ type: 'string', description: 'RRULE, ex.: FREQ=WEEKLY;BYDAY=TU' }) },
+          required: ['rule']
+        },
+        { type: 'null' }
+      ]
+    },
     amountMinor: fieldSchema({ type: 'integer', description: 'valor em centavos' }),
     currency: fieldSchema({ type: 'string', description: 'ISO 4217' }),
     assigneeHint: fieldSchema({ type: 'string' }),
@@ -133,7 +147,7 @@ export const RESPONSE_JSON_SCHEMA = {
     },
     additionalInfo: fieldSchema({ type: 'string', description: 'link da reunião, código, senha, sala; um item por linha' })
   },
-  required: [...FIELD_NAMES, 'end', 'location', 'additionalInfo']
+  required: [...FIELD_NAMES, 'end', 'repeat', 'location', 'additionalInfo']
 };
 
 const categories = new Set<Category>(['bill', 'prescription', 'school', 'other']);
@@ -227,6 +241,13 @@ function normalizeEnd(raw: unknown): ExtractionV1['end'] {
   return end.date.value || end.time.value ? end : undefined;
 }
 
+function normalizeRepeat(raw: unknown): ExtractionV1['repeat'] {
+  const field = (raw as { rule?: { value?: unknown; uncertainty?: unknown } } | null | undefined)?.rule;
+  const rule = parseRule(field?.value);
+  if (!rule || (field?.uncertainty !== 'low' && field?.uncertainty !== 'high')) return undefined;
+  return { rule: { value: formatRule(rule), uncertainty: field.uncertainty } };
+}
+
 const MAX_INFO_CHARS = 2000;
 
 /** Keeps one item per line. Whole lines are dropped past the limit, because a cut link does not open. */
@@ -248,6 +269,8 @@ export function normalizeExtraction(raw: unknown): ExtractionV1 {
   for (const name of FIELD_NAMES) result[name] = normalizeField(name, source[name]);
   const end = normalizeEnd(source.end);
   if (end) result.end = end;
+  const repeat = normalizeRepeat(source.repeat);
+  if (repeat) result.repeat = repeat;
   const location = normalizeLocation(source.location);
   if (location) result.location = location;
   const additionalInfo = normalizeAdditionalInfo(source.additionalInfo);

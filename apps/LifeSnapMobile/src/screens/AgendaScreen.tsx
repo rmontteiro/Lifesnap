@@ -12,6 +12,7 @@ import {
   overdueEvents,
   rangeForLapso,
   recordsToAgendaEvents,
+  SERIES_WINDOW_DAYS,
   scheduleDays,
   shortDateLabel,
   timeRange,
@@ -19,6 +20,7 @@ import {
   type AgendaEvent,
 } from '../agenda/agendaLogic';
 import { textRecord } from '../capture/recordPayload';
+import type { LocalRecord } from '../records/localRecords';
 import { listAllRecords, onFamilyChanged } from '../family/familyStore';
 import { MonthGrid } from '../ui/MonthGrid';
 import { colors, eventColor, memberColor } from '../ui/theme';
@@ -50,12 +52,25 @@ export default function AgendaScreen({
   const [cursor, setCursor] = useState(() => new Date());
   const [selected, setSelected] = useState(todayIso);
   const [quickText, setQuickText] = useState('');
-  const [events, setEvents] = useState<{ dated: AgendaEvent[]; undated: AgendaEvent[] }>({ dated: [], undated: [] });
+  const [records, setRecords] = useState<LocalRecord[]>([]);
+  // The dates of a series are worked out for what can be on the screen: around today and around the month shown.
+  const events = useMemo(() => {
+    const first = toDateIso(addDays(today, -SERIES_WINDOW_DAYS));
+    const last = toDateIso(addDays(today, SERIES_WINDOW_DAYS));
+    const around = { from: toDateIso(addDays(cursor, -45)), to: toDateIso(addDays(cursor, 45)) };
+    if (around.from > last || around.to < first) {
+      const shown = recordsToAgendaEvents(records, around);
+      const near = recordsToAgendaEvents(records, { from: first, to: last });
+      const seen = new Set(near.dated.map((e) => e.id));
+      return { dated: [...near.dated, ...shown.dated.filter((e) => !seen.has(e.id))], undated: near.undated };
+    }
+    return recordsToAgendaEvents(records, { from: around.from < first ? around.from : first, to: around.to > last ? around.to : last });
+  }, [records, cursor, today]);
 
   const load = useCallback(() => {
     listAllRecords()
-      .then((records) => setEvents(recordsToAgendaEvents(records)))
-      .catch(() => setEvents({ dated: [], undated: [] }));
+      .then(setRecords)
+      .catch(() => setRecords([]));
   }, []);
 
   useEffect(() => {
@@ -66,7 +81,7 @@ export default function AgendaScreen({
   useEffect(() => onFamilyChanged(load), [load]);
 
   const add = (iso?: string) => onAdd?.(iso);
-  const open = (ev: AgendaEvent) => navigation?.navigate?.('Detail', { id: ev.id });
+  const open = (ev: AgendaEvent) => navigation?.navigate?.('Detail', ev.occurrence ? { id: ev.recordId, date: ev.occurrence } : { id: ev.id });
 
   // Show whose item it is only when the records involve more than one person.
   const showMembers = useMemo(

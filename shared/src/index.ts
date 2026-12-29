@@ -1,3 +1,6 @@
+import { parseRule } from './recurrence';
+export * from './recurrence';
+
 export type Uncertainty = 'low' | 'high' | 'missing';
 export interface Field<T> { value: T | null; uncertainty: Uncertainty }
 export type Category = 'bill' | 'prescription' | 'school' | 'other';
@@ -23,6 +26,8 @@ export interface ExtractionV1 {
    * a doubtful end never locks the Save button of app versions that do not know it.
    */
   end?: { date: Field<string>; time: Field<string> };
+  /** How it repeats (RRULE), only if the document says. Nested for the same reason. */
+  repeat?: { rule: Field<string> };
   amountMinor: Field<number>;
   currency: Field<string>;
   assigneeHint: Field<string>;
@@ -64,6 +69,9 @@ const validEnd = (v: unknown): boolean => {
   const end = v as Record<string, unknown>;
   return validField(end.date, dateValue) && validField(end.time, timeValue);
 };
+const ruleValue = (v: unknown): v is string => typeof v === 'string' && parseRule(v) !== null;
+const validRepeat = (v: unknown): boolean =>
+  !!v && typeof v === 'object' && validField((v as Record<string, unknown>).rule, ruleValue);
 const validAdditionalInfo = (v: unknown): boolean =>
   !!v && typeof v === 'object' && validField((v as Record<string, unknown>).text, stringValue);
 export function isExtractionV1(input: unknown): input is ExtractionV1 {
@@ -76,12 +84,13 @@ export function isExtractionV1(input: unknown): input is ExtractionV1 {
     validField(x.amountMinor, amountValue) && validField(x.currency, currencyValue) &&
     validField(x.assigneeHint, stringValue) && validField(x.action, stringValue) &&
     (x.end === undefined || validEnd(x.end)) &&
+    (x.repeat === undefined || validRepeat(x.repeat)) &&
     (x.location === undefined || validLocation(x.location)) &&
     (x.additionalInfo === undefined || validAdditionalInfo(x.additionalInfo));
 }
 /** Names of the fields to review; the parts of the place come as "location.city", of the end as "end.time". */
 export function highUncertaintyFields(x: ExtractionV1): string[] {
-  const { schemaVersion: _version, location, additionalInfo, end, ...fields } = x;
+  const { schemaVersion: _version, location, additionalInfo, end, repeat, ...fields } = x;
   const doubtful = Object.entries(fields)
     .filter(([, value]) => value?.uncertainty === 'high')
     .map(([key]) => key);
@@ -90,7 +99,8 @@ export function highUncertaintyFields(x: ExtractionV1): string[] {
     .map(part => `location.${part}`);
   const doubtfulInfo = additionalInfo?.text.uncertainty === 'high' ? ['additionalInfo'] : [];
   const doubtfulEnd = (['date', 'time'] as const).filter(part => end?.[part].uncertainty === 'high').map(part => `end.${part}`);
-  return [...doubtful, ...doubtfulEnd, ...doubtfulParts, ...doubtfulInfo].sort();
+  const doubtfulRepeat = repeat?.rule.uncertainty === 'high' ? ['repeat'] : [];
+  return [...doubtful, ...doubtfulRepeat, ...doubtfulEnd, ...doubtfulParts, ...doubtfulInfo].sort();
 }
 
 /** The filled parts of the place, or null when none was given. */

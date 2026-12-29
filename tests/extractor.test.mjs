@@ -131,3 +131,14 @@ test('meeting access info keeps one item per line and links are never cut', asyn
     assert.equal('additionalInfo' in normalizeExtraction({ ...goodBill, additionalInfo }), false);
   }
 });
+
+test('a repetition is kept in one standard form, and nonsense is left out', async () => {
+  const repeat = value => ({ ...goodBill, repeat: { rule: { value, uncertainty: 'low' } } });
+  const calls = [];
+  const x = await extractWithGemini(fakeClient(JSON.stringify(repeat('RRULE:FREQ=WEEKLY;BYDAY=TU')), calls), 'm', { kind: 'text', text: 'toda terça' }, '2026-12-28');
+  assert.ok(isExtractionV1(x));
+  assert.ok(calls[0].config.responseJsonSchema.required.includes('repeat'));
+  if (x.repeat) assert.equal(x.repeat.rule.value, 'FREQ=WEEKLY;BYDAY=TU');
+  assert.equal(normalizeExtraction(repeat('FREQ=WEEKLY;BYDAY=TU')).repeat.rule.value, 'FREQ=WEEKLY;BYDAY=TU');
+  for (const bad of ['toda terça', 'FREQ=HOURLY', null]) assert.equal('repeat' in normalizeExtraction(repeat(bad)), false);
+});

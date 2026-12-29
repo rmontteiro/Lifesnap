@@ -1,6 +1,7 @@
 import React from 'react';
 import { requestWidgetUpdate, type WidgetTaskHandlerProps } from 'react-native-android-widget';
 import { listAllRecords } from '../family/familyStore';
+import { rescheduleReminders } from '../reminders/reminders';
 import { TodayWidget, WIDGET_NAME } from './TodayWidget';
 import { widgetLines } from './widgetLogic';
 
@@ -18,6 +19,8 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps): Promise<
     case 'WIDGET_UPDATE':
     case 'WIDGET_RESIZED':
       props.renderWidget(await renderToday());
+      // The periodic update also keeps the reminders of repeating events coming.
+      if (props.widgetAction === 'WIDGET_UPDATE') await rescheduleReminders();
       break;
     default:
       break;

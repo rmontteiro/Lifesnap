@@ -38,6 +38,14 @@ const SCHEDULE_KEYS = ['endDate', 'endTime', 'startZone', 'endZone'] as const;
  * this phone has stays, moved along with the start.
  */
 function scheduleOf(e: FamilyEvent, r?: LocalRecord): Partial<LocalRecord> {
+  // The repetition, the same way: kept when the family's copy does not say.
+  const series = 'repeat' in e
+    ? { repeat: e.repeat || undefined, exdates: e.exdates || undefined, doneDates: e.doneDates || undefined }
+    : {};
+  return { ...series, ...endsOf(e, r) };
+}
+
+function endsOf(e: FamilyEvent, r?: LocalRecord): Partial<LocalRecord> {
   if (SCHEDULE_KEYS.some(k => k in e)) return Object.fromEntries(SCHEDULE_KEYS.map(k => [k, e[k] || undefined]));
   if (!r || (e.dueDate === r.dueDate && (e.dueTime ?? null) === (r.dueTime ?? null))) return {};
   const end = movedEnd(r, e.dueDate, e.dueTime);
@@ -113,7 +121,8 @@ async function syncOnce(): Promise<void> {
       pushed[r.id] ??= { hash: '', rev: 0, dueDate: r.dueDate };
       await writeFamilyState(state);
       const { rev } = await api.saveFamilyEvent(r.id, eventFromRecord(r));
-      pushed[r.id] = { hash: hashOf(r), rev, dueDate: r.dueDate };
+      // A series goes on after its first date.
+      pushed[r.id] = { hash: hashOf(r), rev, dueDate: r.repeat ? '9999-12-31' : r.dueDate };
     });
   const adopt = async (r: LocalRecord, e: FamilyEvent) => {
     const before = hashOf(r);
@@ -124,7 +133,7 @@ async function syncOnce(): Promise<void> {
       applied = true;
       return { ...changesFrom(e, fresh), family: { fid: res.family!.fid, uid } };
     });
-    if (updated && applied) pushed[r.id] = { hash: hashOf(updated), rev: e.rev, dueDate: updated.dueDate };
+    if (updated && applied) pushed[r.id] = { hash: hashOf(updated), rev: e.rev, dueDate: updated.repeat ? '9999-12-31' : updated.dueDate };
   };
 
   if (res.family) {

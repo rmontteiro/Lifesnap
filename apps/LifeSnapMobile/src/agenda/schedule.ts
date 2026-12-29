@@ -1,3 +1,4 @@
+import { countBefore, formatRule, occurrences, parseRule } from '@lifesnap/shared';
 import { addDays, fromDateIso, isDateIso, isTime, shortDateLabel, toDateIso } from './agendaLogic';
 
 /**
@@ -181,4 +182,58 @@ export function scheduleLabel(r: ScheduleFields, today: Date): string {
   const otherZone = (r.endZone ?? null) !== (r.startZone ?? null);
   if (end.date === r.dueDate && !otherZone) return `${start} · ${r.dueTime} às ${end.time}${zone(r.startZone)}`;
   return `${start} ${r.dueTime}${zone(r.startZone)} até ${endDay} ${end.time}${zone(r.endZone)}`;
+}
+
+export interface SeriesFields extends ScheduleFields {
+  repeat?: string | null;
+  exdates?: string[] | null;
+  doneDates?: string[] | null;
+  done?: boolean;
+}
+
+/** One date of a series as a record of that day: the end moves with it, "done" is of that date. */
+export function occurrenceOf<T extends SeriesFields>(record: T, date: string): T & { occurrence?: string } {
+  if (!record.repeat) return record;
+  const end = movedEnd(record, date, record.dueTime ?? null);
+  return {
+    ...record,
+    dueDate: date,
+    endDate: end.endDate ?? undefined,
+    endTime: end.endTime ?? undefined,
+    done: !!record.doneDates?.includes(date),
+    occurrence: date,
+  };
+}
+
+const shiftIso = (iso: string, days: number) => toDateIso(addDays(fromDateIso(iso), days));
+
+/** Records as they happen between two dates: each date of a series on its own. Others pass as they are. */
+export function expandSeries<T extends SeriesFields>(records: T[], from: string, to: string): Array<T & { occurrence?: string }> {
+  return records.flatMap(record => {
+    if (!record.repeat || !isDateIso(record.dueDate)) return [record];
+    const span = dayNumber(endOf(record).date) - dayNumber(record.dueDate);
+    return occurrences(record.repeat, record.dueDate, shiftIso(from, -span), to)
+      .filter(date => !record.exdates?.includes(date))
+      .map(date => occurrenceOf(record, date));
+  });
+}
+
+/** The rule of the series that starts at `date`, when a series is split there. */
+export function ruleFrom(repeat: string, start: string, date: string): string {
+  const rule = parseRule(repeat);
+  if (!rule?.count) return repeat;
+  return formatRule({ ...rule, count: Math.max(1, rule.count - countBefore(repeat, start, date)) });
+}
+
+/** Busy items that clash with this one, or with its next dates when it repeats. One entry per item. */
+export function seriesConflicts<T extends SeriesFields & BusyInput & { id: string; title: string }>(
+  item: SeriesFields & BusyInput & { id: string },
+  others: T[],
+): T[] {
+  if (!isDateIso(item.dueDate)) return [];
+  const mine = expandSeries([item], item.dueDate, shiftIso(item.dueDate, 90));
+  const theirs = expandSeries(others.filter(o => o.id !== item.id), shiftIso(item.dueDate, -31), shiftIso(item.dueDate, 121));
+  const found = new Map<string, T>();
+  for (const one of mine) for (const other of conflictsWith(one, theirs)) if (!found.has(other.id)) found.set(other.id, other);
+  return [...found.values()];
 }
