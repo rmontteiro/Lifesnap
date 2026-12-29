@@ -386,3 +386,58 @@ test('a repeating item keeps its rule, stays listed while it goes on and survive
   assert.equal(await read(), undefined, 'a series that ended long ago is history');
   await assert.rejects(call('saveFamilyEvent', boss, { recordId: 'x', event: { ...event, repeat: 'sempre' } }));
 });
+
+test('busy times are kept only while authorized and never include a title', async () => {
+  const { boss, member, fid } = await pair();
+  const hour = 36e5;
+  const from = Math.ceil(Date.now() / hour) * hour + 24 * hour;
+  const stored = db.doc(`families/${fid}/availability/${member}`);
+  const availableAt = async () => (await call('getMyFamily', boss)).family.members.find(m => m.uid === member).availabilityAt;
+
+  await call('setFamilyAvailability', member, { blocks: [{ from, to: from + 2 * hour, title: 'Segredo' }] });
+  assert.deepEqual((await stored.get()).data().blocks, [{ from, to: from + 2 * hour }]);
+  assert.ok(await availableAt());
+
+  const search = { people: [member], windows: [{ from, to: from + 6 * hour }], minutes: 60, mine: [{ from: from + 2 * hour, to: from + 3 * hour }] };
+  const found = await call('findFamilyTime', boss, search);
+  assert.equal(found.slots[0].from, from + 3 * hour, 'after what both have');
+  assert.equal(found.ranked, false);
+  assert.ok(found.updatedAt[member]);
+
+  await call('setFamilyAvailability', member, { blocks: null });
+  assert.equal((await stored.get()).exists, false);
+  assert.equal(await availableAt(), null);
+  assert.equal((await call('findFamilyTime', boss, search)).updatedAt[member], null);
+
+  await call('setFamilyAvailability', member, { blocks: [] });
+  await call('removeFamilyMember', boss, { uid: member });
+  assert.equal((await stored.get()).exists, false, 'leaving erases them');
+  await assert.rejects(call('findFamilyTime', boss, search), reason('member-not-found'));
+});
+
+test('searching with others needs a family and a role that edits; alone needs neither', async () => {
+  const { boss, member } = await pair();
+  const from = Date.now() + 864e5;
+  const search = people => ({ people, windows: [{ from, to: from + 36e5 }], minutes: 30, mine: [] });
+  const alone = newUid();
+  assert.ok((await call('findFamilyTime', alone, search([]))).slots.length);
+  await assert.rejects(call('findFamilyTime', alone, search([boss])), reason('not-in-family'));
+  await call('setFamilyMemberRole', boss, { uid: member, role: 'viewer' });
+  await assert.rejects(call('findFamilyTime', member, search([boss])), reason('role-not-allowed'));
+  await assert.rejects(call('findFamilyTime', boss, { ...search([member]), minutes: 0 }), reason('search-invalid'));
+  await assert.rejects(call('findFamilyTime', null, search([])), { code: 'unauthenticated' });
+});
+
+test('invited members answer; answers last until the time changes', async () => {
+  const { boss, member } = await pair();
+  const shared = { ...event, participants: [member, 'someone-else'] };
+  const { eventId } = await call('saveFamilyEvent', boss, { recordId: 'p', event: shared });
+  const read = async () => (await call('getMyFamily', boss)).events.find(e => e.id === eventId);
+  assert.deepEqual((await read()).participants, [member]);
+  await assert.rejects(call('respondFamilyEvent', boss, { eventId, response: 'yes' }), reason('not-participant'));
+  await call('respondFamilyEvent', member, { eventId, response: 'yes' });
+  await call('saveFamilyEvent', boss, { recordId: 'p', event: { ...event, title: 'App antigo' } });
+  assert.deepEqual([(await read()).participants, (await read()).responses], [[member], { [member]: 'yes' }]);
+  await call('updateFamilyEvent', boss, { eventId, changes: { dueTime: '16:00' } });
+  assert.deepEqual((await read()).responses, {});
+});

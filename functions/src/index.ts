@@ -12,7 +12,9 @@ import { onMessagePublished } from 'firebase-functions/v2/pubsub';
 import { GoogleAuth } from 'google-auth-library';
 import { ANDROID_PUBLISHER_SCOPE, CreditPurchaseError, PlayApiError, ReviewerCodeError, creditsDocPath, verifyAndGrantCredits, createPlayApi, isEntitlementActive, redeemReviewerCode, refreshFromNotification, subscriptionDocPath, verifyAndStore, type PlayApi } from './billing';
 import { deleteAccountData } from './account';
-import { FamilyError, acceptInvite, addComment, createInvite, deleteComment, deleteEvent, leaveFamily as leaveFamilyOf, readFamily, removeMember, revokeInvite, saveEvent, setMemberRole, updateEvent, type FamilyFailure } from './family';
+import { FamilyError, acceptInvite, addComment, createInvite, deleteComment, deleteEvent, leaveFamily as leaveFamilyOf, readFamily, removeMember, respondEvent, revokeInvite, saveEvent, setMemberRole, updateEvent, type FamilyFailure } from './family';
+import { findTime, parseSearch, setAvailability } from './findTime';
+import { MAX_PREFERENCE_CHARS, rankSlotsWithGemini, validZone } from './slotRanking';
 import { InvalidRecordError, parseRecordInput, quotaDay } from './analyze';
 import { organizeNoteWithGemini, parseNoteInput } from './note';
 import { CREDIT_PRODUCTS, SUBSCRIPTION_PRODUCT_IDS, quotaMonth } from './plans';
@@ -357,7 +359,16 @@ const familyErrors: Record<FamilyFailure, [ConstructorParameters<typeof HttpsErr
   'event-not-found': ['not-found', 'Item not found.'],
   'too-many-events': ['resource-exhausted', 'This family has too many shared items.'],
   'comment-invalid': ['invalid-argument', 'Invalid comment.'],
-  'too-many-comments': ['resource-exhausted', 'This item has too many comments.']
+  'too-many-comments': ['resource-exhausted', 'This item has too many comments.'],
+  'availability-invalid': ['invalid-argument', 'Invalid busy times.'],
+  'search-invalid': ['invalid-argument', 'Invalid search.'],
+  'not-participant': ['permission-denied', 'Only who was invited can answer.']
+};
+
+const asHttps = (error: unknown): never => {
+  if (!(error instanceof FamilyError)) throw error;
+  const [code, message] = familyErrors[error.reason];
+  throw new HttpsError(code, message, { reason: error.reason });
 };
 
 /** A signed-in callable whose refusals reach the app as `details.reason`. */
@@ -368,9 +379,7 @@ const familyCall = <T>(run: (uid: string, data: Record<string, unknown>, name: u
     try {
       return await run(uid, (request.data ?? {}) as Record<string, unknown>, request.auth?.token?.name);
     } catch (error) {
-      if (!(error instanceof FamilyError)) throw error;
-      const [code, message] = familyErrors[error.reason];
-      throw new HttpsError(code, message, { reason: error.reason });
+      return asHttps(error);
     }
   });
 
@@ -416,6 +425,42 @@ export const addFamilyComment = familyCall((uid, data) => addComment({ db, uid, 
 export const deleteFamilyComment = familyCall(async (uid, data) => {
   await deleteComment({ db, uid, eventId: data.eventId, commentId: data.commentId });
   return { deleted: true };
+});
+
+/** An invited member answers yes, no or maybe. */
+export const respondFamilyEvent = familyCall(async (uid, data) => {
+  await respondEvent({ db, uid, eventId: data.eventId, response: data.response });
+  return { saved: true };
+});
+
+/** A member authorizes (sends busy times) or withdraws (`blocks: null`). Only start and end are stored. */
+export const setFamilyAvailability = familyCall((uid, data) => setAvailability({ db, uid, blocks: data.blocks }));
+
+/**
+ * Free times for the chosen people. The calculation is exact and needs no AI; a written preference
+ * uses one analysis to put the free times in order. If the AI fails, the times come unordered.
+ */
+export const findFamilyTime = onCall({ secrets: [geminiApiKey], maxInstances: 10 }, async request => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Authentication required.');
+  const data = (request.data ?? {}) as Record<string, unknown>;
+  const now = Date.now();
+  let found: Awaited<ReturnType<typeof findTime>>;
+  try {
+    found = await findTime({ db, uid, input: parseSearch(data, now), billingEnforced: billingEnforced(), now });
+  } catch (error) {
+    return asHttps(error);
+  }
+  const preference = typeof data.preference === 'string' ? data.preference.trim().slice(0, MAX_PREFERENCE_CHARS) : '';
+  if (!preference || found.slots.length < 2) return { ...found, ranked: false };
+  try {
+    const result = await analyzeWithQuota(uid, data.fid, { kind: 'text', text: preference }, 'findtime',
+      (client, model) => rankSlotsWithGemini(client, model, found.slots, preference, validZone(data.timezone)));
+    return { ...found, slots: result.slots, ranked: true };
+  } catch (error) {
+    logger.warn('findFamilyTime: preference not applied', error);
+    return { ...found, ranked: false, reason: error instanceof HttpsError ? (error.details as { reason?: string } | undefined)?.reason ?? 'ai-unavailable' : 'ai-unavailable' };
+  }
 });
 
 /** Google Play real-time developer notifications (renewals, cancellations, refunds). */

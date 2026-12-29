@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { api, type DemoMember, type FamilyInvite } from '../api';
 import { SKUS_FOR_SALE } from '../billing/playBilling';
 import { expiryLabel, familyProblem, inviteMessage } from '../family/familyMessages';
-import { readFamilyState, type FamilyState } from '../family/familyStore';
-import { syncFamily } from '../family/familySync';
+import { readFamilyState, sharesAvailability, type FamilyState } from '../family/familyStore';
+import { myBusyBlocks, syncFamily } from '../family/familySync';
 import { ROLES, can, canChangeRole, canRemove, grantableRoles, type FamilyRole } from '../family/roles';
 import { getFirebaseAuth } from '../firebase';
 import { Sheet } from '../ui/Sheet';
@@ -100,6 +100,10 @@ export default function FamilyScreen({ navigation }: { navigation?: any }) {
       },
     );
 
+  const availability = sharesAvailability(state);
+  const onAvailability = (on: boolean) =>
+    run('Não foi possível alterar', async () => { await api.setFamilyAvailability(on ? await myBusyBlocks(state) : null); });
+
   if (loading && !state) return <ActivityIndicator style={{ marginTop: 48 }} color={colors.primary} />;
 
   const button = (label: string, onPress: () => void, disabled = false) => (
@@ -169,6 +173,15 @@ export default function FamilyScreen({ navigation }: { navigation?: any }) {
             {family.sharedAi && !owner ? ' A leitura por IA usa o plano da família.' : ''}
           </Text>
           {inviteCard}
+          <View style={[styles.card, styles.row]}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cardTitle}>Mostrar quando estou ocupado</Text>
+              <Text style={styles.cardMeta}>
+                Para “Encontrar um horário”. A família recebe só o início e o fim dos seus compromissos dos próximos 6 meses, sem título. Os marcados como “Só eu” ficam de fora.
+              </Text>
+            </View>
+            <Switch value={availability} onValueChange={onAvailability} disabled={busy} accessibilityLabel="Mostrar quando estou ocupado" />
+          </View>
           <Text style={styles.section}>
             {manages && family.maxMembers >= 2
               ? `Membros · ${family.members.length + family.invites.length} de ${family.maxMembers} vagas usadas`

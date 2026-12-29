@@ -15,7 +15,8 @@ import { FAMILY_INCLUDED_MEMBERS } from './plans';
  *   families/{fid}                       ownerUid, status (active | deleting)
  *   families/{fid}/members/{uid}         role (see FAMILY_ROLES), status (active | revoked), displayName, joinedAt
  *   families/{fid}/invites/{iid}         tokenHash, role, status, createdBy, expiresAt, consumedAt, consumedBy
- *   families/{fid}/events/{uid}-{id}     an item one member chose to share, its revision `rev`, comments and history
+ *   families/{fid}/events/{uid}-{id}     an item one member chose to share, its revision `rev`, comments, history and replies
+ *   families/{fid}/availability/{uid}    a member's busy times (start and end only), while they authorize it
  *   familyInviteCodes/{tokenHash}        fid, iid: finds the invite from the code typed
  *   users/{uid}/family/current           fid: a person is in one family at a time
  */
@@ -24,7 +25,8 @@ export type FamilyFailure =
   | 'family-plan-required' | 'family-full' | 'owner-only' | 'role-not-allowed' | 'role-invalid' | 'already-in-family' | 'not-in-family'
   | 'invite-invalid' | 'invite-used' | 'invite-expired' | 'too-many-attempts'
   | 'member-not-found' | 'event-invalid' | 'event-not-found' | 'too-many-events'
-  | 'comment-invalid' | 'too-many-comments';
+  | 'comment-invalid' | 'too-many-comments'
+  | 'availability-invalid' | 'search-invalid' | 'not-participant';
 
 export class FamilyError extends Error {
   constructor(readonly reason: FamilyFailure) {
@@ -133,7 +135,7 @@ async function membershipOf(db: Firestore, uid: string, tx?: Read): Promise<Memb
   return { fid, family, role: roleOf(member.get('role')), ownerUid: familySnap.get('ownerUid') };
 }
 
-async function requireMembership(db: Firestore, uid: string, tx?: Read): Promise<Membership> {
+export async function requireMembership(db: Firestore, uid: string, tx?: Read): Promise<Membership> {
   const membership = await membershipOf(db, uid, tx);
   if (!membership) throw new FamilyError('not-in-family');
   return membership;
@@ -271,6 +273,7 @@ async function revokeMember(db: Firestore, family: DocumentReference, uid: strin
   const batch = db.batch();
   batch.set(family.collection('members').doc(uid), { status: 'revoked', role: 'viewer', revokedAt: FieldValue.serverTimestamp() });
   batch.delete(db.doc(familyPointerPath(uid)));
+  batch.delete(family.collection('availability').doc(uid));
   await batch.commit();
   await deleteAll(db, (await family.collection('events').where('sharedBy', '==', uid).get()).docs.map(d => d.ref));
   for (const doc of (await family.collection('events').where('commentUids', 'array-contains', uid).get()).docs) {
@@ -372,6 +375,17 @@ export interface FamilyEventInput {
   repeat: string | null;
   exdates: string[] | null;
   doneDates: string[] | null;
+  /** Members invited; each one answers yes, no or maybe (`responses`, kept apart). */
+  participants: string[] | null;
+}
+
+export const MAX_PARTICIPANTS = 20;
+export const RESPONSES = ['yes', 'no', 'maybe'] as const;
+export type Response = (typeof RESPONSES)[number];
+function peopleOf(value: unknown): string[] | null {
+  if (absent(value)) return null;
+  if (!Array.isArray(value) || value.length > MAX_PARTICIPANTS || !value.every(v => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v))) return invalid();
+  return value.length ? [...new Set(value as string[])].sort() : null;
 }
 
 const MAX_SERIES_DATES = 1000;
@@ -436,7 +450,8 @@ export function parseFamilyEvent(raw: unknown): FamilyEventInput {
     endZone: optional(e.endZone, text(64)),
     repeat: ruleOf(e.repeat),
     exdates: datesOf(e.exdates),
-    doneDates: datesOf(e.doneDates)
+    doneDates: datesOf(e.doneDates),
+    participants: peopleOf(e.participants)
   };
 }
 
@@ -453,6 +468,7 @@ export function keepSchedule(current: Record<string, unknown> | undefined, sent:
   const kept = { ...next };
   if (!('repeat' in raw)) kept.repeat = (current.repeat as string | undefined) ?? null;
   if (!('exdates' in raw)) kept.exdates = (current.exdates as string[] | undefined) ?? null;
+  if (!('participants' in raw)) kept.participants = (current.participants as string[] | undefined) ?? null;
   if (!('doneDates' in raw)) kept.doneDates = (current.doneDates as string[] | undefined) ?? null;
   if (!('startZone' in raw)) kept.startZone = (current.startZone as string | undefined) ?? null;
   if (!('endZone' in raw)) kept.endZone = (current.endZone as string | undefined) ?? null;
@@ -497,6 +513,23 @@ async function activeAssignee(tx: Transaction, family: DocumentReference, assign
   return (await tx.get(family.collection('members').doc(assigneeUid))).get('status') === 'active' ? assigneeUid : fallback;
 }
 
+/** Only people in the family now can be invited. */
+async function activeParticipants(tx: Transaction, family: DocumentReference, uids: string[] | null): Promise<string[] | null> {
+  if (!uids) return null;
+  const members = await Promise.all(uids.map(uid => tx.get(family.collection('members').doc(uid))));
+  const active = uids.filter((_, i) => members[i].get('status') === 'active');
+  return active.length ? active : null;
+}
+
+/** Replies stay with who is still invited; a new day, time or repetition asks everybody again. */
+function responsesAfter(current: DocumentSnapshot, next: FamilyEventInput): Record<string, Response> {
+  if (!current.exists) return {};
+  const changed = (['dueDate', 'dueTime', 'repeat'] as const).some(k => (current.get(k) ?? null) !== (next[k] ?? null));
+  if (changed) return {};
+  const old = (current.get('responses') as Record<string, Response> | undefined) ?? {};
+  return Object.fromEntries(Object.entries(old).filter(([uid]) => next.participants?.includes(uid)));
+}
+
 const eventsSince = (now: number) => new Date(now - FAMILY_EVENT_PAST_DAYS * 24 * HOUR).toISOString().slice(0, 10);
 
 /** Shares one of the caller's own records, or sends its new version. */
@@ -511,7 +544,12 @@ export async function saveEvent(args: { db: Firestore; uid: string; recordId: un
     requireAction(role, 'edit');
     const ref = family.collection('events').doc(eventId);
     const current = await tx.get(ref);
-    const next = { ...keepSchedule(current.data(), args.event, event), assigneeUid: await activeAssignee(tx, family, event.assigneeUid, uid) };
+    const merged = keepSchedule(current.data(), args.event, event);
+    const next = {
+      ...merged,
+      assigneeUid: await activeAssignee(tx, family, event.assigneeUid, uid),
+      participants: await activeParticipants(tx, family, merged.participants)
+    };
     if (!current.exists) {
       const count = await tx.get(family.collection('events').where('dueDate', '>=', eventsSince(now)).count());
       if (count.data().count >= MAX_FAMILY_EVENTS) throw new FamilyError('too-many-events');
@@ -520,6 +558,7 @@ export async function saveEvent(args: { db: Firestore; uid: string; recordId: un
     tx.set(ref, {
       ...next,
       lastDate: lastDateOf(next),
+      responses: responsesAfter(current, next),
       ...commentFields(commentsOf(current)),
       history: historyAfter(current, next, uid, now),
       sharedBy: uid, recordId, status: 'confirmed', rev, updatedBy: uid, updatedAt: now
@@ -544,10 +583,29 @@ export async function updateEvent(args: { db: Firestore; uid: string; eventId: u
     const current = await tx.get(ref);
     if (!current.exists || !current.get('sharedBy')) throw new FamilyError('event-not-found');
     const event = parseFamilyEvent({ ...current.data(), ...raw });
-    const next = { ...keepSchedule(current.data(), raw, event), assigneeUid: await activeAssignee(tx, family, event.assigneeUid, current.get('sharedBy')) };
+    const merged = keepSchedule(current.data(), raw, event);
+    const next = {
+      ...merged,
+      assigneeUid: await activeAssignee(tx, family, event.assigneeUid, current.get('sharedBy')),
+      participants: await activeParticipants(tx, family, merged.participants)
+    };
     const rev = Number(current.get('rev') ?? 0) + 1;
-    tx.update(ref, { ...next, lastDate: lastDateOf(next), history: historyAfter(current, next, uid, now), rev, updatedBy: uid, updatedAt: now });
+    tx.update(ref, { ...next, lastDate: lastDateOf(next), responses: responsesAfter(current, next), history: historyAfter(current, next, uid, now), rev, updatedBy: uid, updatedAt: now });
     return { rev };
+  });
+}
+
+/** An invited member says whether they go. Any role can: it is about their own time. */
+export async function respondEvent(args: { db: Firestore; uid: string; eventId: unknown; response: unknown }): Promise<void> {
+  const { db, uid } = args;
+  const eventId = checkEventId(args.eventId);
+  if (!RESPONSES.includes(args.response as Response)) return invalid();
+  await db.runTransaction(async tx => {
+    const { family } = await requireMembership(db, uid, tx);
+    const current = await tx.get(family.collection('events').doc(eventId));
+    if (!current.exists || !current.get('sharedBy')) throw new FamilyError('event-not-found');
+    if (!(current.get('participants') as string[] | undefined)?.includes(uid)) throw new FamilyError('not-participant');
+    tx.update(current.ref, { [`responses.${uid}`]: args.response });
   });
 }
 
@@ -615,7 +673,8 @@ export async function readFamily(args: { db: Firestore; uid: string; billingEnfo
   const { family, fid, role, ownerUid } = membership;
   const since = eventsSince(now);
   const shared = family.collection('events');
-  const [members, invites, recent, running] = await Promise.all([
+  const [availability, members, invites, recent, running] = await Promise.all([
+    family.collection('availability').get(),
     activeMembers(family).get(),
     CAN[role].includes('manage') ? pendingInvites(family).get() : null,
     shared.where('dueDate', '>=', since).get(),
@@ -625,6 +684,8 @@ export async function readFamily(args: { db: Firestore; uid: string; billingEnfo
   const events = [...new Map([...recent.docs, ...running.docs].map(d => [d.id, d])).values()];
   const sub = (await db.doc(subscriptionDocPath(ownerUid)).get()).data();
   const capacity = familyCapacity(sub, now, args.billingEnforced);
+  /** When each member who authorized it last sent their busy times. */
+  const availableAt = new Map(availability.docs.map(d => [d.id, d.get('updatedAt') as number]));
   return {
     family: {
       fid,
@@ -633,7 +694,7 @@ export async function readFamily(args: { db: Firestore; uid: string; billingEnfo
       /** Members use the owner's allowance (same rule as quota.ts). */
       sharedAi: isEntitlementActive(sub, now) && sub?.plan === 'familia',
       members: members.docs
-        .map(m => ({ uid: m.id, role: roleOf(m.get('role')), displayName: (m.get('displayName') as string | null) ?? null }))
+        .map(m => ({ uid: m.id, role: roleOf(m.get('role')), displayName: (m.get('displayName') as string | null) ?? null, availabilityAt: availableAt.get(m.id) ?? null }))
         .sort((a, b) => Number(b.role === 'owner') - Number(a.role === 'owner') || a.uid.localeCompare(b.uid)),
       invites: (invites?.docs ?? [])
         .filter(i => i.get('expiresAt') > now)

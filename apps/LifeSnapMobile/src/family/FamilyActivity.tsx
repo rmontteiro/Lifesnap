@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { api, type FamilyChange } from '../api';
+import { api, type FamilyChange, type ParticipantResponse } from '../api';
 import { colors, memberColor } from '../ui/theme';
 import { expiryLabel } from './familyMessages';
 import type { FamilyState } from './familyStore';
@@ -15,6 +15,55 @@ const ACTIONS: Record<FamilyChange['action'], string> = {
   done: 'marcou como feito',
   undone: 'desmarcou como feito',
 };
+
+const ANSWERS: Array<{ value: ParticipantResponse; label: string; said: string }> = [
+  { value: 'yes', label: 'Sim', said: 'vai' },
+  { value: 'no', label: 'Não', said: 'não vai' },
+  { value: 'maybe', label: 'Talvez', said: 'talvez' },
+];
+
+/** Who was invited and what each one answered; the person invited answers here. */
+export function Invitees({ eventId, participants, family, busy, run }: {
+  /** null while the item has not reached the family yet. */
+  eventId: string | null;
+  participants: string[];
+  family: FamilyState;
+  busy: boolean;
+  run: (action: () => Promise<unknown>) => Promise<boolean>;
+}) {
+  const responses = (eventId && family.activity?.[eventId]?.responses) || {};
+  const nameOf = (uid: string) =>
+    uid === family.uid ? 'Você' : family.info?.members.find((m) => m.uid === uid)?.displayName ?? 'Alguém que saiu da família';
+  const mine = responses[family.uid];
+
+  return (
+    <View>
+      <Text style={styles.section}>Convidados</Text>
+      {participants.map((uid) => (
+        <Text key={uid} style={styles.history}>{`${nameOf(uid)}: ${ANSWERS.find((a) => a.value === responses[uid])?.said ?? 'sem resposta'}`}</Text>
+      ))}
+      {eventId && participants.includes(family.uid) ? (
+        <>
+          <Text style={styles.hint}>Você vai?</Text>
+          <View style={styles.answers}>
+            {ANSWERS.map((a) => (
+              <Pressable
+                key={a.value}
+                style={[styles.answer, mine === a.value && styles.answerChosen, busy && { opacity: 0.5 }]}
+                onPress={() => run(() => api.respondFamilyEvent(eventId, a.value))}
+                disabled={busy}
+                accessibilityRole="button"
+                accessibilityState={{ selected: mine === a.value }}
+              >
+                <Text style={styles.sendText}>{a.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </>
+      ) : null}
+    </View>
+  );
+}
 
 /** Comments and history of a shared item. Everybody in the family sees both. */
 export function FamilyActivity({ eventId, family, busy, run }: {
@@ -100,4 +149,7 @@ const styles = StyleSheet.create({
   send: { backgroundColor: colors.primary, borderRadius: 12, minHeight: 48, justifyContent: 'center', paddingHorizontal: 16 },
   sendText: { color: colors.text, fontWeight: '700' },
   history: { color: colors.textMuted, fontSize: 13, lineHeight: 22 },
+  answers: { flexDirection: 'row', gap: 8, marginTop: 6 },
+  answer: { flex: 1, backgroundColor: colors.surface, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  answerChosen: { backgroundColor: colors.primary },
 });

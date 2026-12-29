@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { LOCATION_PARTS, buildConfirmedEvent, canConfirm, countBefore, highUncertaintyFields, type Category, type ExtractionV1, type LocationPart } from '@lifesnap/shared';
 import { endSeriesBefore, getLocalRecord, saveConfirmedRecord, singleDateId, skipOccurrence, type LocalRecord } from '../records/localRecords';
 import { familyProblem } from '../family/familyMessages';
-import { eventFromRecord, getAnyRecord, isShared, readFamilyState, type FamilyState } from '../family/familyStore';
+import { eventFromRecord, getAnyRecord, isShared, readFamilyState, sharesAvailability, type FamilyState } from '../family/familyStore';
 import { syncFamilyIfMember } from '../family/familySync';
 import { can } from '../family/roles';
 import { recordsChanged } from '../sync/recordsChanged';
@@ -20,6 +20,7 @@ import { alertsOf, type ReminderAlert, type ReminderOption } from '../reminders/
 import { DiscardGuard } from '../ui/DiscardGuard';
 import { AlertsEditor } from '../ui/AlertsEditor';
 import { RepeatField } from '../ui/RepeatField';
+import { FindTime, type Picked } from '../ui/FindTime';
 import { ScheduleEditor, type Doubtful } from '../ui/ScheduleFields';
 import { EVENT_COLORS, categoryColor, colors, memberColor } from '../ui/theme';
 import { listAllRecords } from '../family/familyStore';
@@ -112,6 +113,10 @@ export default function ReviewScreen({ route, navigation }: any) {
   const [family, setFamily] = useState<FamilyState | null>(null);
   /** Off by default: a record only leaves the phone when the person chooses to share it. */
   const [shared, setShared] = useState(false);
+  const [participants, setParticipants] = useState<string[]>([]);
+  /** "Só eu": the family does not even see that the time is busy. */
+  const [onlyMe, setOnlyMe] = useState(false);
+  const [finding, setFinding] = useState(false);
   const [existing, setExisting] = useState<LocalRecord | null>(null);
   const [amountText, setAmountText] = useState('');
   const [showDetails, setShowDetails] = useState(false);
@@ -214,6 +219,8 @@ export default function ReviewScreen({ route, navigation }: any) {
       setBusy(saved?.busy ?? null);
       setColor(saved?.color ?? null);
       setLink(saved?.link ?? '');
+      setParticipants(saved?.participants ?? []);
+      setOnlyMe(saved?.visibility === 'private');
       if (saved) setAdditionalInfo(saved.additionalInfo ?? '');
       // Reading with the AI again keeps what was typed here and adds the suggestion below it.
       const suggested = result.additionalInfo?.text.value;
@@ -441,6 +448,15 @@ export default function ReviewScreen({ route, navigation }: any) {
   const fromFamily = existing?.source === 'family';
   /** The record being changed repeats. */
   const series = !!existing?.repeat && !!date;
+  /** A time chosen in "Encontrar um horário" fills the event; who else takes part is invited. */
+  const onPicked = ({ participants: invited, ...when }: Picked) => {
+    setFinding(false);
+    setSchedule({ ...when, startZone: null, endZone: null }, ['dueDate', 'dueTime', 'endDate', 'endTime']);
+    if (!invited.length) return;
+    setParticipants((list) => [...new Set([...list, ...invited])]);
+    // The invited only see what is shared.
+    setShared(true);
+  };
   /** Sends only what changed here, so what others changed meanwhile in the other fields stays. */
   const saveInFamily = async (x: ExtractionV1, item: LocalRecord) => {
     const before = eventFromRecord(item);
@@ -454,6 +470,7 @@ export default function ReviewScreen({ route, navigation }: any) {
       startZone: end.startZone ?? undefined,
       endZone: end.endZone ?? undefined,
       repeat: repeat ?? undefined,
+      participants: participants.length ? participants : undefined,
     });
     // A field that was emptied is missing in `after` and is sent as null.
     const keys = Object.keys({ ...before, ...after }) as Array<keyof typeof before>;
@@ -487,6 +504,8 @@ export default function ReviewScreen({ route, navigation }: any) {
           id: split ? singleDateId(split.id, date!) : did,
           repeat,
           seriesId: split && scope === 'one' ? split.id : undefined,
+          participants,
+          visibility: onlyMe ? 'private' : undefined,
           source: existing?.source ?? (record ? record.kind : 'manual'),
           extraction,
           reviewedUncertainFields: [],
@@ -577,6 +596,12 @@ export default function ReviewScreen({ route, navigation }: any) {
         )}
         {uncertainFields.includes('repeat') ? <CheckButton onPress={() => setRepeat(repeat)} /> : null}
         {(['dueDate', 'dueTime', 'endDate', 'endTime'] as const).some(scheduleDoubt) ? <CheckButton onPress={checkSchedule} /> : null}
+        <Pressable style={styles.findBtn} onPress={() => setFinding(true)} accessibilityRole="button">
+          <Text style={styles.moreText}>Encontrar um horário</Text>
+        </Pressable>
+        {finding ? (
+          <FindTime family={family?.info ? family : null} excludeId={existing?.id} onUse={onPicked} onClose={() => setFinding(false)} />
+        ) : null}
 
         <Text style={styles.label}>Local (opcional)</Text>
         {locationInput('address', 'Endereço ou nome do lugar')}
@@ -697,6 +722,55 @@ export default function ReviewScreen({ route, navigation }: any) {
               }}
               accessibilityLabel="Compartilhar com a família"
             />
+          </View>
+        ) : null}
+
+        {family?.info && !fromFamily && !shared && sharesAvailability(family) ? (
+          <View>
+            <Text style={styles.label}>Sem compartilhar, a família vê</Text>
+            <View style={styles.chips}>
+              {[false, true].map((value) => (
+                <Pressable
+                  key={String(value)}
+                  style={[styles.chip, onlyMe === value && styles.chipActive]}
+                  onPress={() => {
+                    setEdited(true);
+                    setOnlyMe(value);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: onlyMe === value }}
+                >
+                  <Text style={styles.chipText}>{value ? 'Só eu' : 'Só Ocupado'}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ) : null}
+
+        {family?.info && can(family.info.role, 'edit') && (shared || fromFamily) ? (
+          <View>
+            <Text style={styles.label}>Convidados</Text>
+            <View style={styles.chips}>
+              {members.filter((m) => m.uid !== family.uid).map((m) => {
+                const selected = participants.includes(m.uid);
+                return (
+                  <Pressable
+                    key={m.uid}
+                    style={[styles.chip, styles.memberChip, selected && styles.chipActive]}
+                    onPress={() => {
+                      setEdited(true);
+                      setParticipants((list) => (selected ? list.filter((u) => u !== m.uid) : [...list, m.uid]));
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    accessibilityLabel={`Convidar ${m.displayName ?? 'Sem nome'}`}
+                  >
+                    <View style={[styles.memberDot, { backgroundColor: memberColor(m.uid) }]} />
+                    <Text style={styles.chipText}>{m.displayName ?? 'Sem nome'}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
         ) : null}
 
@@ -835,6 +909,7 @@ const styles = StyleSheet.create({
   areaBtn: { minHeight: 44, justifyContent: 'center' },
   shareRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderRadius: 12, padding: 14, marginTop: 20 },
   familyNote: { marginTop: 18 },
+  findBtn: { borderColor: colors.border, borderWidth: 1, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
   shareTitle: { color: colors.text, fontWeight: '700' },
   shareText: { color: colors.textMuted, fontSize: 13, lineHeight: 18, marginTop: 2 },
   moreBtn: { marginTop: 20, paddingVertical: 10 },
