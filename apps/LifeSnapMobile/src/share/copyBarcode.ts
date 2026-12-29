@@ -1,4 +1,4 @@
-import { Alert, NativeModules, ToastAndroid } from 'react-native';
+import { Alert, NativeModules, Platform, ToastAndroid } from 'react-native';
 import { barcodeDigits } from '@lifesnap/shared';
 import { t } from '../i18n';
 
@@ -12,6 +12,8 @@ export async function copyBarcode(code: string): Promise<boolean> {
     Alert.alert(t('Não foi possível copiar'), t('Abra o registro e digite o código no app do banco.'));
     return false;
   }
-  ToastAndroid?.show?.(t('Código copiado. {0}', CHECK_PAYEE), ToastAndroid.LONG);
+  const done = t('Código copiado. {0}', CHECK_PAYEE);
+  if (Platform.OS === 'ios') Alert.alert(done);
+  else ToastAndroid?.show?.(done, ToastAndroid.LONG);
   return true;
 }

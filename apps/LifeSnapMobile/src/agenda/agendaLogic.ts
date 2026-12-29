@@ -450,8 +450,9 @@ export function parseAmount(text: string): number | null {
   const clean = text.replace(/[^\d,.-]/g, '').trim();
   if (!clean) return null;
   // Brazilian and Spanish: dots for thousands, comma for decimals. English: the other way round.
-  const normalized =
-    lang === 'en' ? clean.replace(/,/g, '') : clean.includes(',') ? clean.replace(/\./g, '').replace(',', '.') : clean;
+  // "1.200" has no comma, but its dots can only separate thousands.
+  const grouped = clean.includes(',') || /^\d{1,3}(\.\d{3})+$/.test(clean);
+  const normalized = lang === 'en' ? clean.replace(/,/g, '') : grouped ? clean.replace(/\./g, '').replace(',', '.') : clean;
   const value = Number(normalized);
   if (!Number.isFinite(value) || value < 0) return null;
   return Math.round(value * 100);

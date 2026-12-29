@@ -1,13 +1,14 @@
-import { Platform, PlatformColor, useColorScheme, type ColorValue } from 'react-native';
+import { DynamicColorIOS, Platform, PlatformColor, useColorScheme, type ColorValue } from 'react-native';
+import { LIGHT_COLORS } from './lightColors';
 import { t } from '../i18n';
 
 /**
  * Colours shared by the screens. On Android they come from res/values (light) and res/values-night
- * (dark), so the app follows the phone. Each category and each family member gets its own colour,
+ * (dark); on iPhone, from here and lightColors.ts. Either way the app follows the phone. Each category and each family member gets its own colour,
  * like calendars do.
  */
-const tone = (name: string, dark: string): ColorValue =>
-  Platform.OS === 'android' ? PlatformColor(`@color/ls_${name}`) : dark;
+const tone = (name: keyof typeof LIGHT_COLORS, dark: string): ColorValue =>
+  Platform.OS === 'android' ? PlatformColor(`@color/ls_${name}`) : DynamicColorIOS({ light: LIGHT_COLORS[name], dark });
 
 export const colors = {
   background: tone('background', '#0f1220'),

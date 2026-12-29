@@ -6,6 +6,7 @@ import { expandSeries } from '../agenda/schedule';
 import type { LocalRecord } from '../records/localRecords';
 import { reminderBody, reminderTimes } from './reminderLogic';
 import { hidesReminderContent } from './reminderPrivacy';
+import { Platform } from 'react-native';
 import { t } from '../i18n';
 
 /**
@@ -19,15 +20,15 @@ const ID_PREFIX = 'lifesnap-rem-';
 export const LATER_PREFIX = 'lifesnap-later-';
 export const LATER_MINUTES = 60;
 const ASKED_KEY = 'lifesnap.reminders.asked.v1';
-/** Android caps pending alarms per app; the nearest ones are enough. */
-const MAX_SCHEDULED = 200;
+/** Android caps pending alarms per app, and iOS keeps only 64 (some are left for "Mais tarde"); the nearest ones are enough. */
+const maxScheduled = () => (Platform.OS === 'ios' ? 60 : 200);
 
 export function plannedReminders(records: LocalRecord[], now: Date): Array<{ record: LocalRecord & { occurrence?: string }; when: Date; nth: number }> {
   // A year ahead covers yearly series; the nearest ones win the limit anyway.
   return expandSeries(records, toDateIso(addDays(now, -1)), toDateIso(addDays(now, 400)))
     .flatMap(record => reminderTimes(record, now).map((when, nth) => ({ record, when, nth })))
     .sort((a, b) => a.when.getTime() - b.when.getTime())
-    .slice(0, MAX_SCHEDULED);
+    .slice(0, maxScheduled());
 }
 
 /** The buttons of a notification: what can be done without looking for the record. */
@@ -40,6 +41,30 @@ export function reminderActions(record: LocalRecord, hidden: boolean): AndroidAc
   if (record.barcode && !record.repeat) actions.push({ title: t('Copiar código'), pressAction: { id: 'copy', launchActivity: 'default' } });
   if (record.source !== 'family') actions.push({ title: record.category === 'bill' ? t('Já paguei') : t('Feito'), pressAction: { id: 'done' } });
   return [...actions, later];
+}
+
+/** iOS names the set of buttons beforehand: one category for each set reminderActions can build. */
+export const categoryId = (actions: AndroidAction[]) => `ls-${actions.map(a => `${a.pressAction.id}:${a.title}`).join('|')}`;
+
+async function registerCategories(): Promise<void> {
+  const samples = [
+    { hidden: true },
+    { hidden: false },
+    { hidden: false, category: 'bill' },
+    { hidden: false, barcode: 'x' },
+    { hidden: false, barcode: 'x', category: 'bill' },
+    { hidden: false, source: 'family' },
+    { hidden: false, source: 'family', barcode: 'x' },
+  ];
+  await notifee.setNotificationCategories(
+    samples.map(({ hidden, ...record }) => {
+      const actions = reminderActions(record as unknown as LocalRecord, hidden);
+      return {
+        id: categoryId(actions),
+        actions: actions.map(a => ({ id: a.pressAction.id, title: a.title, foreground: !!a.pressAction.launchActivity })),
+      };
+    }),
+  );
 }
 
 /** Drops the postponed notifications of records that were done or deleted meanwhile. */
@@ -76,6 +101,7 @@ export async function rescheduleReminders(now = new Date()): Promise<number> {
     if (!(await ensureNotificationPermission())) return 0;
     await notifee.createChannel({ id: CHANNEL_ID, name: t('Lembretes'), importance: AndroidImportance.HIGH });
     const hidden = await hidesReminderContent();
+    if (Platform.OS === 'ios') await registerCategories();
     for (const { record, when, nth } of plan) {
       await notifee.createTriggerNotification(
         {
@@ -85,6 +111,7 @@ export async function rescheduleReminders(now = new Date()): Promise<number> {
           body: hidden ? t('Você tem um lembrete. Toque para ver.') : reminderBody(record, when),
           data: record.occurrence ? { recordId: record.id, date: record.occurrence } : { recordId: record.id },
           android: { channelId: CHANNEL_ID, smallIcon: 'ic_launcher', pressAction: { id: 'default' }, actions: reminderActions(record, hidden) },
+          ...(Platform.OS === 'ios' ? { ios: { categoryId: categoryId(reminderActions(record, hidden)) } } : {}),
         },
         {
           type: TriggerType.TIMESTAMP,

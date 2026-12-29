@@ -34,8 +34,18 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string></string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>pt-BR</string>
+		<string>es</string>
+	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>LifeSnap uses the camera to photograph a paper.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>LifeSnap needs the microphone to record a voice note.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>LifeSnap opens the photo you choose.</string>
 	<key>RCTNewArchEnabled</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

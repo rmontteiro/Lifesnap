@@ -60,7 +60,10 @@ test('text, dates and amounts follow the language', () => {
   expect(formatAmount(123456)).toBe('R$ 1,234.56');
   expect(parseAmount('1,234.56')).toBe(123456);
   expect(amountInput(12050)).toBe('120.50');
+  expect(parseAmount('1,200')).toBe(120000);
   setLanguage('es');
   expect(t('Salvar')).toBe('Guardar');
   expect(parseAmount('1.234,56')).toBe(123456);
+  expect(parseAmount('1.200')).toBe(120000);
+  expect(parseAmount('120.50')).toBe(12050);
 });

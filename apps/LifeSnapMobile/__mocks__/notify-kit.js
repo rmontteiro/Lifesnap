@@ -2,6 +2,7 @@
 const notifee = {
   getNotificationSettings: jest.fn().mockResolvedValue({ authorizationStatus: 1 }),
   requestPermission: jest.fn().mockResolvedValue({ authorizationStatus: 1 }),
+  setNotificationCategories: jest.fn().mockResolvedValue(undefined),
   createChannel: jest.fn().mockResolvedValue('lifesnap-reminders'),
   createTriggerNotification: jest.fn().mockResolvedValue('id'),
   getTriggerNotificationIds: jest.fn().mockResolvedValue([]),

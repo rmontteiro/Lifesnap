@@ -22,7 +22,7 @@ import {
   type Auth,
   type User,
 } from 'firebase/auth';
-import { GOOGLE_WEB_CLIENT_ID, configureGoogleSignIn } from './configureGoogleSignIn';
+import { GOOGLE_WEB_CLIENT_ID, configureGoogleSignIn, googleSignInAvailable } from './configureGoogleSignIn';
 import { t } from '../i18n';
 
 export { GOOGLE_WEB_CLIENT_ID, configureGoogleSignIn };
@@ -60,6 +60,7 @@ function errorCode(e: unknown): string | undefined {
  * account. Returns the Firebase user.
  */
 export async function signInWithGoogle(auth: Auth): Promise<User> {
+  if (!googleSignInAvailable()) fail('failed', 'ios-client-id');
   configureGoogleSignIn();
   let idToken: string | null;
   try {

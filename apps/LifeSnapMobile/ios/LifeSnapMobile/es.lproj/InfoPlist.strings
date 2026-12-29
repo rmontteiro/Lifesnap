@@ -1,0 +1,3 @@
+"NSCameraUsageDescription" = "LifeSnap usa la cámara para fotografiar un papel.";
+"NSMicrophoneUsageDescription" = "LifeSnap necesita el micrófono para grabar un mensaje.";
+"NSPhotoLibraryUsageDescription" = "LifeSnap abre la foto que elijas.";

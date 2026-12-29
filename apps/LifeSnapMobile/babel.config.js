@@ -14,6 +14,7 @@ module.exports = {
           'LIFESNAP_USE_EMULATORS',
           'LIFESNAP_EMULATOR_HOST',
           'GOOGLE_WEB_CLIENT_ID',
+          'GOOGLE_IOS_CLIENT_ID',
         ],
       },
     ],

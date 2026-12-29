@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFirebaseAuth } from '../firebase';
 import { currentUid } from '../auth/session';
@@ -103,10 +103,14 @@ export default function PrivacyScreen() {
             <Text style={styles.text}>
               {t('Apaga do servidor sua conta, os dados da assinatura, o saldo de análises, o histórico de uso e o que você compartilhou com a família. Se você é responsável por uma família, ela é encerrada para todos. As cópias no seu Google Drive continuam lá até você apagá-las.')}
             </Text>
-            <Text style={[styles.text, styles.gap]}>{t('Excluir a conta não cancela a assinatura. Cancele antes no Google Play.')}</Text>
-            <Pressable onPress={openPlaySubscriptions} accessibilityRole="link">
-              <Text style={styles.link}>{t('Abrir assinaturas do Google Play')}</Text>
-            </Pressable>
+            {Platform.OS === 'android' ? (
+              <>
+                <Text style={[styles.text, styles.gap]}>{t('Excluir a conta não cancela a assinatura. Cancele antes no Google Play.')}</Text>
+                <Pressable onPress={openPlaySubscriptions} accessibilityRole="link">
+                  <Text style={styles.link}>{t('Abrir assinaturas do Google Play')}</Text>
+                </Pressable>
+              </>
+            ) : null}
             <View style={styles.switchRow}>
               <Text style={[styles.text, { flex: 1 }]}>{t('Apagar também os registros deste celular')}</Text>
               <Switch
