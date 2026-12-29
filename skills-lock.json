@@ -1,5 +1,13 @@
 {
   "skills": {
+    "app-store-screenshots": {
+      "commit": "1856b909bc8a521a80a98d50d44415b2eb28a12f",
+      "computedHash": "4e631c5aa14f8ab5e135b187809fc7d23a5966ee639933bf9e506d5e5930ad65",
+      "installMode": "copy",
+      "skillPath": "skills/app-store-screenshots/SKILL.md",
+      "source": "ceorkm/aso-shots",
+      "sourceType": "github"
+    },
     "mobile-app-ui-design": {
       "commit": "0ad61f025fc647417d4b8fb0ca786cb493c5156a",
       "computedHash": "a7f5257845f24d24195d41dd2be378dc30843e5a50536ad0e96ebd2c65021341",
