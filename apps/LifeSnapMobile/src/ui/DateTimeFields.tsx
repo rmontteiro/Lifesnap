@@ -6,7 +6,7 @@ import { Sheet } from './Sheet';
 import { colors } from './theme';
 
 /** Tappable date: opens shortcuts (Hoje, Amanhã…) and a month calendar. No typing of AAAA-MM-DD. */
-export function DateField(props: { value: string | null; onChange: (iso: string) => void; highlight?: boolean; today?: Date }) {
+export function DateField(props: { value: string | null; onChange: (iso: string) => void; highlight?: boolean; today?: Date; label?: string }) {
   const today = props.today ?? new Date();
   const [open, setOpen] = useState(false);
   const [cursor, setCursor] = useState(() => (isDateIso(props.value) ? fromDateIso(props.value) : today));
@@ -23,7 +23,7 @@ export function DateField(props: { value: string | null; onChange: (iso: string)
           setOpen(true);
         }}
         accessibilityRole="button"
-        accessibilityLabel={`Data: ${props.value ? shortDateLabel(props.value, today) : 'escolher'}`}
+        accessibilityLabel={`${props.label ?? 'Data'}: ${props.value ? shortDateLabel(props.value, today) : 'escolher'}`}
       >
         <Text style={styles.icon}>📅</Text>
         <Text style={[styles.value, !props.value && styles.placeholder]}>
@@ -54,10 +54,18 @@ export function DateField(props: { value: string | null; onChange: (iso: string)
 }
 
 const HOURS = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0'));
-const MINUTES = ['00', '15', '30', '45'];
+const MINUTES = Array.from({ length: 60 }, (_, m) => String(m).padStart(2, '0'));
 
 /** Optional time. "Dia inteiro" (no time) is the default, like an all-day event. */
-export function TimeField(props: { value: string | null; onChange: (time: string | null) => void; highlight?: boolean }) {
+export function TimeField(props: {
+  value: string | null;
+  onChange: (time: string | null) => void;
+  highlight?: boolean;
+  /** Where "Dia inteiro" is a switch of its own, the picker does not offer it. */
+  timeOnly?: boolean;
+  /** Read aloud before the value ("Hora de início"). */
+  label?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [hour, setHour] = useState<string | null>(null);
   const current = isTime(props.value) ? props.value : null;
@@ -71,7 +79,7 @@ export function TimeField(props: { value: string | null; onChange: (time: string
         style={[styles.field, props.highlight && styles.highlight]}
         onPress={() => setOpen(true)}
         accessibilityRole="button"
-        accessibilityLabel={`Hora: ${current ?? 'dia inteiro'}`}
+        accessibilityLabel={`${props.label ?? 'Hora'}: ${current ?? 'dia inteiro'}`}
       >
         <Text style={styles.icon}>🕒</Text>
         <Text style={styles.value}>{current ?? 'Dia inteiro'}</Text>
@@ -79,6 +87,7 @@ export function TimeField(props: { value: string | null; onChange: (time: string
       <Sheet visible={open} title={hour ? `Minutos (${hour}h)` : 'Escolher hora'} onClose={close}>
         {hour === null ? (
           <>
+            {props.timeOnly ? null : (
             <Pressable
               style={[styles.allDay, !current && styles.chipActive]}
               onPress={() => {
@@ -89,6 +98,7 @@ export function TimeField(props: { value: string | null; onChange: (time: string
             >
               <Text style={styles.chipText}>Dia inteiro (sem hora)</Text>
             </Pressable>
+            )}
             <View style={styles.grid}>
               {HOURS.map(h => (
                 <Pressable
@@ -104,7 +114,7 @@ export function TimeField(props: { value: string | null; onChange: (time: string
             </View>
           </>
         ) : (
-          <View style={styles.grid}>
+          <ScrollView style={styles.minutes} contentContainerStyle={styles.grid}>
             {MINUTES.map(m => (
               <Pressable
                 key={m}
@@ -118,7 +128,7 @@ export function TimeField(props: { value: string | null; onChange: (time: string
                 <Text style={styles.chipText}>{`${hour}:${m}`}</Text>
               </Pressable>
             ))}
-          </View>
+          </ScrollView>
         )}
       </Sheet>
     </>
@@ -141,5 +151,6 @@ const styles = StyleSheet.create({
   allDay: { backgroundColor: colors.surfaceRaised, borderRadius: 12, padding: 14, alignItems: 'center', marginBottom: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   hour: { width: '14.5%', backgroundColor: colors.surfaceRaised, borderRadius: 10, paddingVertical: 10, alignItems: 'center' },
-  minute: { width: '47%', backgroundColor: colors.surfaceRaised, borderRadius: 12, paddingVertical: 16, alignItems: 'center' },
+  minute: { width: '22.5%', backgroundColor: colors.surfaceRaised, borderRadius: 10, paddingVertical: 12, alignItems: 'center' },
+  minutes: { maxHeight: 360 },
 });

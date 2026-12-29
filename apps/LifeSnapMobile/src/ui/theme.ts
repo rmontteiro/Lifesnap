@@ -30,6 +30,22 @@ export function categoryColor(category?: string | null): string {
   return CATEGORY_COLORS[category ?? 'other'] ?? CATEGORY_COLORS.other;
 }
 
+/** Colours the person may give an event instead of the category's. */
+export const EVENT_COLORS: Array<{ value: string; label: string; hex: string }> = [
+  { value: 'tomato', label: 'Vermelho', hex: '#ff6b6b' },
+  { value: 'tangerine', label: 'Laranja', hex: '#ff922b' },
+  { value: 'banana', label: 'Amarelo', hex: '#ffd43b' },
+  { value: 'basil', label: 'Verde', hex: '#2ecc71' },
+  { value: 'peacock', label: 'Azul', hex: '#4dabf7' },
+  { value: 'lavender', label: 'Lavanda', hex: '#8f9bff' },
+  { value: 'grape', label: 'Roxo', hex: '#b197fc' },
+  { value: 'graphite', label: 'Grafite', hex: '#9aa0b4' },
+];
+
+export function eventColor(e: { color?: string | null; category?: string | null }): string {
+  return EVENT_COLORS.find(c => c.value === e.color)?.hex ?? categoryColor(e.category);
+}
+
 const MEMBER_PALETTE = ['#2ecc71', '#4dabf7', '#f783ac', '#ffd43b', '#b197fc', '#ff922b', '#63e6be', '#ff6b6b'];
 
 /** Stable colour for a family member, from their id. */

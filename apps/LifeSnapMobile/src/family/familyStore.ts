@@ -75,6 +75,11 @@ export function eventFromRecord(r: LocalRecord): FamilyEventInput {
     action: r.action ?? null,
     location: r.location ?? null,
     done: !!r.done,
+    // Only when set, so records from before these fields do not look changed.
+    ...(r.endDate ? { endDate: r.endDate } : {}),
+    ...(r.endTime ? { endTime: r.endTime } : {}),
+    ...(r.startZone ? { startZone: r.startZone } : {}),
+    ...(r.endZone ? { endZone: r.endZone } : {}),
   };
 }
 

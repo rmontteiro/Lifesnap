@@ -177,6 +177,11 @@ Data: 28/12/2026 | Status: implementado em `functions/src/family.ts` e testado n
 
 As regras do Firestore continuam negando tudo isso ao cliente, exceto a leitura da própria família e dos membros ativos. O servidor descobre a família pela associação de quem chama, nunca por um id enviado pelo celular.
 
+## Início, fim e fuso (29/12/2026)
+- O item compartilhado também leva `endDate`, `endTime`, `startZone` e `endZone` (ou `null`). Lembretes, cor, link da reunião e ocupado/disponível não saem do celular.
+- Sem hora, o item dura dias inteiros. Com hora e sem fim, é instantâneo (é o caso de tudo o que foi salvo antes do fim existir).
+- Um app antigo não envia esses quatro campos. O servidor então mantém o que tem, e o fim acompanha o início (`keepSchedule`). O app novo apaga um campo enviando `null`.
+
 ## Papéis (aprovados pelo Robson em 28/12/2026)
 | Papel | Ver | Comentar | Marcar feito e reagendar | Criar e editar | Convidar e remover |
 |---|---|---|---|---|---|

@@ -1,4 +1,4 @@
-import { addDays, recordsToAgendaEvents, toDateIso, type AgendaEvent, type AgendaRecordInput } from '../agenda/agendaLogic';
+import { addDays, lastDay, recordsToAgendaEvents, toDateIso, type AgendaEvent, type AgendaRecordInput } from '../agenda/agendaLogic';
 
 export interface Summary {
   overdue: AgendaEvent[];
@@ -21,8 +21,8 @@ export function buildSummary(records: AgendaRecordInput[], now: Date): Summary {
   const bills = dated.filter((e) => e.category === 'bill' && e.date.startsWith(monthPrefix) && (!e.currency || e.currency === 'BRL'));
   const sum = (list: AgendaEvent[]) => list.reduce((n, e) => n + (e.amountMinor ?? 0), 0);
   return {
-    overdue: open.filter((e) => e.date < todayIso).sort(byDate),
-    today: open.filter((e) => e.date === todayIso).sort(byDate),
+    overdue: open.filter((e) => lastDay(e) < todayIso).sort(byDate),
+    today: open.filter((e) => e.date <= todayIso && lastDay(e) >= todayIso).sort(byDate),
     nextDays: open.filter((e) => e.date > todayIso && e.date <= weekIso).sort(byDate),
     billsOpenMinor: sum(bills.filter((e) => !e.done)),
     billsPaidMinor: sum(bills.filter((e) => e.done)),

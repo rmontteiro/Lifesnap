@@ -28,6 +28,10 @@ export interface AgendaEvent {
   done?: boolean;
   assigneeUid?: string | null;
   location?: RecordLocation | null;
+  /** Last day and end time, when the event goes beyond its start. */
+  endDate?: string | null;
+  endTime?: string | null;
+  color?: string | null;
 }
 
 export const LAPSO_OPTIONS: Array<{ value: Lapso; label: string }> = [
@@ -147,8 +151,13 @@ export function groupEventsByDate(
   const grouped: Record<string, AgendaEvent[]> = {};
   for (const iso of range) grouped[iso] = [];
   for (const e of events) {
-    if (!e.date || !inRange.has(e.date)) continue;
-    grouped[e.date].push(e);
+    if (!e.date) continue;
+    if (!e.endDate || e.endDate <= e.date) {
+      if (inRange.has(e.date)) grouped[e.date].push(e);
+      continue;
+    }
+    // Events of several days show on each of them.
+    for (const iso of range) if (iso >= e.date && iso <= e.endDate) grouped[iso].push(e);
   }
   for (const iso of Object.keys(grouped)) grouped[iso].sort(compareEvents);
   return grouped;
@@ -225,6 +234,9 @@ export interface AgendaRecordInput {
   done?: boolean;
   assigneeUid?: string | null;
   location?: RecordLocation | null;
+  endDate?: string | null;
+  endTime?: string | null;
+  color?: string | null;
 }
 
 /** Turns the confirmed records saved on the phone into agenda events. */
@@ -246,6 +258,9 @@ export function recordsToAgendaEvents(records: AgendaRecordInput[]): { dated: Ag
       done: !!r.done,
       assigneeUid: r.assigneeUid ?? null,
       location: r.location ?? null,
+      endDate: isDateIso(r.endDate) && r.endDate > r.dueDate ? r.endDate : null,
+      endTime: isTime(r.dueTime) && isTime(r.endTime) ? r.endTime : null,
+      color: r.color ?? null,
     };
     if (/^\d{4}-\d{2}-\d{2}$/.test(ev.date) && !Number.isNaN(fromDateIso(ev.date).getTime())) dated.push(ev);
     else undated.push(ev);
@@ -253,10 +268,21 @@ export function recordsToAgendaEvents(records: AgendaRecordInput[]): { dated: Ag
   return { dated, undated };
 }
 
+export const lastDay = (e: AgendaEvent): string => (e.endDate && e.endDate > e.date ? e.endDate : e.date);
+
+/** "15:00–16:00" on a card; for events of several days, what matters on the day shown. */
+export function timeRange(e: AgendaEvent, day?: string): string | null {
+  if (!e.time) return null;
+  if (!e.endDate) return e.endTime && e.endTime !== e.time ? `${e.time}–${e.endTime}` : e.time;
+  if (day === e.date) return `a partir de ${e.time}`;
+  if (day === e.endDate) return `até ${e.endTime ?? e.time}`;
+  return day ? 'o dia todo' : e.time;
+}
+
 /** Dated events before today, oldest first (things that may have been missed). */
 export function overdueEvents(events: AgendaEvent[], today: Date): AgendaEvent[] {
   const todayIso = toDateIso(today);
-  return events.filter(e => e.date && e.date < todayIso && !e.done).sort((a, b) => a.date.localeCompare(b.date));
+  return events.filter(e => e.date && lastDay(e) < todayIso && !e.done).sort((a, b) => a.date.localeCompare(b.date));
 }
 
 const CATEGORY_LABELS: Record<string, string> = {

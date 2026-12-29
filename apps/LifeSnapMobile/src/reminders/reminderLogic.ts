@@ -1,4 +1,5 @@
 import { fromDateIso, isDateIso, isTime } from '../agenda/agendaLogic';
+import { startMoment } from '../agenda/schedule';
 
 /**
  * When to remind the person about a record. Like Google Calendar, every record gets a default
@@ -16,44 +17,76 @@ export const REMINDER_OPTIONS: Array<{ value: ReminderOption; label: string; nee
   { value: 'none', label: 'Sem lembrete' },
 ];
 
+export type AlertUnit = 'min' | 'hour' | 'day' | 'week';
+
+/** One notification: so long before the start. Whole-day items ring at `at` (9h when absent). */
+export interface ReminderAlert {
+  amount: number;
+  unit: AlertUnit;
+  at?: string;
+}
+
+export const MAX_ALERTS = 5;
+export const ALERT_UNITS: Array<{ value: AlertUnit; label: string; minutes: number; needsTime?: boolean }> = [
+  { value: 'min', label: 'minutos', minutes: 1, needsTime: true },
+  { value: 'hour', label: 'horas', minutes: 60, needsTime: true },
+  { value: 'day', label: 'dias', minutes: 1440 },
+  { value: 'week', label: 'semanas', minutes: 10080 },
+];
+
 export interface ReminderInput {
   dueDate: string;
   dueTime?: string | null;
+  startZone?: string | null;
+  /** The person's own list (empty = none). Absent = the single `reminder` choice. */
+  alerts?: ReminderAlert[] | null;
   reminder?: ReminderOption | null;
   done?: boolean;
 }
 
-/** The moment to notify, or null when there is no reminder or it is already in the past. */
-export function reminderTime(r: ReminderInput, now: Date): Date | null {
-  if (r.done || !isDateIso(r.dueDate)) return null;
-  const option = r.reminder ?? 'default';
-  if (option === 'none') return null;
-  const day = fromDateIso(r.dueDate);
-  const timed = isTime(r.dueTime);
-  const at = (base: Date, dayOffset: number, hour: number, minute = 0) =>
-    new Date(base.getFullYear(), base.getMonth(), base.getDate() + dayOffset, hour, minute);
-  let when: Date;
-  switch (option) {
+/** What the list shows for a record that has only the single choice. */
+export function alertsOf(r: Pick<ReminderInput, 'alerts' | 'reminder' | 'dueTime'>): ReminderAlert[] {
+  if (r.alerts) return r.alerts;
+  switch (r.reminder ?? 'default') {
+    case 'none':
+      return [];
     case 'sameDay':
-      when = at(day, 0, 8);
-      break;
+      return [{ amount: 0, unit: 'day', at: '08:00' }];
     case 'dayBefore':
-      when = at(day, -1, 9);
-      break;
+      return [{ amount: 1, unit: 'day', at: '09:00' }];
     case 'weekBefore':
-      when = at(day, -7, 9);
-      break;
-    case 'hourBefore':
-    case 'default':
+      return [{ amount: 1, unit: 'week', at: '09:00' }];
     default:
-      if (timed) {
-        const [h, m] = (r.dueTime as string).split(':').map(Number);
-        when = new Date(at(day, 0, h, m).getTime() - 60 * 60 * 1000);
-      } else {
-        when = at(day, -1, 9);
-      }
+      return isTime(r.dueTime) ? [{ amount: 1, unit: 'hour' }] : [{ amount: 1, unit: 'day', at: '09:00' }];
   }
-  return when.getTime() > now.getTime() ? when : null;
+}
+
+function alertMoment(r: ReminderInput, alert: ReminderAlert): Date {
+  const unit = ALERT_UNITS.find(u => u.value === alert.unit) ?? ALERT_UNITS[0];
+  const day = fromDateIso(r.dueDate);
+  if (isTime(r.dueTime)) {
+    const start = startMoment(r);
+    // Days and weeks keep the clock; minutes and hours are exact.
+    if (unit.needsTime) return new Date(start.getTime() - alert.amount * unit.minutes * 60000);
+    const before = new Date(start.getTime());
+    before.setDate(before.getDate() - alert.amount * (alert.unit === 'week' ? 7 : 1));
+    return before;
+  }
+  const days = unit.needsTime ? Math.ceil((alert.amount * unit.minutes) / 1440) : alert.amount * (alert.unit === 'week' ? 7 : 1);
+  const [h, m] = (isTime(alert.at) ? alert.at : '09:00').split(':').map(Number);
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate() - days, h, m);
+}
+
+/** Every notification still to come, earliest first. */
+export function reminderTimes(r: ReminderInput, now: Date): Date[] {
+  if (r.done || !isDateIso(r.dueDate)) return [];
+  const times = alertsOf(r).slice(0, MAX_ALERTS).map(a => alertMoment(r, a).getTime()).filter(t => t > now.getTime());
+  return [...new Set(times)].sort((a, b) => a - b).map(t => new Date(t));
+}
+
+/** The next moment to notify, or null when there is no reminder or it is already in the past. */
+export function reminderTime(r: ReminderInput, now: Date): Date | null {
+  return reminderTimes(r, now)[0] ?? null;
 }
 
 /** Text of the notification ("Amanhã: Conta de luz", "Às 15:00: Consulta do Pedro"). */

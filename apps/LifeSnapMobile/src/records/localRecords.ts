@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { buildConfirmedEvent, canConfirm, type ConfirmedEventV1, type ExtractionV1 } from '@lifesnap/shared';
-import type { ReminderOption } from '../reminders/reminderLogic';
+import { movedEnd } from '../agenda/schedule';
+import type { ReminderAlert, ReminderOption } from '../reminders/reminderLogic';
 
 /**
  * Confirmed records live on the phone. Only the AI analysis went to the server; the result the
@@ -32,6 +33,20 @@ export interface LocalRecord extends ConfirmedEventV1 {
   /** Optional time of day (HH:MM). Without it the record lasts the whole day. */
   dueTime?: string | null;
   reminder?: ReminderOption | null;
+  /** End of the item. Absent = whole day of `dueDate`, or an instant when there is a time. */
+  endDate?: string;
+  endTime?: string;
+  /** Zones chosen for the start and the end. Absent = the time of this phone. */
+  startZone?: string;
+  endZone?: string;
+  /** Up to 5 notifications (empty = none). Absent = the single `reminder` choice. */
+  alerts?: ReminderAlert[];
+  /** Takes the person's time. Absent = decided by the kind of item. */
+  busy?: boolean;
+  /** Colour chosen by the person. Absent = the category's. */
+  color?: string;
+  /** Meeting link. Stays on this phone. */
+  link?: string;
   /** "Informações complementares": free text. The AI may suggest how to join (link, password); the person confirms. Absent when empty. */
   additionalInfo?: string;
   /** Bill paid / appointment attended. */
@@ -70,6 +85,14 @@ export async function saveConfirmedRecord(args: {
   reminder?: ReminderOption | null;
   additionalInfo?: string;
   done?: boolean;
+  endDate?: string | null;
+  endTime?: string | null;
+  startZone?: string | null;
+  endZone?: string | null;
+  alerts?: ReminderAlert[] | null;
+  busy?: boolean | null;
+  color?: string | null;
+  link?: string | null;
   /** null stops sharing; absent keeps the choice made before. */
   family?: LocalRecord['family'] | null;
 }): Promise<LocalRecord> {
@@ -83,6 +106,15 @@ export async function saveConfirmedRecord(args: {
   };
   const additionalInfo = args.additionalInfo?.trim();
   if (additionalInfo) record.additionalInfo = additionalInfo;
+  if (args.endDate) record.endDate = args.endDate;
+  if (args.endTime) record.endTime = args.endTime;
+  if (args.startZone) record.startZone = args.startZone;
+  if (args.endZone) record.endZone = args.endZone;
+  if (args.alerts) record.alerts = args.alerts;
+  if (typeof args.busy === 'boolean') record.busy = args.busy;
+  if (args.color) record.color = args.color;
+  const link = args.link?.trim();
+  if (link) record.link = link;
   const all = await listLocalRecords();
   // Editing rebuilds the record from the form, which does not show the history or the notes: keep them.
   const previous = all.find(r => r.id === args.id);
@@ -121,11 +153,16 @@ export function setRecordDone(id: string, done: boolean): Promise<LocalRecord | 
 
 /** Moves a record to another day or time, keeping where it was in its history. */
 export function rescheduleRecord(id: string, dueDate: string, dueTime: string | null, now = new Date()): Promise<LocalRecord | null> {
-  return updateRecord(id, r => ({
+  return updateRecord(id, r => {
+    const end = movedEnd(r, dueDate, dueTime);
+    return {
     dueDate,
     dueTime,
+    endDate: end.endDate ?? undefined,
+    endTime: end.endTime ?? undefined,
     reschedules: [...(r.reschedules ?? []), { fromDate: r.dueDate, fromTime: r.dueTime ?? null, at: now.toISOString() }],
-  }));
+    };
+  });
 }
 
 /** Adds a note, or changes the one with `noteId`. */

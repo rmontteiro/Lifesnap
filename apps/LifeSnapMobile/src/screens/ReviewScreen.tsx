@@ -14,10 +14,13 @@ import { giveAiConsent, hasAiConsent } from '../privacy/consent';
 import { api, type DemoMember, type RecordForAnalysis } from '../api';
 import { aiUnavailable, manualExtraction, reviewMembers, type AiUnavailable } from '../review/reviewStart';
 import { amountInput, isDateIso, isTime, parseAmount, shortDateLabel } from '../agenda/agendaLogic';
-import { REMINDER_OPTIONS, type ReminderOption } from '../reminders/reminderLogic';
+import { DEFAULT_MINUTES, addMinutes, conflictsWith, endOf, endProblem, isBusy, kindOf, scheduleLabel, type ScheduleFields } from '../agenda/schedule';
+import { alertsOf, type ReminderAlert, type ReminderOption } from '../reminders/reminderLogic';
 import { DiscardGuard } from '../ui/DiscardGuard';
-import { DateField, TimeField } from '../ui/DateTimeFields';
-import { categoryColor, colors, memberColor } from '../ui/theme';
+import { AlertsEditor } from '../ui/AlertsEditor';
+import { ScheduleEditor, type Doubtful } from '../ui/ScheduleFields';
+import { EVENT_COLORS, categoryColor, colors, memberColor } from '../ui/theme';
+import { listAllRecords } from '../family/familyStore';
 
 const CATEGORIES: { value: Category; label: string }[] = [
   { value: 'bill', label: 'Conta' },
@@ -31,6 +34,8 @@ const FIELD_LABELS: Record<string, string> = {
   title: 'Título',
   dueDate: 'Data',
   dueTime: 'Hora',
+  'end.date': 'Data do fim',
+  'end.time': 'Hora do fim',
   amountMinor: 'Valor',
   currency: 'Moeda',
   assigneeHint: 'Pessoa sugerida',
@@ -49,7 +54,7 @@ const AREA_PARTS = LOCATION_PARTS.filter((p) => p !== 'address');
 /** Fields that live under "Mais detalhes"; the sheet opens by itself when the AI doubts one of them. */
 const DETAIL_FIELDS = ['category', 'amountMinor', 'currency', 'assigneeHint', 'action'];
 
-type FieldKey = Exclude<keyof ExtractionV1, 'schemaVersion' | 'location' | 'additionalInfo'>;
+type FieldKey = Exclude<keyof ExtractionV1, 'schemaVersion' | 'location' | 'additionalInfo' | 'end'>;
 
 function extractionFromRecord(r: LocalRecord): ExtractionV1 {
   const f = <T,>(value: T | null | undefined) => (value === null || value === undefined || value === ''
@@ -61,6 +66,7 @@ function extractionFromRecord(r: LocalRecord): ExtractionV1 {
     title: f(r.title),
     dueDate: f(r.dueDate),
     dueTime: f(r.dueTime),
+    end: { date: f(r.endDate), time: f(r.endTime) },
     amountMinor: f(r.amountMinor),
     currency: f(r.currency),
     assigneeHint: f(r.assigneeHint),
@@ -87,6 +93,13 @@ export default function ReviewScreen({ route, navigation }: any) {
   const [members, setMembers] = useState<DemoMember[]>([]);
   const [assigneeUid, setAssigneeUid] = useState<string | null>(null);
   const [reminder, setReminder] = useState<ReminderOption>('default');
+  /** The list of notifications; null while the person has not changed the default. */
+  const [alerts, setAlerts] = useState<ReminderAlert[] | null>(null);
+  const [zones, setZones] = useState<{ startZone: string | null; endZone: string | null }>({ startZone: null, endZone: null });
+  /** null = decided by the kind of item. */
+  const [busy, setBusy] = useState<boolean | null>(null);
+  const [color, setColor] = useState<string | null>(null);
+  const [link, setLink] = useState('');
   /** Free text. The AI may suggest the meeting link, password or room; what the person typed is never replaced. */
   const [additionalInfo, setAdditionalInfo] = useState('');
   const [family, setFamily] = useState<FamilyState | null>(null);
@@ -156,6 +169,19 @@ export default function ReviewScreen({ route, navigation }: any) {
       }
       // A day tapped in the agenda fills the date when the AI did not find one.
       if (presetDate && result.dueDate.value === null) result = { ...result, dueDate: { value: presetDate, uncertainty: 'low' } };
+      // A new item with a time and no end lasts half an hour; a saved one without end is an instant.
+      const start = result.dueTime?.value;
+      if (!editId && isTime(start) && !result.end?.time.value) {
+        const date = result.end?.date.value ?? result.dueDate.value;
+        const later = isDateIso(date) ? addMinutes(date, start, DEFAULT_MINUTES) : { date: null, time: addMinutes('2000-01-01', start, DEFAULT_MINUTES).time };
+        result = {
+          ...result,
+          end: {
+            date: later.date ? { value: later.date, uncertainty: 'low' } : { value: null, uncertainty: 'missing' },
+            time: { value: later.time, uncertainty: 'low' },
+          },
+        };
+      }
       const user = getFirebaseAuth().currentUser;
       const familyState = await readFamilyState();
       const fromServer = familyState?.info?.members ?? [];
@@ -170,6 +196,11 @@ export default function ReviewScreen({ route, navigation }: any) {
       setAmountText(amountInput(result.amountMinor.value));
       setAssigneeUid(saved?.assigneeUid ?? mems[0]?.uid ?? null);
       setReminder(saved?.reminder ?? 'default');
+      setAlerts(saved?.alerts ?? null);
+      setZones({ startZone: saved?.startZone ?? null, endZone: saved?.endZone ?? null });
+      setBusy(saved?.busy ?? null);
+      setColor(saved?.color ?? null);
+      setLink(saved?.link ?? '');
       if (saved) setAdditionalInfo(saved.additionalInfo ?? '');
       // Reading with the AI again keeps what was typed here and adds the suggestion below it.
       const suggested = result.additionalInfo?.text.value;
@@ -222,6 +253,53 @@ export default function ReviewScreen({ route, navigation }: any) {
   const doubt = (f: FieldKey) => uncertainFields.includes(f);
 
   const dueTime = isTime(extraction?.dueTime?.value) ? extraction.dueTime.value : null;
+
+  const schedule: ScheduleFields = {
+    dueDate: extraction?.dueDate.value ?? '',
+    dueTime,
+    endDate: extraction?.end?.date.value ?? null,
+    endTime: extraction?.end?.time.value ?? null,
+    ...zones,
+  };
+  const shownAlerts = alertsOf({ alerts, reminder, dueTime });
+
+  const setSchedule = (next: ScheduleFields, touched: Doubtful[]) => {
+    setEdited(true);
+    setZones({ startZone: next.startZone ?? null, endZone: next.endZone ?? null });
+    // Whole days have no notifications in minutes or hours.
+    if (!next.dueTime && alerts?.some((a) => a.unit === 'min' || a.unit === 'hour')) {
+      setAlerts(alerts.map((a) => (a.unit === 'min' || a.unit === 'hour' ? { amount: 1, unit: 'day', at: '09:00' } : a)));
+    }
+    setExtraction((prev) => {
+      if (!prev) return prev;
+      // A part the person touched is checked; the others keep the AI's doubt.
+      const field = (value: string | null | undefined, before: { uncertainty: 'low' | 'high' | 'missing' } | undefined, key: Doubtful) =>
+        value
+          ? { value, uncertainty: touched.includes(key) || before?.uncertainty !== 'high' ? ('low' as const) : ('high' as const) }
+          : { value: null, uncertainty: 'missing' as const };
+      return {
+        ...prev,
+        dueDate: field(next.dueDate, prev.dueDate, 'dueDate'),
+        dueTime: field(next.dueTime, prev.dueTime, 'dueTime'),
+        end: { date: field(next.endDate, prev.end?.date, 'endDate'), time: field(next.endTime, prev.end?.time, 'endTime') },
+      };
+    });
+  };
+
+  const checkSchedule = () => {
+    setEdited(true);
+    setExtraction((prev) => {
+      if (!prev) return prev;
+      const ok = <T extends { uncertainty: string; value: unknown }>(f: T): T => (f.uncertainty === 'high' ? { ...f, uncertainty: 'low' } : f);
+      return {
+        ...prev,
+        dueDate: ok(prev.dueDate),
+        dueTime: prev.dueTime && ok(prev.dueTime),
+        end: prev.end && { date: ok(prev.end.date), time: ok(prev.end.time) },
+      };
+    });
+  };
+  const scheduleDoubt = (f: Doubtful) => uncertainFields.includes(f === 'endDate' ? 'end.date' : f === 'endTime' ? 'end.time' : f);
 
   const setField = <K extends FieldKey>(field: K, value: NonNullable<ExtractionV1[K]>['value']) => {
     setEdited(true);
@@ -293,25 +371,67 @@ export default function ReviewScreen({ route, navigation }: any) {
   };
 
   const missingRequired = !extraction?.title.value || !extraction?.dueDate.value;
-  const confirmable = !!extraction && canConfirm(extraction, uncertainFields) && uncertainFields.length === 0;
+  const wrongEnd = missingRequired ? null : endProblem(schedule);
+  const confirmable = !!extraction && canConfirm(extraction, uncertainFields) && uncertainFields.length === 0 && !wrongEnd;
   const saveHint = missingRequired
     ? 'Preencha título e data para salvar.'
+    : wrongEnd
+      ? wrongEnd
     : uncertainFields.length > 0
       ? `Confira os campos em amarelo: ${uncertainFields.map((f) => FIELD_LABELS[f] ?? f).join(', ')}.`
       : null;
+
+  /** End as it is stored: nothing for an instant or a single whole day. */
+  const storedEnd = () => {
+    const kind = kindOf(schedule);
+    const end = endOf(schedule);
+    return {
+      endDate: kind !== 'instant' && end.date > schedule.dueDate ? end.date : null,
+      endTime: kind === 'timed' ? end.time : null,
+      startZone: kind === 'allDay' ? null : zones.startZone,
+      endZone: kind === 'allDay' ? null : zones.endZone,
+    };
+  };
+
+  /** Asks before saving over another busy item. */
+  const acceptsConflict = async (category: string | null) => {
+    const others = await listAllRecords().catch(() => []);
+    const clashes = conflictsWith({ id: did, ...schedule, ...storedEnd(), category, busy: busy ?? existing?.busy }, others);
+    if (clashes.length === 0) return true;
+    const list = clashes.slice(0, 3).map((c) => `• ${c.title}: ${scheduleLabel(c, new Date())}`).join('\n');
+    const more = clashes.length > 3 ? `\ne mais ${clashes.length - 3}` : '';
+    return new Promise<boolean>((resolve) =>
+      Alert.alert(
+        'Conflito de horário',
+        `Neste horário já existe:\n${list}${more}`,
+        [
+          { text: 'Voltar', style: 'cancel', onPress: () => resolve(false) },
+          { text: 'Salvar assim mesmo', onPress: () => resolve(true) },
+        ],
+        { cancelable: true, onDismiss: () => resolve(false) },
+      ),
+    );
+  };
 
   /** Shared by someone else: it is changed on the server, not on this phone. */
   const fromFamily = existing?.source === 'family';
   /** Sends only what changed here, so what others changed meanwhile in the other fields stays. */
   const saveInFamily = async (x: ExtractionV1, item: LocalRecord) => {
     const before = eventFromRecord(item);
+    const end = storedEnd();
     const after = eventFromRecord({
       ...item,
       ...buildConfirmedEvent(x, item.sourceDocumentId, item.timezone, item.confirmedBy, assigneeUid ?? item.assigneeUid),
       dueTime,
+      endDate: end.endDate ?? undefined,
+      endTime: end.endTime ?? undefined,
+      startZone: end.startZone ?? undefined,
+      endZone: end.endZone ?? undefined,
     });
+    // A field that was emptied is missing in `after` and is sent as null.
+    const keys = Object.keys({ ...before, ...after }) as Array<keyof typeof before>;
     const changes = Object.fromEntries(
-      Object.entries(after).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(before[k as keyof typeof before])),
+      keys.filter((k) => JSON.stringify(after[k]) !== JSON.stringify(before[k])).map((k) => [k, after[k] ?? null]),
     );
     if (Object.keys(changes).length === 0) return;
     try {
@@ -327,6 +447,7 @@ export default function ReviewScreen({ route, navigation }: any) {
     setSaving(true);
     try {
       const date = extraction.dueDate.value as string;
+      if (!(await acceptsConflict(extraction.category.value))) return;
       if (fromFamily && existing) {
         await saveInFamily(extraction, existing);
       } else if (record || manual || editId) {
@@ -340,7 +461,12 @@ export default function ReviewScreen({ route, navigation }: any) {
           assigneeUid: assigneeUid ?? uid,
           confirmedBy: uid,
           dueTime,
-          reminder,
+          reminder: alerts ? (alerts.length === 0 ? 'none' : 'default') : reminder,
+          ...storedEnd(),
+          alerts,
+          busy,
+          color,
+          link,
           additionalInfo,
           done: existing?.done ?? false,
           family: family?.info ? (shared ? { fid: family.info.fid, uid: family.uid } : null) : undefined,
@@ -410,22 +536,8 @@ export default function ReviewScreen({ route, navigation }: any) {
         />
         {doubt('title') ? <CheckButton onPress={() => checkField('title')} /> : null}
 
-        <View style={styles.row}>
-          <View style={{ flex: 3 }}>
-            <DateField value={extraction.dueDate.value} onChange={(iso) => setField('dueDate', iso)} highlight={doubt('dueDate')} />
-          </View>
-          <View style={{ flex: 2 }}>
-            <TimeField value={dueTime} onChange={(time) => setField('dueTime', time)} highlight={doubt('dueTime')} />
-          </View>
-        </View>
-        {doubt('dueDate') || doubt('dueTime') ? (
-          <CheckButton
-            onPress={() => {
-              if (doubt('dueDate')) checkField('dueDate');
-              if (doubt('dueTime')) checkField('dueTime');
-            }}
-          />
-        ) : null}
+        <ScheduleEditor value={schedule} onChange={setSchedule} doubt={scheduleDoubt} />
+        {(['dueDate', 'dueTime', 'endDate', 'endTime'] as const).some(scheduleDoubt) ? <CheckButton onPress={checkSchedule} /> : null}
 
         <Text style={styles.label}>Local (opcional)</Text>
         {locationInput('address', 'Endereço ou nome do lugar')}
@@ -442,23 +554,76 @@ export default function ReviewScreen({ route, navigation }: any) {
           <Text style={[styles.note, styles.familyNote]}>As mudanças valem para toda a família.</Text>
         ) : (
           <>
-            <Text style={styles.label}>Lembrete</Text>
+            <Text style={styles.label}>Lembretes (até 5)</Text>
+            <AlertsEditor
+              value={shownAlerts}
+              allDay={!dueTime}
+              onChange={(next) => {
+                setEdited(true);
+                setAlerts(next);
+              }}
+            />
+
+            <Text style={styles.label}>Na agenda</Text>
             <View style={styles.chips}>
-              {REMINDER_OPTIONS.filter((o) => !o.needsTime || dueTime).map((o) => (
-                <Pressable
-                  key={o.value}
-                  style={[styles.chip, reminder === o.value && styles.chipActive]}
-                  onPress={() => {
-                    setEdited(true);
-                    setReminder(o.value);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: reminder === o.value }}
-                >
-                  <Text style={styles.chipText}>{o.value === 'default' ? (dueTime ? 'Padrão (1 h antes)' : 'Padrão (1 dia antes)') : o.label}</Text>
-                </Pressable>
-              ))}
+              {[true, false].map((value) => {
+                const selected = isBusy({ ...schedule, ...storedEnd(), category: extraction.category.value, busy }) === value;
+                return (
+                  <Pressable
+                    key={String(value)}
+                    style={[styles.chip, selected && styles.chipActive]}
+                    onPress={() => {
+                      setEdited(true);
+                      setBusy(value);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                  >
+                    <Text style={styles.chipText}>{value ? 'Ocupado' : 'Disponível'}</Text>
+                  </Pressable>
+                );
+              })}
             </View>
+
+            <Text style={styles.label}>Cor</Text>
+            <View style={styles.chips}>
+              {[{ value: '', label: 'Cor da categoria', hex: categoryColor(extraction.category.value) }, ...EVENT_COLORS].map((c) => {
+                const selected = (color ?? '') === c.value;
+                return (
+                  <Pressable
+                    key={c.value || 'category'}
+                    style={[styles.swatch, selected && styles.swatchActive]}
+                    onPress={() => {
+                      setEdited(true);
+                      setColor(c.value || null);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    accessibilityLabel={c.label}
+                  >
+                    <View style={[styles.swatchDot, { backgroundColor: c.hex }]}>
+                      {c.value ? null : <Text style={styles.swatchAuto}>A</Text>}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Text style={styles.label}>Link da reunião (opcional)</Text>
+            <TextInput
+              style={styles.input}
+              value={link}
+              onChangeText={(v) => {
+                setEdited(true);
+                setLink(v);
+              }}
+              placeholder="https://meet.google.com/…"
+              placeholderTextColor={colors.placeholder}
+              accessibilityLabel="Link da reunião"
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+            />
 
             <Text style={styles.label}>Informações complementares (opcional)</Text>
             <TextInput
@@ -614,7 +779,10 @@ const styles = StyleSheet.create({
   titleInput: { color: colors.text, fontSize: 22, fontWeight: '700', borderBottomWidth: 1, borderBottomColor: colors.border, paddingVertical: 10, marginBottom: 12 },
   doubt: { backgroundColor: '#332b17', borderColor: '#d8b64c', borderWidth: 1, borderRadius: 10, paddingHorizontal: 10 },
   doubtBox: { backgroundColor: '#332b17', borderRadius: 12, padding: 6 },
-  row: { flexDirection: 'row', gap: 10 },
+  swatch: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent' },
+  swatchActive: { borderColor: colors.text },
+  swatchDot: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  swatchAuto: { color: colors.onCategory, fontWeight: '800' },
   label: { color: colors.textSoft, fontWeight: '700', marginTop: 18, marginBottom: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { backgroundColor: colors.surface, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9 },

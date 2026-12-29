@@ -57,6 +57,9 @@ Regras obrigatórias:
   Datas relativas ("amanhã", "sexta") contam a partir de hoje: use a próxima ocorrência, com uncertainty "low".
 - dueTime: hora do compromisso no formato HH:MM, de 24 horas ("15h" => "15:00", "7 e meia da noite" => "19:30").
   Só quando o documento diz a hora do compromisso; nunca use a hora de emissão, de impressão ou de atendimento.
+- end: quando o compromisso termina, só se o documento disser o fim ou a duração ("das 15h às 16h",
+  "duração de 2 horas", "de 10 a 12 de março"); sem isso, use null. date no formato AAAA-MM-DD e time no
+  formato HH:MM; o que não se aplica fica como "missing". Nunca invente uma duração.
 - amountMinor: valor em centavos, inteiro (R$ 152,37 => 15237). currency: código ISO 4217 (ex.: "BRL").
 - assigneeHint: nome da pessoa a quem o documento se refere (paciente, aluno, titular), se houver.
 - action: o que a família precisa fazer, curto e no infinitivo (ex.: "Pagar boleto", "Comprar remédio").
@@ -95,6 +98,19 @@ export const RESPONSE_JSON_SCHEMA = {
     title: fieldSchema({ type: 'string' }),
     dueDate: fieldSchema({ type: 'string', description: 'AAAA-MM-DD' }),
     dueTime: fieldSchema({ type: 'string', description: 'HH:MM, 24 horas' }),
+    end: {
+      anyOf: [
+        {
+          type: 'object',
+          properties: {
+            date: fieldSchema({ type: 'string', description: 'AAAA-MM-DD' }),
+            time: fieldSchema({ type: 'string', description: 'HH:MM, 24 horas' })
+          },
+          required: ['date', 'time']
+        },
+        { type: 'null' }
+      ]
+    },
     amountMinor: fieldSchema({ type: 'integer', description: 'valor em centavos' }),
     currency: fieldSchema({ type: 'string', description: 'ISO 4217' }),
     assigneeHint: fieldSchema({ type: 'string' }),
@@ -117,7 +133,7 @@ export const RESPONSE_JSON_SCHEMA = {
     },
     additionalInfo: fieldSchema({ type: 'string', description: 'link da reunião, código, senha, sala; um item por linha' })
   },
-  required: [...FIELD_NAMES, 'location', 'additionalInfo']
+  required: [...FIELD_NAMES, 'end', 'location', 'additionalInfo']
 };
 
 const categories = new Set<Category>(['bill', 'prescription', 'school', 'other']);
@@ -198,6 +214,19 @@ function normalizeLocation(raw: unknown): ExtractedLocation | undefined {
   return Object.keys(location).length > 0 ? location : undefined;
 }
 
+/** When it ends; undefined when the document says nothing about it. */
+function normalizeEnd(raw: unknown): ExtractionV1['end'] {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const part = (value: unknown, valid: (v: unknown) => string | null): Field<string> => {
+    const { value: v, uncertainty } = (value ?? {}) as { value?: unknown; uncertainty?: unknown };
+    const clean = uncertainty === 'low' || uncertainty === 'high' ? valid(v) : null;
+    return clean ? { value: clean, uncertainty: uncertainty as Uncertainty } : { value: null, uncertainty: 'missing' };
+  };
+  const source = raw as Record<string, unknown>;
+  const end = { date: part(source.date, validDate), time: part(source.time, validTime) };
+  return end.date.value || end.time.value ? end : undefined;
+}
+
 const MAX_INFO_CHARS = 2000;
 
 /** Keeps one item per line. Whole lines are dropped past the limit, because a cut link does not open. */
@@ -217,6 +246,8 @@ export function normalizeExtraction(raw: unknown): ExtractionV1 {
   const source = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const result = { schemaVersion: 1 } as Record<string, unknown>;
   for (const name of FIELD_NAMES) result[name] = normalizeField(name, source[name]);
+  const end = normalizeEnd(source.end);
+  if (end) result.end = end;
   const location = normalizeLocation(source.location);
   if (location) result.location = location;
   const additionalInfo = normalizeAdditionalInfo(source.additionalInfo);

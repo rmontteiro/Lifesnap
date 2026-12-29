@@ -1,3 +1,4 @@
+import { movedEnd } from '../agenda/schedule';
 import { api, type FamilyEvent } from '../api';
 import { getFirebaseAuth } from '../firebase';
 import { listLocalRecords, updateRecord, type LocalRecord } from '../records/localRecords';
@@ -30,10 +31,24 @@ const fieldsOf = (e: FamilyEvent) => ({
   done: e.done,
 });
 
+const SCHEDULE_KEYS = ['endDate', 'endTime', 'startZone', 'endZone'] as const;
+
+/**
+ * End and zones as the family has them. An item saved before they existed does not say: then what
+ * this phone has stays, moved along with the start.
+ */
+function scheduleOf(e: FamilyEvent, r?: LocalRecord): Partial<LocalRecord> {
+  if (SCHEDULE_KEYS.some(k => k in e)) return Object.fromEntries(SCHEDULE_KEYS.map(k => [k, e[k] || undefined]));
+  if (!r || (e.dueDate === r.dueDate && (e.dueTime ?? null) === (r.dueTime ?? null))) return {};
+  const end = movedEnd(r, e.dueDate, e.dueTime);
+  return { endDate: end.endDate ?? undefined, endTime: end.endTime ?? undefined };
+}
+
 /** Someone else's item as a record. It only reminds the person who is responsible for it. */
 export function recordFromEvent(e: FamilyEvent, uid: string): LocalRecord {
   return {
     ...fieldsOf(e),
+    ...scheduleOf(e),
     id: e.id,
     sourceDocumentId: e.id,
     status: 'confirmed',
@@ -47,7 +62,7 @@ export function recordFromEvent(e: FamilyEvent, uid: string): LocalRecord {
 
 /** Brings the family's version into my record. A new day or time also enters its history. */
 function changesFrom(e: FamilyEvent, r: LocalRecord): Partial<LocalRecord> {
-  const fields = fieldsOf(e);
+  const fields = { ...fieldsOf(e), ...scheduleOf(e, r) };
   const moved = e.dueDate !== r.dueDate || (e.dueTime ?? null) !== (r.dueTime ?? null);
   return moved
     ? {

@@ -94,6 +94,10 @@ test('the time of an appointment is kept, and an invalid one becomes missing', a
   assert.match(calls[0].contents[0].parts[0].text, /Hoje é terça-feira, 2026-12-22\./);
   assert.deepEqual(normalizeExtraction({ ...dentist, dueTime: { value: '15h', uncertainty: 'low' } }).dueTime, { value: null, uncertainty: 'missing' });
   assert.deepEqual(normalizeExtraction(goodBill).dueTime, { value: null, uncertainty: 'missing' });
+  const end = { date: { value: null, uncertainty: 'missing' }, time: { value: '16:00', uncertainty: 'high' } };
+  assert.deepEqual(normalizeExtraction({ ...dentist, end }).end, end);
+  assert.equal(normalizeExtraction({ ...dentist, end: { date: { value: '30/01', uncertainty: 'low' }, time: null } }).end, undefined);
+  assert.equal(normalizeExtraction(dentist).end, undefined);
 });
 
 test('the place keeps only the parts that were read, and is absent when there is none', async () => {

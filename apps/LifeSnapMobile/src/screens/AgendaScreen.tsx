@@ -14,13 +14,14 @@ import {
   recordsToAgendaEvents,
   scheduleDays,
   shortDateLabel,
+  timeRange,
   toDateIso,
   type AgendaEvent,
 } from '../agenda/agendaLogic';
 import { textRecord } from '../capture/recordPayload';
 import { listAllRecords, onFamilyChanged } from '../family/familyStore';
 import { MonthGrid } from '../ui/MonthGrid';
-import { categoryColor, colors, memberColor } from '../ui/theme';
+import { colors, eventColor, memberColor } from '../ui/theme';
 
 type View_ = 'schedule' | 'week' | 'month';
 
@@ -90,8 +91,8 @@ export default function AgendaScreen({
 
   const shift = (dir: 1 | -1) => setCursor(view === 'month' ? addMonths(cursor, dir) : addDays(cursor, dir * 7));
 
-  const card = (ev: AgendaEvent, prefix?: string) => (
-    <EventCard key={ev.id} ev={ev} prefix={prefix} showMember={showMembers} onPress={() => open(ev)} />
+  const card = (ev: AgendaEvent, prefix?: string, day?: string) => (
+    <EventCard key={ev.id} ev={ev} prefix={prefix} day={day} showMember={showMembers} onPress={() => open(ev)} />
   );
 
   let body: React.ReactNode;
@@ -108,7 +109,7 @@ export default function AgendaScreen({
         ) : null}
         {days.map(({ date, events: evs }) => (
           <DaySection key={date} iso={date} today={today} onAdd={() => add(date)}>
-            {evs.length === 0 ? <EmptyDay onPress={() => add(date)} text="Nada para hoje. Toque para adicionar." /> : evs.map((ev) => card(ev))}
+            {evs.length === 0 ? <EmptyDay onPress={() => add(date)} text="Nada para hoje. Toque para adicionar." /> : evs.map((ev) => card(ev, undefined, date))}
           </DaySection>
         ))}
         {nothing ? (
@@ -124,14 +125,14 @@ export default function AgendaScreen({
     const grouped = groupEventsByDate(events.dated, range);
     body = range.map((iso) => (
       <DaySection key={iso} iso={iso} today={today} onAdd={() => add(iso)}>
-        {grouped[iso].length === 0 ? <EmptyDay onPress={() => add(iso)} text="Livre · toque para adicionar" /> : grouped[iso].map((ev) => card(ev))}
+        {grouped[iso].length === 0 ? <EmptyDay onPress={() => add(iso)} text="Livre · toque para adicionar" /> : grouped[iso].map((ev) => card(ev, undefined, iso))}
       </DaySection>
     ));
   } else {
     const range = rangeForLapso(cursor, 'monthly');
     const grouped = groupEventsByDate(events.dated, range);
     const dots: Record<string, string[]> = {};
-    for (const iso of range) dots[iso] = grouped[iso].filter((e) => !e.done).map((e) => categoryColor(e.category));
+    for (const iso of range) dots[iso] = grouped[iso].filter((e) => !e.done).map(eventColor);
     const dayEvents = grouped[selected] ?? groupEventsByDate(events.dated, [selected])[selected];
     body = (
       <>
@@ -139,7 +140,7 @@ export default function AgendaScreen({
           <MonthGrid cursor={cursor} selected={selected} today={today} dots={dots} onSelect={setSelected} />
         </View>
         <DaySection iso={selected} today={today} onAdd={() => add(selected)}>
-          {dayEvents.length === 0 ? <EmptyDay onPress={() => add(selected)} text="Livre · toque para adicionar" /> : dayEvents.map((ev) => card(ev))}
+          {dayEvents.length === 0 ? <EmptyDay onPress={() => add(selected)} text="Livre · toque para adicionar" /> : dayEvents.map((ev) => card(ev, undefined, selected))}
         </DaySection>
       </>
     );
@@ -248,16 +249,17 @@ function EmptyDay({ text, onPress }: { text: string; onPress: () => void }) {
   );
 }
 
-function EventCard({ ev, prefix, showMember, onPress }: { ev: AgendaEvent; prefix?: string; showMember?: boolean; onPress: () => void }) {
+function EventCard({ ev, prefix, day, showMember, onPress }: { ev: AgendaEvent; prefix?: string; day?: string; showMember?: boolean; onPress: () => void }) {
+  const time = timeRange(ev, day);
   const details = describe(ev);
   const place = locationLabel(ev.location);
   const title = prefix ? `${prefix} · ${ev.title}` : ev.title;
   return (
     <Pressable style={[styles.card, ev.done && styles.cardDone]} onPress={onPress} accessibilityRole="button">
-      <View style={[styles.colorBar, { backgroundColor: categoryColor(ev.category) }]} />
+      <View style={[styles.colorBar, { backgroundColor: eventColor(ev) }]} />
       <View style={{ flex: 1 }}>
         <Text style={[styles.cardTitle, ev.done && styles.doneText]}>{title}</Text>
-        {ev.time || details ? <Text style={styles.cardSub}>{[ev.time, details].filter(Boolean).join(' · ')}</Text> : null}
+        {time || details ? <Text style={styles.cardSub}>{[time, details].filter(Boolean).join(' · ')}</Text> : null}
         {place ? <Text style={styles.cardSub} numberOfLines={1}>{`📍 ${place}`}</Text> : null}
       </View>
       {ev.done ? <Text style={styles.check}>✓</Text> : null}
