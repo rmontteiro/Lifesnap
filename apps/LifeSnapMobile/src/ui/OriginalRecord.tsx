@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Image, Modal, PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import type { RecordForAnalysis } from '../api';
 import { colors } from './theme';
+import { t } from '../i18n';
 
 const MAX_ZOOM = 5;
 
@@ -49,11 +50,11 @@ function Zoom({ uri, onClose }: { uri: string; onClose: () => void }) {
             source={{ uri }}
             style={[styles.fill, { transform: [{ translateX: view.x }, { translateY: view.y }, { scale: view.scale }] }]}
             resizeMode="contain"
-            accessibilityLabel="Foto original"
+            accessibilityLabel={t('Foto original')}
           />
         </View>
         <Pressable style={styles.close} onPress={onClose} accessibilityRole="button">
-          <Text style={styles.closeText}>Fechar</Text>
+          <Text style={styles.closeText}>{t('Fechar')}</Text>
         </Pressable>
       </View>
     </Modal>
@@ -66,7 +67,7 @@ export function OriginalRecord({ record }: { record: RecordForAnalysis }) {
   if (record.kind === 'text') {
     return (
       <View style={styles.box}>
-        <Text style={styles.label}>Texto recebido</Text>
+        <Text style={styles.label}>{t('Texto recebido')}</Text>
         <Text style={styles.quote} numberOfLines={8} selectable>{record.text}</Text>
       </View>
     );
@@ -75,16 +76,16 @@ export function OriginalRecord({ record }: { record: RecordForAnalysis }) {
   if (!record.mimeType.startsWith('image/')) {
     return (
       <View style={styles.box}>
-        <Text style={styles.label}>{record.kind === 'audio' ? 'Áudio enviado' : 'PDF enviado'}</Text>
+        <Text style={styles.label}>{record.kind === 'audio' ? t('Áudio enviado') : t('PDF enviado')}</Text>
       </View>
     );
   }
   const uri = `data:${record.mimeType};base64,${record.dataBase64}`;
   return (
     <>
-      <Pressable style={styles.photo} onPress={() => setZoom(true)} accessibilityRole="button" accessibilityLabel="Ampliar a foto original">
+      <Pressable style={styles.photo} onPress={() => setZoom(true)} accessibilityRole="button" accessibilityLabel={t('Ampliar a foto original')}>
         <Image source={{ uri }} style={styles.fill} resizeMode="cover" />
-        <Text style={styles.badge}>Toque para ampliar</Text>
+        <Text style={styles.badge}>{t('Toque para ampliar')}</Text>
       </Pressable>
       {zoom ? <Zoom uri={uri} onClose={() => setZoom(false)} /> : null}
     </>

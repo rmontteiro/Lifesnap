@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import { colors } from './theme';
+import { t } from '../i18n';
 
 /** Shown in place of what only works with a Google account: subscription, family, Drive. */
 export function AccountGate(props: { title: string; text: string; navigation?: any }) {
@@ -9,7 +10,7 @@ export function AccountGate(props: { title: string; text: string; navigation?: a
       <Text style={styles.h1}>{props.title}</Text>
       <Text style={styles.text}>{props.text}</Text>
       <Pressable style={styles.button} onPress={() => props.navigation?.navigate('SignIn')} accessibilityRole="button">
-        <Text style={styles.buttonText}>Entrar com o Google</Text>
+        <Text style={styles.buttonText}>{t('Entrar com o Google')}</Text>
       </Pressable>
     </ScrollView>
   );

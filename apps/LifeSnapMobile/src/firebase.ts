@@ -17,6 +17,7 @@ import {
   connectFunctionsEmulator,
   type Functions,
 } from 'firebase/functions';
+import { t } from './i18n';
 
 // Config is injected via Babel constants (babel.config.js) / env so no real
 // API key is committed to the repository. Emulator demo project by default.
@@ -95,7 +96,7 @@ export function getFirebaseFunctions(): Functions {
 
 export class NotSignedInError extends Error {
   constructor() {
-    super('Entre com sua conta Google para continuar.');
+    super(t('Entre com sua conta Google para continuar.'));
   }
 }
 

@@ -30,6 +30,7 @@ import { GoogleGenAI } from '@google/genai';
 import { DEFAULT_GEMINI_MODEL, MAX_INLINE_BYTES, MAX_TEXT_CHARS, SUPPORTED_MIME_TYPES, emptyExtraction, extractWithGeminiDetailed, type ExtractionInput, type GenerateContentClient, type TokenUsage } from './extractor';
 import { isExtractionV1, type ExtractionV1 } from '@lifesnap/shared';
 import { cleanupDeletionCascade, commitExtractionIfCurrent, confirmIfCurrent, markDeletingIfCurrent, retryPendingDeletionCleanup } from './lifecycle';
+import { parseLang, type Lang } from './lang';
 
 if (getApps().length === 0) initializeApp();
 const db = getFirestore();
@@ -182,8 +183,8 @@ function quotaHttpsError(error: QuotaError): HttpsError {
 
 const kindOfMime = (mime: string) => (mime.startsWith('audio/') ? 'audio' : mime === 'application/pdf' ? 'document' : 'photo');
 
-const readRecord = (input: ExtractionInput): GeminiCall<{ extraction: ExtractionV1; usage: TokenUsage }> =>
-  (client, model, today) => extractWithGeminiDetailed(client, model, input, today);
+const readRecord = (input: ExtractionInput, lang: Lang = 'pt'): GeminiCall<{ extraction: ExtractionV1; usage: TokenUsage }> =>
+  (client, model, today) => extractWithGeminiDetailed(client, model, input, today, lang);
 
 /** Reserves one analysis (plan allowance or credit), runs the AI, refunds it if the AI fails. */
 async function analyzeWithQuota<T extends { usage: TokenUsage }>(uid: string, fid: unknown, input: ExtractionInput, kind: string, call: GeminiCall<T>, device?: unknown): Promise<T> {
@@ -232,7 +233,7 @@ export const analyzeRecord = onCall({ secrets: [geminiApiKey], memory: '512MiB',
     if (error instanceof InvalidRecordError) throw new HttpsError('invalid-argument', error.message);
     throw error;
   }
-  const { extraction } = await analyzeWithQuota(uid, request.data?.fid, parsed.input, parsed.kind, readRecord(parsed.input), request.data?.device);
+  const { extraction } = await analyzeWithQuota(uid, request.data?.fid, parsed.input, parsed.kind, readRecord(parsed.input, parseLang(request.data?.lang)), request.data?.device);
   return { kind: parsed.kind, extraction };
 });
 
@@ -252,7 +253,7 @@ export const organizeNote = onCall({ secrets: [geminiApiKey], memory: '512MiB', 
   }
   const { input, event } = parsed;
   const { note } = await analyzeWithQuota(uid, request.data?.fid, input, 'note',
-    (client, model, today) => organizeNoteWithGemini(client, model, input, event, today), request.data?.device);
+    (client, model, today) => organizeNoteWithGemini(client, model, input, event, today, parseLang(request.data?.lang)), request.data?.device);
   return { note };
 });
 
@@ -492,7 +493,7 @@ export const findFamilyTime = onCall({ secrets: [geminiApiKey], maxInstances: 10
   if (!preference || found.slots.length < 2) return { ...found, ranked: false };
   try {
     const result = await analyzeWithQuota(uid, data.fid, { kind: 'text', text: preference }, 'findtime',
-      (client, model) => rankSlotsWithGemini(client, model, found.slots, preference, validZone(data.timezone)));
+      (client, model) => rankSlotsWithGemini(client, model, found.slots, preference, validZone(data.timezone), parseLang(data.lang)));
     return { ...found, slots: result.slots, ranked: true };
   } catch (error) {
     logger.warn('findFamilyTime: preference not applied', error);
@@ -509,7 +510,8 @@ export const setEmailAlerts = onCall({ maxInstances: 10 }, async request => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Authentication required.');
   try {
-    return await setEmailReminders({ db, uid, items: (request.data as { items?: unknown } | null)?.items, now: Date.now() });
+    const data = (request.data ?? {}) as { items?: unknown; lang?: unknown };
+    return await setEmailReminders({ db, uid, items: data.items, lang: data.lang, now: Date.now() });
   } catch (error) {
     if (error instanceof EmailAlertError) throw new HttpsError('invalid-argument', error.message);
     throw error;

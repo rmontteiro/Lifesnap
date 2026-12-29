@@ -6,6 +6,7 @@ import { takePhoto } from '../capture/nativeCapture';
 import { openPrivacyPolicy } from '../privacy/links';
 import { markWelcomed } from '../welcome';
 import { colors } from '../ui/theme';
+import { t } from '../i18n';
 
 /** First opening: go straight to photographing a paper, with no account. */
 export default function WelcomeScreen({ navigation }: any) {
@@ -24,7 +25,7 @@ export default function WelcomeScreen({ navigation }: any) {
       await markWelcomed();
       navigation.reset({ index: 1, routes: [{ name: 'Main' }, { name: 'Review', params: { did: `rec-${Date.now()}`, record } }] });
     } catch (e: any) {
-      Alert.alert('Não foi possível abrir a câmera', e instanceof CaptureError ? e.message : e?.message ?? 'Tente novamente.');
+      Alert.alert(t('Não foi possível abrir a câmera'), e instanceof CaptureError ? e.message : e?.message ?? t('Tente novamente.'));
     } finally {
       setBusy(false);
     }
@@ -34,23 +35,23 @@ export default function WelcomeScreen({ navigation }: any) {
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.body}>
         <Text style={styles.brand}>LifeSnap</Text>
-        <Text style={styles.title}>Fotografe o bilhete. A data já entra na agenda.</Text>
-        <Text style={styles.text}>Bilhete da escola, conta ou receita: a IA lê, você confere e o celular avisa na hora certa.</Text>
+        <Text style={styles.title}>{t('Fotografe o bilhete. A data já entra na agenda.')}</Text>
+        <Text style={styles.text}>{t('Bilhete da escola, conta ou receita: a IA lê, você confere e o celular avisa na hora certa.')}</Text>
         <Pressable style={styles.primary} onPress={photograph} disabled={busy} accessibilityRole="button">
-          {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.primaryText}>Fotografar um papel</Text>}
+          {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.primaryText}>{t('Fotografar um papel')}</Text>}
         </Pressable>
         <Pressable style={styles.secondary} onPress={() => navigation.navigate('Example')} accessibilityRole="button">
-          <Text style={styles.secondaryText}>Ver com um exemplo</Text>
+          <Text style={styles.secondaryText}>{t('Ver com um exemplo')}</Text>
         </Pressable>
-        <Text style={styles.small}>Sem cadastro para testar. 5 leituras da IA por mês são grátis.</Text>
+        <Text style={styles.small}>{t('Sem cadastro para testar. 5 leituras da IA por mês são grátis.')}</Text>
         <Pressable style={styles.link} onPress={enter} accessibilityRole="button">
-          <Text style={styles.linkText}>Entrar no app sem foto</Text>
+          <Text style={styles.linkText}>{t('Entrar no app sem foto')}</Text>
         </Pressable>
         <Pressable style={styles.link} onPress={() => navigation.navigate('SignIn')} accessibilityRole="button">
-          <Text style={styles.linkText}>Já tem conta? Entrar</Text>
+          <Text style={styles.linkText}>{t('Já tem conta? Entrar')}</Text>
         </Pressable>
         <Pressable style={styles.link} onPress={openPrivacyPolicy} accessibilityRole="link">
-          <Text style={styles.small}>Política de privacidade</Text>
+          <Text style={styles.small}>{t('Política de privacidade')}</Text>
         </Pressable>
       </ScrollView>
     </SafeAreaView>

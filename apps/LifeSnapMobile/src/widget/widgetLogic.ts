@@ -1,4 +1,5 @@
 import { SERIES_WINDOW_DAYS, addDays, compareEvents, isLate, lastDay, recordsToAgendaEvents, toDateIso, type AgendaEvent, type AgendaRecordInput } from '../agenda/agendaLogic';
+import { t } from '../i18n';
 
 export interface WidgetLine {
   id: string;
@@ -19,7 +20,7 @@ export function widgetLines(records: AgendaRecordInput[], today: Date, max = 4):
   const order = (e: AgendaEvent) => (lastDay(e) < todayIso ? 0 : e.date <= todayIso ? 1 : 2);
   open.sort((a, b) => order(a) - order(b) || a.date.localeCompare(b.date) || compareEvents(a, b));
   const label = (e: AgendaEvent) => {
-    const day = lastDay(e) < todayIso ? 'Atrasado' : e.date <= todayIso ? 'Hoje' : 'Amanhã';
+    const day = lastDay(e) < todayIso ? t('Atrasado') : e.date <= todayIso ? t('Hoje') : t('Amanhã');
     // Started on an earlier day: its start time would read as today's.
     if (e.date < todayIso && lastDay(e) >= todayIso) return day;
     return e.time ? `${day} ${e.time}` : day;

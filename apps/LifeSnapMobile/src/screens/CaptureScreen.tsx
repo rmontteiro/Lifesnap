@@ -5,6 +5,7 @@ import type { RecordForAnalysis } from '../api';
 import { CaptureError, MAX_AUDIO_SECONDS, MAX_TEXT_CHARS, textRecord } from '../capture/recordPayload';
 import { cancelRecording, chooseFile, choosePhoto, startRecording, stopRecording, takePhoto } from '../capture/nativeCapture';
 import { colors } from '../ui/theme';
+import { t } from '../i18n';
 
 /**
  * "Como você quer registrar?" — photo, gallery, audio, file (PDF/image/audio) or typed text.
@@ -33,7 +34,7 @@ export default function CaptureScreen({ navigation, route }: any) {
     try {
       review(await capture());
     } catch (e: any) {
-      Alert.alert('Não foi possível registrar', e instanceof CaptureError ? e.message : e?.message ?? 'Tente novamente.');
+      Alert.alert(t('Não foi possível registrar'), e instanceof CaptureError ? e.message : e?.message ?? t('Tente novamente.'));
     } finally {
       setBusy(false);
     }
@@ -53,7 +54,7 @@ export default function CaptureScreen({ navigation, route }: any) {
         setRecording(true);
         timer.current = setInterval(() => setSeconds(s => s + 1), 1000);
       } catch (e: any) {
-        Alert.alert('Não foi possível gravar', e?.message ?? 'Tente novamente.');
+        Alert.alert(t('Não foi possível gravar'), e?.message ?? t('Tente novamente.'));
       }
       return;
     }
@@ -69,7 +70,7 @@ export default function CaptureScreen({ navigation, route }: any) {
       review(textRecord(text));
       setText('');
     } catch (e: any) {
-      Alert.alert('Texto inválido', e?.message ?? 'Tente novamente.');
+      Alert.alert(t('Texto inválido'), e?.message ?? t('Tente novamente.'));
     }
   }, [review, text]);
 
@@ -79,30 +80,30 @@ export default function CaptureScreen({ navigation, route }: any) {
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
       <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
-        <Text style={styles.h1}>{mode === 'audio' ? 'Grave o recado' : mode === 'text' ? 'Escreva ou cole o texto' : 'Como você quer registrar?'}</Text>
-        <Text style={styles.note}>A IA lê o registro e sugere os campos. Você confere antes de salvar.</Text>
+        <Text style={styles.h1}>{mode === 'audio' ? t('Grave o recado') : mode === 'text' ? t('Escreva ou cole o texto') : t('Como você quer registrar?')}</Text>
+        <Text style={styles.note}>{t('A IA lê o registro e sugere os campos. Você confere antes de salvar.')}</Text>
 
         {mode === 'audio' ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={recording ? 'Parar gravação' : 'Começar a gravar'}
+            accessibilityLabel={recording ? t('Parar gravação') : t('Começar a gravar')}
             onPress={toggleRecording}
             disabled={busy}
             style={[styles.bigRecord, recording && styles.optionActive]}
           >
             <Text style={styles.bigRecordIcon}>{recording ? '⏹️' : '🎙️'}</Text>
-            <Text style={styles.optionLabel}>{recording ? `Parar e enviar (${clock} de 5:00)` : 'Toque para gravar'}</Text>
+            <Text style={styles.optionLabel}>{recording ? t('Parar e enviar ({0} de 5:00)', clock) : t('Toque para gravar')}</Text>
           </Pressable>
         ) : null}
 
         {mode ? null : (
         <View style={styles.grid}>
-          <Option icon="📷" label="Tirar foto" onPress={() => run(takePhoto)} disabled={disabled} />
-          <Option icon="🖼️" label="Galeria" onPress={() => run(choosePhoto)} disabled={disabled} />
-          <Option icon="📄" label="Arquivo ou PDF (até 10 páginas)" onPress={() => run(chooseFile)} disabled={disabled} />
+          <Option icon="📷" label={t('Tirar foto')} onPress={() => run(takePhoto)} disabled={disabled} />
+          <Option icon="🖼️" label={t('Galeria')} onPress={() => run(choosePhoto)} disabled={disabled} />
+          <Option icon="📄" label={t('Arquivo ou PDF (até 10 páginas)')} onPress={() => run(chooseFile)} disabled={disabled} />
           <Option
             icon={recording ? '⏹️' : '🎙️'}
-            label={recording ? `Parar (${clock} de 5:00)` : 'Gravar áudio (até 5 min)'}
+            label={recording ? t('Parar ({0} de 5:00)', clock) : t('Gravar áudio (até 5 min)')}
             onPress={toggleRecording}
             disabled={busy}
             active={recording}
@@ -112,16 +113,16 @@ export default function CaptureScreen({ navigation, route }: any) {
 
         {mode === 'audio' ? null : (
         <>
-        <Text style={styles.section}>{mode === 'text' ? 'Texto' : '⌨️ Ou digite'}</Text>
+        <Text style={styles.section}>{mode === 'text' ? t('Texto') : t('⌨️ Ou digite')}</Text>
         <TextInput
           style={styles.input}
           multiline
           value={text}
           onChangeText={setText}
           maxLength={MAX_TEXT_CHARS}
-          placeholder="Ex.: Reunião de pais na escola da Ana, dia 20/01 às 19h"
+          placeholder={t('Ex.: Reunião de pais na escola da Ana, dia 20/01 às 19h')}
           placeholderTextColor={colors.placeholder}
-          accessibilityLabel="Texto do registro"
+          accessibilityLabel={t('Texto do registro')}
           editable={!disabled}
           autoFocus={mode === 'text'}
         />
@@ -131,7 +132,7 @@ export default function CaptureScreen({ navigation, route }: any) {
           disabled={disabled || !text.trim()}
           onPress={sendText}
         >
-          <Text style={styles.buttonText}>Enviar texto</Text>
+          <Text style={styles.buttonText}>{t('Enviar texto')}</Text>
         </Pressable>
         </>
         )}

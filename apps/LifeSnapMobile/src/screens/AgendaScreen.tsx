@@ -24,13 +24,14 @@ import type { LocalRecord } from '../records/localRecords';
 import { listAllRecords, onFamilyChanged } from '../family/familyStore';
 import { MonthGrid } from '../ui/MonthGrid';
 import { colors, eventColor, memberColor } from '../ui/theme';
+import { t } from '../i18n';
 
 type View_ = 'schedule' | 'week' | 'month';
 
 const VIEWS: Array<{ value: View_; label: string }> = [
-  { value: 'schedule', label: 'Programação' },
-  { value: 'week', label: 'Semana' },
-  { value: 'month', label: 'Mês' },
+  { value: 'schedule', label: t('Programação') },
+  { value: 'week', label: t('Semana') },
+  { value: 'month', label: t('Mês') },
 ];
 
 /**
@@ -118,21 +119,21 @@ export default function AgendaScreen({
     body = (
       <>
         {overdue.length > 0 ? (
-          <Section title={`Atrasados (${overdue.length})`} warn>
+          <Section title={t('Atrasados ({0})', overdue.length)} warn>
             {overdue.map((ev) => card(ev, dayLabel(ev.date, today)))}
           </Section>
         ) : null}
         {days.map(({ date, events: evs }) => (
           <DaySection key={date} iso={date} today={today} onAdd={() => add(date)}>
-            {evs.length === 0 ? <EmptyDay onPress={() => add(date)} text="Nada para hoje. Toque para adicionar." /> : evs.map((ev) => card(ev, undefined, date))}
+            {evs.length === 0 ? <EmptyDay onPress={() => add(date)} text={t('Nada para hoje. Toque para adicionar.')} /> : evs.map((ev) => card(ev, undefined, date))}
           </DaySection>
         ))}
         {nothing ? (
           <Text style={styles.empty}>
-            Nada marcado neste período. Toque em + para registrar uma conta, consulta ou recado por foto, áudio ou texto.
+            {t('Nada marcado neste período. Toque em + para registrar uma conta, consulta ou recado por foto, áudio ou texto.')}
           </Text>
         ) : null}
-        {events.undated.length > 0 ? <Section title="Sem data">{events.undated.map((ev) => card(ev))}</Section> : null}
+        {events.undated.length > 0 ? <Section title={t('Sem data')}>{events.undated.map((ev) => card(ev))}</Section> : null}
       </>
     );
   } else if (view === 'week') {
@@ -140,7 +141,7 @@ export default function AgendaScreen({
     const grouped = groupEventsByDate(events.dated, range);
     body = range.map((iso) => (
       <DaySection key={iso} iso={iso} today={today} onAdd={() => add(iso)}>
-        {grouped[iso].length === 0 ? <EmptyDay onPress={() => add(iso)} text="Livre · toque para adicionar" /> : grouped[iso].map((ev) => card(ev, undefined, iso))}
+        {grouped[iso].length === 0 ? <EmptyDay onPress={() => add(iso)} text={t('Livre · toque para adicionar')} /> : grouped[iso].map((ev) => card(ev, undefined, iso))}
       </DaySection>
     ));
   } else {
@@ -155,7 +156,7 @@ export default function AgendaScreen({
           <MonthGrid cursor={cursor} selected={selected} today={today} dots={dots} onSelect={setSelected} />
         </View>
         <DaySection iso={selected} today={today} onAdd={() => add(selected)}>
-          {dayEvents.length === 0 ? <EmptyDay onPress={() => add(selected)} text="Livre · toque para adicionar" /> : dayEvents.map((ev) => card(ev, undefined, selected))}
+          {dayEvents.length === 0 ? <EmptyDay onPress={() => add(selected)} text={t('Livre · toque para adicionar')} /> : dayEvents.map((ev) => card(ev, undefined, selected))}
         </DaySection>
       </>
     );
@@ -168,16 +169,16 @@ export default function AgendaScreen({
         <View style={styles.headerActions}>
           {view !== 'schedule' ? (
             <>
-              <Pressable onPress={() => shift(-1)} accessibilityLabel="Período anterior" style={styles.navBtn}>
+              <Pressable onPress={() => shift(-1)} accessibilityLabel={t('Período anterior')} style={styles.navBtn}>
                 <Text style={styles.navText}>‹</Text>
               </Pressable>
-              <Pressable onPress={() => shift(1)} accessibilityLabel="Próximo período" style={styles.navBtn}>
+              <Pressable onPress={() => shift(1)} accessibilityLabel={t('Próximo período')} style={styles.navBtn}>
                 <Text style={styles.navText}>›</Text>
               </Pressable>
             </>
           ) : null}
           <Pressable onPress={goToday} accessibilityRole="button" style={styles.todayBtn}>
-            <Text style={styles.todayText}>Hoje</Text>
+            <Text style={styles.todayText}>{t('Hoje')}</Text>
           </Pressable>
         </View>
       </View>
@@ -201,14 +202,14 @@ export default function AgendaScreen({
           style={styles.quickInput}
           value={quickText}
           onChangeText={setQuickText}
-          placeholder="Escreva: “Dentista sexta às 15h”"
+          placeholder={t('Escreva: “Dentista sexta às 15h”')}
           placeholderTextColor={colors.placeholder}
-          accessibilityLabel="Registrar escrevendo uma frase"
+          accessibilityLabel={t('Registrar escrevendo uma frase')}
           returnKeyType="send"
           onSubmitEditing={sendQuickText}
         />
         {quickText.trim() ? (
-          <Pressable style={styles.quickSend} onPress={sendQuickText} accessibilityRole="button" accessibilityLabel="Enviar frase">
+          <Pressable style={styles.quickSend} onPress={sendQuickText} accessibilityRole="button" accessibilityLabel={t('Enviar frase')}>
             <Text style={styles.quickSendText}>➤</Text>
           </Pressable>
         ) : null}
@@ -245,7 +246,7 @@ function DaySection({ iso, today, onAdd, children }: { iso: string; today: Date;
           onPress={onAdd}
           style={styles.dayAdd}
           accessibilityRole="button"
-          accessibilityLabel={`Adicionar em ${shortDateLabel(iso, today)}`}
+          accessibilityLabel={t('Adicionar em {0}', shortDateLabel(iso, today))}
           hitSlop={8}
         >
           <Text style={styles.dayAddText}>+</Text>

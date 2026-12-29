@@ -1,5 +1,6 @@
 import { todayLabel, tokenUsage, type ExtractionInput, type GenerateContentClient, type TokenUsage } from './extractor';
 import { InvalidRecordError, parseRecordInput } from './analyze';
+import { LANGUAGE_NAME, type Lang } from './lang';
 
 /**
  * AI help for the "Observações" of a scheduled item: the person types a draft or dictates it, and
@@ -63,7 +64,8 @@ export async function organizeNoteWithGemini(
   model: string,
   input: ExtractionInput,
   event: NoteEvent,
-  today: string
+  today: string,
+  lang: Lang = 'pt'
 ): Promise<{ note: string | null; usage: TokenUsage }> {
   const when = [event.dueDate, event.dueTime].filter(Boolean).join(' ');
   const context = `Hoje é ${todayLabel(today)}.\n<compromisso>\n${event.title || 'sem título'}${when ? ` (${when})` : ''}\n</compromisso>`;
@@ -77,7 +79,7 @@ export async function organizeNoteWithGemini(
     model,
     contents: [{ role: 'user', parts }],
     config: {
-      systemInstruction: NOTE_SYSTEM_PROMPT,
+      systemInstruction: lang === 'pt' ? NOTE_SYSTEM_PROMPT : NOTE_SYSTEM_PROMPT.replace('Escreva em português', `Escreva em ${LANGUAGE_NAME[lang]}`),
       responseMimeType: 'application/json',
       responseJsonSchema: NOTE_JSON_SCHEMA,
       temperature: 0

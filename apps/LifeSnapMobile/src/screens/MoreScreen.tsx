@@ -8,6 +8,7 @@ import { useGoogleAccount } from '../auth/session';
 import { hidesReminderContent, setHideReminderContent } from '../reminders/reminderPrivacy';
 import { rescheduleReminders } from '../reminders/reminders';
 import { colors } from '../ui/theme';
+import { t } from '../i18n';
 
 /** Everything that is not used every day: account, subscription, Drive backup, documents waiting on the server. */
 export default function MoreScreen({ navigation }: { navigation: any }) {
@@ -35,22 +36,22 @@ export default function MoreScreen({ navigation }: { navigation: any }) {
 
   const user = getFirebaseAuth().currentUser;
   const signedIn = useGoogleAccount();
-  const account = signedIn ? user?.email ?? (user?.isAnonymous ? 'Sessão de teste' : 'Conta Google') : 'Sem conta: tudo fica neste celular';
+  const account = signedIn ? user?.email ?? (user?.isAnonymous ? t('Sessão de teste') : t('Conta Google')) : t('Sem conta: tudo fica neste celular');
 
   const onSignOut = () =>
-    Alert.alert('Sair da conta', 'Seus registros continuam guardados neste celular.', [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Sair', onPress: () => signOutGoogle(getFirebaseAuth()).then(forgetFamily).catch(() => undefined) },
+    Alert.alert(t('Sair da conta'), t('Seus registros continuam guardados neste celular.'), [
+      { text: t('Cancelar'), style: 'cancel' },
+      { text: t('Sair'), onPress: () => signOutGoogle(getFirebaseAuth()).then(forgetFamily).catch(() => undefined) },
     ]);
 
   return (
     <ScrollView style={styles.safe} contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
-      <Text style={styles.h1}>Mais</Text>
+      <Text style={styles.h1}>{t('Mais')}</Text>
       <Text style={styles.account}>{account}</Text>
 
       {pending.length > 0 ? (
         <>
-          <Text style={styles.section}>Aguardando revisão ({pending.length})</Text>
+          <Text style={styles.section}>{t('Aguardando revisão ({0})', pending.length)}</Text>
           {pending.map((d, i) => (
             <Pressable
               key={d.id}
@@ -58,33 +59,33 @@ export default function MoreScreen({ navigation }: { navigation: any }) {
               onPress={() => navigation.navigate('Review', { did: d.id })}
               accessibilityRole="button"
             >
-              <Text style={styles.itemTitle}>Documento enviado {i + 1}</Text>
-              <Text style={styles.itemSub}>Toque para revisar e salvar na agenda</Text>
+              <Text style={styles.itemTitle}>{t('Documento enviado {0}', i + 1)}</Text>
+              <Text style={styles.itemSub}>{t('Toque para revisar e salvar na agenda')}</Text>
             </Pressable>
           ))}
         </>
       ) : null}
 
-      <Text style={styles.section}>De outras famílias</Text>
-      <Item title="Agendas que acompanho" sub="Ver a agenda para a qual convidaram você" onPress={() => navigation.navigate('Viewing')} />
+      <Text style={styles.section}>{t('De outras famílias')}</Text>
+      <Item title={t('Agendas que acompanho')} sub={t('Ver a agenda para a qual convidaram você')} onPress={() => navigation.navigate('Viewing')} />
 
-      <Text style={styles.section}>Avisos</Text>
+      <Text style={styles.section}>{t('Avisos')}</Text>
       <View style={[styles.item, styles.toggle]}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.itemTitle}>Esconder o conteúdo dos avisos</Text>
-          <Text style={styles.itemSub}>O aviso diz só que há um lembrete, sem nome, valor nem horário.</Text>
+          <Text style={styles.itemTitle}>{t('Esconder o conteúdo dos avisos')}</Text>
+          <Text style={styles.itemSub}>{t('O aviso diz só que há um lembrete, sem nome, valor nem horário.')}</Text>
         </View>
-        <Switch value={hidden} onValueChange={onHide} accessibilityLabel="Esconder o conteúdo dos avisos" />
+        <Switch value={hidden} onValueChange={onHide} accessibilityLabel={t('Esconder o conteúdo dos avisos')} />
       </View>
 
-      <Text style={styles.section}>Conta</Text>
-      <Item title="Assinatura" sub="Planos da leitura por IA" onPress={() => navigation.navigate('Subscription')} />
-      <Item title="Cópia no Google Drive" sub="Guarde seus registros na sua conta" onPress={() => navigation.navigate('Backup')} />
-      <Item title="Privacidade e conta" sub="Política, consentimento da IA e excluir conta" onPress={() => navigation.navigate('Privacy')} />
+      <Text style={styles.section}>{t('Conta')}</Text>
+      <Item title={t('Assinatura')} sub={t('Planos da leitura por IA')} onPress={() => navigation.navigate('Subscription')} />
+      <Item title={t('Cópia no Google Drive')} sub={t('Guarde seus registros na sua conta')} onPress={() => navigation.navigate(t('Backup'))} />
+      <Item title={t('Privacidade e conta')} sub={t('Política, consentimento da IA e excluir conta')} onPress={() => navigation.navigate('Privacy')} />
       {signedIn ? (
-        <Item title="Sair" sub="Os registros ficam no celular" onPress={onSignOut} />
+        <Item title={t('Sair')} sub={t('Os registros ficam no celular')} onPress={onSignOut} />
       ) : (
-        <Item title="Entrar com o Google" sub="Para assinar, usar a família e o backup" onPress={() => navigation.navigate('SignIn')} />
+        <Item title={t('Entrar com o Google')} sub={t('Para assinar, usar a família e o backup')} onPress={() => navigation.navigate('SignIn')} />
       )}
     </ScrollView>
   );

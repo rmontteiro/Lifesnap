@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { buildConfirmedEvent, barcodeDigits, canConfirm, countBefore, formatRule, parseRule, type ConfirmedEventV1, type ExtractionV1 } from '@lifesnap/shared';
 import { movedEnd } from '../agenda/schedule';
 import type { ReminderAlert, ReminderOption } from '../reminders/reminderLogic';
+import { t } from '../i18n';
 
 /**
  * Confirmed records live on the phone. Only the AI analysis went to the server; the result the
@@ -130,7 +131,7 @@ export async function saveConfirmedRecord(args: {
   family?: LocalRecord['family'] | null;
 }): Promise<LocalRecord> {
   if (!canConfirm(args.extraction, args.reviewedUncertainFields)) {
-    throw new Error('Revise os campos destacados e preencha título e data antes de confirmar.');
+    throw new Error(t('Revise os campos destacados e preencha título e data antes de confirmar.'));
   }
   const event = buildConfirmedEvent(args.extraction, args.id, args.timezone ?? 'America/Sao_Paulo', args.confirmedBy, args.assigneeUid);
   const record: LocalRecord = {

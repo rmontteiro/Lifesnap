@@ -1,4 +1,5 @@
 import type { Product, ProductSubscription, Purchase } from 'react-native-iap';
+import { t } from '../i18n';
 
 /**
  * Pure helpers for the Google Play subscription flow. The native calls live in
@@ -10,10 +11,10 @@ import type { Product, ProductSubscription, Purchase } from 'react-native-iap';
  * the Play Store at runtime; the allowances here are only for display.
  */
 export const PLAN_INFO: Record<string, { name: string; monthly: string }> = {
-  lifesnap_basic: { name: 'Basic', monthly: '100 análises por mês' },
-  lifesnap_pleno: { name: 'Pleno', monthly: '300 análises por mês' },
-  lifesnap_gold: { name: 'Gold', monthly: '750 análises por mês' },
-  lifesnap_familia: { name: 'Família', monthly: '750 análises por mês para até 4 pessoas' },
+  lifesnap_basic: { name: 'Basic', monthly: t('100 análises por mês') },
+  lifesnap_pleno: { name: 'Pleno', monthly: t('300 análises por mês') },
+  lifesnap_gold: { name: 'Gold', monthly: t('750 análises por mês') },
+  lifesnap_familia: { name: t('Família'), monthly: t('750 análises por mês para até 4 pessoas') },
 };
 export const SUBSCRIPTION_SKUS = Object.keys(PLAN_INFO);
 
@@ -28,7 +29,7 @@ export const CREDIT_PACKS: Record<string, number> = { lifesnap_avulsa_1: 1, life
 export const CREDIT_SKUS = Object.keys(CREDIT_PACKS);
 
 export const PLAN_NAMES: Record<string, string> = {
-  basic: 'Basic', pleno: 'Pleno', gold: 'Gold', familia: 'Família', reviewer: 'Acesso de revisão',
+  basic: 'Basic', pleno: 'Pleno', gold: 'Gold', familia: t('Família'), reviewer: t('Acesso de revisão'),
 };
 
 export interface CreditPackOption {
@@ -73,7 +74,7 @@ function periodDays(iso: string | null | undefined): number | null {
 }
 
 const PERIOD_LABELS: Record<string, string> = {
-  P1W: 'por semana', P1M: 'por mês', P3M: 'a cada 3 meses', P6M: 'a cada 6 meses', P1Y: 'por ano',
+  P1W: t('por semana'), P1M: t('por mês'), P3M: t('a cada 3 meses'), P6M: t('a cada 6 meses'), P1Y: t('por ano'),
 };
 
 /**

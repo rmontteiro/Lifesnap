@@ -9,9 +9,10 @@ import { agendaOwner, isShared, listAllRecords, type FamilyState } from '../fami
 import { can } from '../family/roles';
 import { DateField, TimeField } from './DateTimeFields';
 import { colors, memberColor } from './theme';
+import { t } from '../i18n';
 
 const DURATIONS = [15, 30, 60, 90, 120];
-const durationLabel = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}`);
+const durationLabel = (m: number) => (m < 60 ? t('{0} min', m) : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}`);
 /** Older than this, the busy times of someone are worth a warning. */
 const STALE_MS = 3 * 864e5;
 
@@ -49,8 +50,8 @@ export function FindTime({ family, excludeId, onUse, onClose }: {
 
   const me = family?.uid ?? '';
   const members = can(family?.info?.role, 'edit') ? family!.info!.members.filter((m) => m.uid !== me) : [];
-  const nameOf = (uid: string) => (uid === me ? 'Você' : members.find((m) => m.uid === uid)?.displayName ?? 'Sem nome');
-  const invalid = periodProblem(period, new Date()) ?? (minutes < 5 || minutes > 1440 ? 'Informe uma duração de 5 minutos a 24 horas.' : null);
+  const nameOf = (uid: string) => (uid === me ? t('Você') : members.find((m) => m.uid === uid)?.displayName ?? t('Sem nome'));
+  const invalid = periodProblem(period, new Date()) ?? (minutes < 5 || minutes > 1440 ? t('Informe uma duração de 5 minutos a 24 horas.') : null);
 
   /** A change makes the list on screen stale. */
   const change = (part: Partial<Period>) => {
@@ -62,8 +63,8 @@ export function FindTime({ family, excludeId, onUse, onClose }: {
     from: closest.from,
     to: closest.to,
     note: shorter
-      ? `Todos livres, mas só por ${durationLabel(Math.round((closest.to - closest.from) / 60000))}`
-      : `Ocupado: ${closest.busy.map(nameOf).join(', ')}`,
+      ? t('Todos livres, mas só por {0}', durationLabel(Math.round((closest.to - closest.from) / 60000)))
+      : t('Ocupado: {0}', closest.busy.map(nameOf).join(', ')),
   });
 
   const search = async () => {
@@ -90,16 +91,16 @@ export function FindTime({ family, excludeId, onUse, onClose }: {
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         });
         result = answer;
-        if (preference.trim() && answer.slots.length > 1 && !answer.ranked) warnings.push('A preferência não foi aplicada: os horários estão em ordem de data.');
+        if (preference.trim() && answer.slots.length > 1 && !answer.ranked) warnings.push(t('A preferência não foi aplicada: os horários estão em ordem de data.'));
       }
       for (const uid of others) {
         const at = result.updatedAt[uid];
-        if (!at) warnings.push(`${nameOf(uid)} ainda não autorizou mostrar os horários: só considerei o que já está compartilhado.`);
-        else if (now.getTime() - at > STALE_MS) warnings.push(`A agenda de ${nameOf(uid)} é de ${shortDateLabel(toDateIso(new Date(at)), now)}.`);
+        if (!at) warnings.push(t('{0} ainda não autorizou mostrar os horários: só considerei o que já está compartilhado.', nameOf(uid)));
+        else if (now.getTime() - at > STALE_MS) warnings.push(t('A agenda de {0} é de {1}.', nameOf(uid), shortDateLabel(toDateIso(new Date(at)), now)));
       }
       const slots: Array<{ from: number; to: number; why?: string }> = result.slots;
       setFound({
-        options: slots.map((s) => ({ from: s.from, to: s.to, note: s.why ?? (others.length ? 'Todos livres' : 'Você está livre') })),
+        options: slots.map((s) => ({ from: s.from, to: s.to, note: s.why ?? (others.length ? t('Todos livres') : t('Você está livre')) })),
         closest: [
           ...(result.shorter ? [describe(result.shorter, true)] : []),
           ...(result.fewestBusy ? [describe(result.fewestBusy, false)] : []),
@@ -122,12 +123,12 @@ export function FindTime({ family, excludeId, onUse, onClose }: {
 
   const option = (o: Option) => {
     const s = slotSchedule(o);
-    const when = `${shortDateLabel(s.dueDate, new Date())} · ${s.dueTime} às ${s.endTime}`;
+    const when = t('{0} · {1} às {2}', shortDateLabel(s.dueDate, new Date()), s.dueTime, s.endTime);
     return (
-      <Pressable key={`${o.from}-${o.to}`} style={styles.option} onPress={() => onUse({ ...s, participants: others })} accessibilityRole="button" accessibilityLabel={`Usar ${when}. ${o.note}`}>
+      <Pressable key={`${o.from}-${o.to}`} style={styles.option} onPress={() => onUse({ ...s, participants: others })} accessibilityRole="button" accessibilityLabel={t('Usar {0}. {1}', when, o.note)}>
         <Text style={styles.when}>{when}</Text>
         <Text style={styles.muted}>{o.note}</Text>
-        <Text style={styles.use}>Usar este horário</Text>
+        <Text style={styles.use}>{t('Usar este horário')}</Text>
       </Pressable>
     );
   };
@@ -136,45 +137,45 @@ export function FindTime({ family, excludeId, onUse, onClose }: {
     <Modal visible animationType="slide" onRequestClose={onClose}>
       <ScrollView style={styles.screen} contentContainerStyle={{ padding: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
-          <Text style={styles.title}>Encontrar um horário</Text>
-          <Pressable style={styles.close} onPress={onClose} accessibilityRole="button" accessibilityLabel="Fechar a busca">
+          <Text style={styles.title}>{t('Encontrar um horário')}</Text>
+          <Pressable style={styles.close} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('Fechar a busca')}>
             <Text style={styles.title}>✕</Text>
           </Pressable>
         </View>
 
-        <Text style={styles.label}>Período</Text>
+        <Text style={styles.label}>{t('Período')}</Text>
         <View style={styles.chips}>
-          {chip('Dias', period.mode === 'days', () => change({ mode: 'days' }))}
-          {chip('Horas', period.mode === 'hours', () => change({ mode: 'hours' }))}
+          {chip(t('Dias'), period.mode === 'days', () => change({ mode: 'days' }))}
+          {chip(t('Horas'), period.mode === 'hours', () => change({ mode: 'hours' }))}
         </View>
-        <Text style={styles.muted}>{period.mode === 'days' ? 'De que dia até que dia' : 'Do momento'}</Text>
+        <Text style={styles.muted}>{period.mode === 'days' ? t('De que dia até que dia') : t('Do momento')}</Text>
         {period.mode === 'days' ? (
           <>
             <View style={styles.row}>
-              <View style={styles.half}><DateField label="Primeiro dia" value={period.fromDate} onChange={(fromDate) => change({ fromDate })} /></View>
-              <View style={styles.half}><DateField label="Último dia" value={period.toDate} onChange={(toDate) => change({ toDate })} /></View>
+              <View style={styles.half}><DateField label={t('Primeiro dia')} value={period.fromDate} onChange={(fromDate) => change({ fromDate })} /></View>
+              <View style={styles.half}><DateField label={t('Último dia')} value={period.toDate} onChange={(toDate) => change({ toDate })} /></View>
             </View>
-            <Text style={styles.muted}>Entre que horas</Text>
+            <Text style={styles.muted}>{t('Entre que horas')}</Text>
             <View style={styles.row}>
-              <View style={styles.half}><TimeField label="Das" value={period.fromTime} onChange={(t) => change({ fromTime: t ?? '00:00' })} /></View>
-              <View style={styles.half}><TimeField label="Até" value={period.toTime} onChange={(t) => change({ toTime: t ?? '23:59' })} /></View>
+              <View style={styles.half}><TimeField label={t('Das')} value={period.fromTime} onChange={(t) => change({ fromTime: t ?? '00:00' })} /></View>
+              <View style={styles.half}><TimeField label={t('Até')} value={period.toTime} onChange={(t) => change({ toTime: t ?? '23:59' })} /></View>
             </View>
           </>
         ) : (
           <>
             <View style={styles.row}>
-              <View style={styles.half}><DateField label="Dia inicial" value={period.fromDate} onChange={(fromDate) => change({ fromDate })} /></View>
-              <View style={styles.half}><TimeField label="Hora inicial" value={period.fromTime} onChange={(t) => change({ fromTime: t ?? '00:00' })} /></View>
+              <View style={styles.half}><DateField label={t('Dia inicial')} value={period.fromDate} onChange={(fromDate) => change({ fromDate })} /></View>
+              <View style={styles.half}><TimeField label={t('Hora inicial')} value={period.fromTime} onChange={(t) => change({ fromTime: t ?? '00:00' })} /></View>
             </View>
-            <Text style={styles.muted}>Até o momento</Text>
+            <Text style={styles.muted}>{t('Até o momento')}</Text>
             <View style={styles.row}>
-              <View style={styles.half}><DateField label="Dia final" value={period.toDate} onChange={(toDate) => change({ toDate })} /></View>
-              <View style={styles.half}><TimeField label="Hora final" value={period.toTime} onChange={(t) => change({ toTime: t ?? '23:59' })} /></View>
+              <View style={styles.half}><DateField label={t('Dia final')} value={period.toDate} onChange={(toDate) => change({ toDate })} /></View>
+              <View style={styles.half}><TimeField label={t('Hora final')} value={period.toTime} onChange={(t) => change({ toTime: t ?? '23:59' })} /></View>
             </View>
           </>
         )}
 
-        <Text style={styles.label}>Duração</Text>
+        <Text style={styles.label}>{t('Duração')}</Text>
         <View style={styles.chips}>
           {DURATIONS.map((m) => chip(durationLabel(m), minutes === m, () => { setFound(null); setMinutes(m); }))}
         </View>
@@ -183,16 +184,16 @@ export function FindTime({ family, excludeId, onUse, onClose }: {
           value={minutes ? String(minutes) : ''}
           onChangeText={(t) => { setFound(null); setMinutes(Number(t.replace(/\D/g, '').slice(0, 4))); }}
           keyboardType="number-pad"
-          accessibilityLabel="Duração em minutos"
-          placeholder="minutos"
+          accessibilityLabel={t('Duração em minutos')}
+          placeholder={t('minutos')}
           placeholderTextColor={colors.placeholder}
         />
 
-        <Text style={styles.label}>Quem participa</Text>
+        <Text style={styles.label}>{t('Quem participa')}</Text>
         <View style={styles.chips}>
           <View style={[styles.chip, styles.chosen]}>
             <View style={[styles.dot, { backgroundColor: memberColor(me) }]} />
-            <Text style={styles.text}>Você</Text>
+            <Text style={styles.text}>{t('Você')}</Text>
           </View>
           {members.map((m) =>
             chip(nameOf(m.uid), others.includes(m.uid), () => {
@@ -202,21 +203,21 @@ export function FindTime({ family, excludeId, onUse, onClose }: {
           )}
         </View>
 
-        <Text style={styles.label}>Preferência (opcional)</Text>
+        <Text style={styles.label}>{t('Preferência (opcional)')}</Text>
         <TextInput
           style={styles.input}
           value={preference}
           onChangeText={(t) => { setFound(null); setPreference(t); }}
-          placeholder="Ex.: de manhã, perto do fim de semana"
+          placeholder={t('Ex.: de manhã, perto do fim de semana')}
           placeholderTextColor={colors.placeholder}
-          accessibilityLabel="Preferência para a IA"
+          accessibilityLabel={t('Preferência para a IA')}
           maxLength={300}
         />
-        {preference.trim() ? <Text style={styles.muted}>A IA ordena os horários livres e gasta 1 análise do plano.</Text> : null}
+        {preference.trim() ? <Text style={styles.muted}>{t('A IA ordena os horários livres e gasta 1 análise do plano.')}</Text> : null}
 
         {invalid ? <Text style={styles.warn}>{invalid}</Text> : null}
         <Pressable style={[styles.search, (!!invalid || searching) && { opacity: 0.5 }]} onPress={search} disabled={!!invalid || searching} accessibilityRole="button">
-          <Text style={[styles.text, { color: colors.onPrimary }]}>Procurar horários</Text>
+          <Text style={[styles.text, { color: colors.onPrimary }]}>{t('Procurar horários')}</Text>
         </Pressable>
         {searching ? <ActivityIndicator color={colors.primary} style={{ marginTop: 12 }} /> : null}
         {problem ? <Text style={styles.warn}>{problem}</Text> : null}
@@ -227,8 +228,8 @@ export function FindTime({ family, excludeId, onUse, onClose }: {
             {found.options.map(option)}
             {found.options.length === 0 ? (
               <>
-                <Text style={styles.warn}>Não há horário com {others.length ? 'todos livres' : 'você livre'} nesse período.</Text>
-                {found.closest.length ? <Text style={styles.label}>O que mais perto atende</Text> : null}
+                <Text style={styles.warn}>{t('Não há horário com {0} nesse período.', others.length ? t('todos livres') : t('você livre'))}</Text>
+                {found.closest.length ? <Text style={styles.label}>{t('O que mais perto atende')}</Text> : null}
                 {found.closest.map(option)}
               </>
             ) : null}

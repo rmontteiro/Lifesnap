@@ -1,5 +1,6 @@
 import { fromDateIso, isDateIso, isTime } from '../agenda/agendaLogic';
 import { startMoment } from '../agenda/schedule';
+import { t } from '../i18n';
 
 /**
  * When to remind the person about a record. Like Google Calendar, every record gets a default
@@ -9,12 +10,12 @@ import { startMoment } from '../agenda/schedule';
 export type ReminderOption = 'default' | 'none' | 'sameDay' | 'dayBefore' | 'hourBefore' | 'weekBefore';
 
 export const REMINDER_OPTIONS: Array<{ value: ReminderOption; label: string; needsTime?: boolean }> = [
-  { value: 'default', label: 'Padrão' },
-  { value: 'sameDay', label: 'No dia, 8h' },
-  { value: 'dayBefore', label: '1 dia antes' },
-  { value: 'weekBefore', label: '1 semana antes' },
-  { value: 'hourBefore', label: '1 hora antes', needsTime: true },
-  { value: 'none', label: 'Sem lembrete' },
+  { value: 'default', label: t('Padrão') },
+  { value: 'sameDay', label: t('No dia, 8h') },
+  { value: 'dayBefore', label: t('1 dia antes') },
+  { value: 'weekBefore', label: t('1 semana antes') },
+  { value: 'hourBefore', label: t('1 hora antes'), needsTime: true },
+  { value: 'none', label: t('Sem lembrete') },
 ];
 
 export type AlertUnit = 'min' | 'hour' | 'day' | 'week';
@@ -28,10 +29,10 @@ export interface ReminderAlert {
 
 export const MAX_ALERTS = 5;
 export const ALERT_UNITS: Array<{ value: AlertUnit; label: string; minutes: number; needsTime?: boolean }> = [
-  { value: 'min', label: 'minutos', minutes: 1, needsTime: true },
-  { value: 'hour', label: 'horas', minutes: 60, needsTime: true },
-  { value: 'day', label: 'dias', minutes: 1440 },
-  { value: 'week', label: 'semanas', minutes: 10080 },
+  { value: 'min', label: t('minutos'), minutes: 1, needsTime: true },
+  { value: 'hour', label: t('horas'), minutes: 60, needsTime: true },
+  { value: 'day', label: t('dias'), minutes: 1440 },
+  { value: 'week', label: t('semanas'), minutes: 10080 },
 ];
 
 export interface ReminderInput {
@@ -92,7 +93,7 @@ export function reminderTime(r: ReminderInput, now: Date): Date | null {
 /** Text of the notification ("Amanhã: Conta de luz", "Às 15:00: Consulta do Pedro"). */
 export function reminderBody(r: ReminderInput & { title: string; action?: string | null }, when: Date): string {
   const sameDay = isDateIso(r.dueDate) && fromDateIso(r.dueDate).toDateString() === when.toDateString();
-  const prefix = isTime(r.dueTime) ? (sameDay ? `Hoje às ${r.dueTime}` : `${r.dueDate.split('-').reverse().join('/')} às ${r.dueTime}`)
-    : sameDay ? 'Hoje' : `Vence em ${r.dueDate.split('-').reverse().join('/')}`;
+  const prefix = isTime(r.dueTime) ? (sameDay ? t('Hoje às {0}', r.dueTime) : t('{0} às {1}', r.dueDate.split('-').reverse().join('/'), r.dueTime))
+    : sameDay ? t('Hoje') : t('Vence em {0}', r.dueDate.split('-').reverse().join('/'));
   return r.action ? `${prefix} · ${r.action}` : prefix;
 }

@@ -5,6 +5,7 @@ import { DEFAULT_MINUTES, ZONES, addMinutes, endOf, kindOf, movedEnd, zoneLabel,
 import { DateField, TimeField } from './DateTimeFields';
 import { Sheet } from './Sheet';
 import { colors } from './theme';
+import { t } from '../i18n';
 
 export type Doubtful = 'dueDate' | 'dueTime' | 'endDate' | 'endTime';
 
@@ -49,8 +50,7 @@ export function ScheduleEditor(props: {
     onChange({ ...value, dueTime: time, endZone: on ? value.startZone : value.endZone, ...later }, ['dueTime', 'endDate', 'endTime']);
   };
 
-  const row = (name: 'Início' | 'Fim') => {
-    const start = name === 'Início';
+  const row = (name: string, start: boolean) => {
     const dateKey: Doubtful = start ? 'dueDate' : 'endDate';
     const timeKey: Doubtful = start ? 'dueTime' : 'endTime';
     return (
@@ -58,7 +58,7 @@ export function ScheduleEditor(props: {
         <Text style={styles.side}>{name}</Text>
         <View style={{ flex: 3 }}>
           <DateField
-            label={start ? 'Data' : 'Data do fim'}
+            label={start ? t('Data') : t('Data do fim')}
             value={start ? value.dueDate || null : hasDate ? end.date : null}
             onChange={(date) =>
               start
@@ -72,7 +72,7 @@ export function ScheduleEditor(props: {
           <View style={{ flex: 2 }}>
             <TimeField
               timeOnly
-              label={start ? 'Hora de início' : 'Hora do fim'}
+              label={start ? t('Hora de início') : t('Hora do fim')}
               value={start ? value.dueTime ?? null : hasDate ? end.time : value.endTime ?? null}
               onChange={(time) =>
                 start
@@ -99,24 +99,24 @@ export function ScheduleEditor(props: {
 
   return (
     <View>
-      {row('Início')}
-      {kind === 'instant' ? <Text style={styles.sameMinute}>{`Termina no mesmo minuto: ${value.dueTime}`}</Text> : row('Fim')}
-      {toggle('Dia inteiro', null, kind === 'allDay', toggleAllDay)}
-      {toggle('Evento instantâneo', 'Começa e termina no mesmo minuto', kind === 'instant', toggleInstant)}
+      {row(t('Início'), true)}
+      {kind === 'instant' ? <Text style={styles.sameMinute}>{t('Termina no mesmo minuto: {0}', value.dueTime)}</Text> : row(t('Fim'), false)}
+      {toggle(t('Dia inteiro'), null, kind === 'allDay', toggleAllDay)}
+      {toggle(t('Evento instantâneo'), t('Começa e termina no mesmo minuto'), kind === 'instant', toggleInstant)}
       {kind === 'allDay' ? null : (
         <View style={styles.zones}>
           {(['startZone', 'endZone'] as const)
             .filter((key) => key === 'startZone' || kind === 'timed')
             .map((key) => (
               <Pressable key={key} style={styles.zone} onPress={() => setZoneFor(key)} accessibilityRole="button">
-                <Text style={styles.link}>{`${key === 'startZone' ? 'Fuso do início' : 'Fuso do fim'}: ${zoneLabel(value[key]) ?? 'deste celular'}`}</Text>
+                <Text style={styles.link}>{`${key === 'startZone' ? t('Fuso do início') : t('Fuso do fim')}: ${zoneLabel(value[key]) ?? t('deste celular')}`}</Text>
               </Pressable>
             ))}
         </View>
       )}
-      <Sheet visible={zoneFor !== null} title="Fuso horário" onClose={() => setZoneFor(null)}>
+      <Sheet visible={zoneFor !== null} title={t('Fuso horário')} onClose={() => setZoneFor(null)}>
         <ScrollView style={{ maxHeight: 420 }}>
-          {[{ value: '', label: 'Deste celular' }, ...ZONES].map((z) => (
+          {[{ value: '', label: t('Deste celular') }, ...ZONES].map((z) => (
             <Pressable
               key={z.value || 'local'}
               style={styles.option}

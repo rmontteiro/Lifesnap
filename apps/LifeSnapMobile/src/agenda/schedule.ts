@@ -1,5 +1,6 @@
 import { countBefore, formatRule, occurrences, parseRule } from '@lifesnap/shared';
 import { addDays, fromDateIso, isDateIso, isTime, shortDateLabel, toDateIso } from './agendaLogic';
+import { t } from '../i18n';
 
 /**
  * When an item starts and ends (pure, testable). The start is `dueDate`/`dueTime`, as always.
@@ -142,28 +143,28 @@ export function conflictsWith<T extends BusyInput & { id: string; title: string;
 export function endProblem(r: ScheduleFields): string | null {
   if (!isDateIso(r.endDate) && !isTime(r.endTime)) return null;
   const date = isDateIso(r.endDate) ? r.endDate : r.dueDate;
-  if (!isTime(r.dueTime)) return date < r.dueDate ? 'O fim não pode ser antes do início.' : null;
+  if (!isTime(r.dueTime)) return date < r.dueDate ? t('O fim não pode ser antes do início.') : null;
   const time = isTime(r.endTime) ? r.endTime : r.dueTime;
-  return momentOf(date, time, r.endZone ?? r.startZone) < startMoment(r) ? 'O fim não pode ser antes do início.' : null;
+  return momentOf(date, time, r.endZone ?? r.startZone) < startMoment(r) ? t('O fim não pode ser antes do início.') : null;
 }
 
 export const ZONES: Array<{ value: string; label: string }> = [
-  { value: 'America/Sao_Paulo', label: 'Brasília' },
-  { value: 'America/Manaus', label: 'Manaus' },
-  { value: 'America/Cuiaba', label: 'Cuiabá' },
+  { value: 'America/Sao_Paulo', label: t('Brasília') },
+  { value: 'America/Manaus', label: t('Manaus') },
+  { value: 'America/Cuiaba', label: t('Cuiabá') },
   { value: 'America/Rio_Branco', label: 'Rio Branco' },
   { value: 'America/Noronha', label: 'Fernando de Noronha' },
   { value: 'America/Argentina/Buenos_Aires', label: 'Buenos Aires' },
-  { value: 'America/New_York', label: 'Nova York' },
+  { value: 'America/New_York', label: t('Nova York') },
   { value: 'America/Chicago', label: 'Chicago' },
   { value: 'America/Los_Angeles', label: 'Los Angeles' },
-  { value: 'America/Mexico_City', label: 'Cidade do México' },
-  { value: 'Europe/Lisbon', label: 'Lisboa' },
-  { value: 'Europe/London', label: 'Londres' },
-  { value: 'Europe/Madrid', label: 'Madri' },
-  { value: 'Europe/Paris', label: 'Paris' },
+  { value: 'America/Mexico_City', label: t('Cidade do México') },
+  { value: 'Europe/Lisbon', label: t('Lisboa') },
+  { value: 'Europe/London', label: t('Londres') },
+  { value: 'Europe/Madrid', label: t('Madri') },
+  { value: 'Europe/Paris', label: t('Paris') },
   { value: 'Africa/Luanda', label: 'Luanda' },
-  { value: 'Asia/Tokyo', label: 'Tóquio' },
+  { value: 'Asia/Tokyo', label: t('Tóquio') },
   { value: 'Australia/Sydney', label: 'Sydney' },
   { value: 'UTC', label: 'UTC' },
 ];
@@ -177,11 +178,11 @@ export function scheduleLabel(r: ScheduleFields, today: Date): string {
   const end = endOf(r);
   const endDay = shortDateLabel(end.date, today);
   const kind = kindOf(r);
-  if (kind === 'allDay') return end.date === r.dueDate ? `${start} · dia inteiro` : `${start} até ${endDay} · dia inteiro`;
-  if (kind === 'instant') return `${start} às ${r.dueTime}${zone(r.startZone)}`;
+  if (kind === 'allDay') return end.date === r.dueDate ? t('{0} · dia inteiro', start) : t('{0} até {1} · dia inteiro', start, endDay);
+  if (kind === 'instant') return t('{0} às {1}{2}', start, r.dueTime, zone(r.startZone));
   const otherZone = (r.endZone ?? null) !== (r.startZone ?? null);
-  if (end.date === r.dueDate && !otherZone) return `${start} · ${r.dueTime} às ${end.time}${zone(r.startZone)}`;
-  return `${start} ${r.dueTime}${zone(r.startZone)} até ${endDay} ${end.time}${zone(r.endZone)}`;
+  if (end.date === r.dueDate && !otherZone) return t('{0} · {1} às {2}{3}', start, r.dueTime, end.time, zone(r.startZone));
+  return t('{0} {1}{2} até {3} {4}{5}', start, r.dueTime, zone(r.startZone), endDay, end.time, zone(r.endZone));
 }
 
 export interface SeriesFields extends ScheduleFields {

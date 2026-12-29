@@ -6,10 +6,11 @@ import { readFamilyState, type FamilyState } from '../family/familyStore';
 import { syncFamily } from '../family/familySync';
 import { PeriodPicker, periodOf, usePeriodDraft } from '../ui/PeriodPicker';
 import { colors, memberColor } from '../ui/theme';
+import { t } from '../i18n';
 
 const LEVELS: Array<{ value: ViewLevel; label: string; help: string }> = [
-  { value: 'busy', label: 'Só Ocupado', help: 'Vê apenas os horários ocupados.' },
-  { value: 'details', label: 'Detalhes', help: 'Vê também título e local dos compromissos compartilhados com a família.' },
+  { value: 'busy', label: t('Só Ocupado'), help: t('Vê apenas os horários ocupados.') },
+  { value: 'details', label: t('Detalhes'), help: t('Vê também título e local dos compromissos compartilhados com a família.') },
 ];
 
 /** Who is outside the family and can see part of the agenda: invite, change the period or end it. */
@@ -50,14 +51,14 @@ export default function ViewersScreen() {
     try {
       await action();
     } catch (e) {
-      Alert.alert('Não foi possível concluir', familyProblem(e));
+      Alert.alert(t('Não foi possível concluir'), familyProblem(e));
     }
     await load();
     setBusy(false);
   };
 
   const people = family?.info?.members ?? [];
-  const nameOf = (uid: string) => (uid === family?.uid ? 'Você' : people.find((m) => m.uid === uid)?.displayName ?? 'Sem nome');
+  const nameOf = (uid: string) => (uid === family?.uid ? t('Você') : people.find((m) => m.uid === uid)?.displayName ?? t('Sem nome'));
   const waiting = members.filter((uid) => uid !== family?.uid && !people.find((m) => m.uid === uid)?.externalOk);
   const chosenPeriod = periodOf(period);
 
@@ -67,9 +68,9 @@ export default function ViewersScreen() {
     setMembers([]);
   });
   const end = (v: Viewer) =>
-    Alert.alert('Encerrar o acesso?', `${v.name ?? 'A pessoa'} deixa de ver a agenda.`, [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Encerrar', style: 'destructive', onPress: () => run(() => api.updateViewer(v.id, { end: true })) },
+    Alert.alert(t('Encerrar o acesso?'), t('{0} deixa de ver a agenda.', v.name ?? t('A pessoa')), [
+      { text: t('Cancelar'), style: 'cancel' },
+      { text: t('Encerrar'), style: 'destructive', onPress: () => run(() => api.updateViewer(v.id, { end: true })) },
     ]);
   const savePeriod = (v: Viewer) => {
     const next = periodOf(newPeriod);
@@ -97,22 +98,22 @@ export default function ViewersScreen() {
 
   return (
     <ScrollView style={styles.safe} contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
-      <Text style={styles.note}>Pessoas de fora da família que veem a agenda, só para leitura. Elas não ocupam vaga no plano.</Text>
+      <Text style={styles.note}>{t('Pessoas de fora da família que veem a agenda, só para leitura. Elas não ocupam vaga no plano.')}</Text>
       {problem ? <Text style={styles.warn}>{problem}</Text> : null}
       {busy || viewers === null ? <ActivityIndicator color={colors.primary} style={{ marginVertical: 8 }} /> : null}
 
       {invite ? (
         <View style={styles.card}>
-          <Text style={styles.title}>Convite pronto</Text>
+          <Text style={styles.title}>{t('Convite pronto')}</Text>
           <Text style={styles.code} selectable>{invite.code}</Text>
-          <Text style={styles.note}>{`Vale para uma pessoa, até ${expiryLabel(invite.expiresAt)}. Envie agora: o código não aparece de novo.`}</Text>
-          {button('Enviar convite', () => { Share.share({ message: viewerMessage(invite.code, invite.expiresAt) }).catch(() => undefined); })}
+          <Text style={styles.note}>{t('Vale para uma pessoa, até {0}. Envie agora: o código não aparece de novo.', expiryLabel(invite.expiresAt))}</Text>
+          {button(t('Enviar convite'), () => { Share.share({ message: viewerMessage(invite.code, invite.expiresAt) }).catch(() => undefined); })}
         </View>
       ) : null}
 
       <View style={styles.card}>
-        <Text style={styles.title}>Novo convite</Text>
-        <Text style={styles.label}>De quem a pessoa verá a agenda</Text>
+        <Text style={styles.title}>{t('Novo convite')}</Text>
+        <Text style={styles.label}>{t('De quem a pessoa verá a agenda')}</Text>
         <View style={styles.chips}>
           {people.map((m) =>
             chip(nameOf(m.uid), members.includes(m.uid), () =>
@@ -120,35 +121,35 @@ export default function ViewersScreen() {
           )}
         </View>
         {waiting.length ? (
-          <Text style={styles.warn}>{`${waiting.map(nameOf).join(', ')}: ainda falta autorizar, na tela Família do próprio celular. Até lá a agenda não aparece.`}</Text>
+          <Text style={styles.warn}>{t('{0}: ainda falta autorizar, na tela Família do próprio celular. Até lá a agenda não aparece.', waiting.map(nameOf).join(', '))}</Text>
         ) : null}
         {members.some((uid) => people.find((m) => m.uid === uid)?.availabilityAt == null) ? (
-          <Text style={styles.note}>Para quem não liga “Mostrar quando estou ocupado”, aparece só o que foi compartilhado com a família.</Text>
+          <Text style={styles.note}>{t('Para quem não liga “Mostrar quando estou ocupado”, aparece só o que foi compartilhado com a família.')}</Text>
         ) : null}
-        <Text style={styles.label}>O que aparece</Text>
+        <Text style={styles.label}>{t('O que aparece')}</Text>
         <View style={styles.chips}>{LEVELS.map((l) => chip(l.label, level === l.value, () => setLevel(l.value)))}</View>
         <Text style={styles.note}>{LEVELS.find((l) => l.value === level)!.help}</Text>
-        <Text style={styles.label}>Por quanto tempo</Text>
+        <Text style={styles.label}>{t('Por quanto tempo')}</Text>
         <PeriodPicker value={period} onChange={setPeriod} />
-        {chosenPeriod ? null : <Text style={styles.warn}>O período tem de terminar depois de começar, e no futuro.</Text>}
-        {button('Criar convite', create, !members.length || !chosenPeriod)}
+        {chosenPeriod ? null : <Text style={styles.warn}>{t('O período tem de terminar depois de começar, e no futuro.')}</Text>}
+        {button(t('Criar convite'), create, !members.length || !chosenPeriod)}
       </View>
 
       {viewers?.map((v) => (
         <View key={v.id} style={styles.card}>
-          <Text style={styles.title}>{v.status === 'active' ? v.name ?? 'Sem nome' : 'Convite em aberto'}</Text>
-          <Text style={styles.note}>{`Vê: ${v.members.map(nameOf).join(', ')} · ${v.level === 'details' ? 'Detalhes' : 'Só Ocupado'}`}</Text>
+          <Text style={styles.title}>{v.status === 'active' ? v.name ?? t('Sem nome') : t('Convite em aberto')}</Text>
+          <Text style={styles.note}>{t('Vê: {0} · {1}', v.members.map(nameOf).join(', '), v.level === 'details' ? t('Detalhes') : t('Só Ocupado'))}</Text>
           <Text style={styles.note}>{periodLabel(v.from, v.to)}</Text>
           {editing === v.id ? (
             <>
               <PeriodPicker value={newPeriod} onChange={setNewPeriod} />
-              {button('Salvar período', () => savePeriod(v), !periodOf(newPeriod))}
-              {link('Cancelar', () => setEditing(null))}
+              {button(t('Salvar período'), () => savePeriod(v), !periodOf(newPeriod))}
+              {link(t('Cancelar'), () => setEditing(null))}
             </>
           ) : (
             <View style={styles.actions}>
-              {link('Mudar período', () => setEditing(v.id))}
-              {link('Encerrar acesso', () => end(v))}
+              {link(t('Mudar período'), () => setEditing(v.id))}
+              {link(t('Encerrar acesso'), () => end(v))}
             </View>
           )}
         </View>

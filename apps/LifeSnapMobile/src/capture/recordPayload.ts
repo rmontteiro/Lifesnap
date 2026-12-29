@@ -1,4 +1,5 @@
 import type { RecordForAnalysis } from '../api';
+import { t } from '../i18n';
 
 /**
  * Pure helpers that turn what the phone captured into the payload for the server-side AI.
@@ -13,14 +14,14 @@ export const MAX_AUDIO_SECONDS = 5 * 60;
 export const MAX_PDF_PAGES = 10;
 
 const LIMIT_MESSAGES: Record<string, string> = {
-  'audio-too-long': 'O áudio pode ter até 5 minutos. Grave um recado mais curto.',
-  'pdf-too-long': 'O PDF pode ter até 10 páginas. Envie só as páginas importantes ou tire fotos delas.',
-  'unreadable-file': 'Não conseguimos abrir este arquivo. Se o PDF tiver senha, envie uma foto dele.',
-  'free-limit': 'Suas 5 leituras grátis deste mês acabaram. Elas voltam no dia 1º.',
-  'free-unavailable': 'As leituras grátis estão indisponíveis agora.',
-  'monthly-limit': 'As análises do seu plano neste mês acabaram. Compre análises avulsas ou mude de plano.',
-  'daily-limit': 'Você atingiu o limite de análises de hoje. Tente novamente amanhã.',
-  'family-full': 'A família tem mais pessoas do que o plano cobre. Adicione um membro ao plano.',
+  'audio-too-long': t('O áudio pode ter até 5 minutos. Grave um recado mais curto.'),
+  'pdf-too-long': t('O PDF pode ter até 10 páginas. Envie só as páginas importantes ou tire fotos delas.'),
+  'unreadable-file': t('Não conseguimos abrir este arquivo. Se o PDF tiver senha, envie uma foto dele.'),
+  'free-limit': t('Suas 5 leituras grátis deste mês acabaram. Elas voltam no dia 1º.'),
+  'free-unavailable': t('As leituras grátis estão indisponíveis agora.'),
+  'monthly-limit': t('As análises do seu plano neste mês acabaram. Compre análises avulsas ou mude de plano.'),
+  'daily-limit': t('Você atingiu o limite de análises de hoje. Tente novamente amanhã.'),
+  'family-full': t('A família tem mais pessoas do que o plano cobre. Adicione um membro ao plano.'),
 };
 
 /** Portuguese message for a refusal from the server, or null for other errors. */
@@ -62,18 +63,18 @@ export function fileRecord(args: {
   kind?: 'photo' | 'audio' | 'document';
 }): RecordForAnalysis {
   const mime = resolveMimeType(args.mimeType, args.fileName);
-  if (!mime) throw new CaptureError('Não reconhecemos o tipo deste arquivo. Use foto, PDF ou áudio.');
+  if (!mime) throw new CaptureError(t('Não reconhecemos o tipo deste arquivo. Use foto, PDF ou áudio.'));
   const kind = args.kind ?? kindForMime(mime);
-  if (!kind || kindForMime(mime) === null) throw new CaptureError('Tipo de arquivo não suportado. Use foto, PDF ou áudio.');
+  if (!kind || kindForMime(mime) === null) throw new CaptureError(t('Tipo de arquivo não suportado. Use foto, PDF ou áudio.'));
   const data = (args.base64 ?? '').replace(/\s+/g, '');
-  if (!data) throw new CaptureError('O arquivo está vazio.');
-  if (base64Bytes(data) > MAX_FILE_BYTES) throw new CaptureError('O arquivo passa de 7 MB. Tente uma foto menor ou um áudio mais curto.');
+  if (!data) throw new CaptureError(t('O arquivo está vazio.'));
+  if (base64Bytes(data) > MAX_FILE_BYTES) throw new CaptureError(t('O arquivo passa de 7 MB. Tente uma foto menor ou um áudio mais curto.'));
   return { kind, mimeType: mime, dataBase64: data };
 }
 
 export function textRecord(text: string): RecordForAnalysis {
   const trimmed = text.trim();
-  if (!trimmed) throw new CaptureError('Escreva alguma coisa antes de enviar.');
-  if (trimmed.length > MAX_TEXT_CHARS) throw new CaptureError(`O texto pode ter até ${MAX_TEXT_CHARS} caracteres.`);
+  if (!trimmed) throw new CaptureError(t('Escreva alguma coisa antes de enviar.'));
+  if (trimmed.length > MAX_TEXT_CHARS) throw new CaptureError(t('O texto pode ter até {0} caracteres.', MAX_TEXT_CHARS));
   return { kind: 'text', text: trimmed };
 }

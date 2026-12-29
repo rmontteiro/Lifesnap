@@ -1,6 +1,7 @@
 import React from 'react';
 import { Alert, Linking, Text, type StyleProp, type TextStyle } from 'react-native';
 import { colors } from './theme';
+import { t } from '../i18n';
 
 /** Web addresses, plus the meeting services people often write without "https://". */
 const LINK = /((?:https?:\/\/|www\.|meet\.google\.com\/|(?:[\w-]+\.)*zoom\.us\/|teams\.(?:microsoft|live)\.com\/)[^\s<>"]+)/i;
@@ -24,7 +25,7 @@ export function linkPieces(text: string): TextPiece[] {
 }
 
 const open = (url: string) => {
-  Linking.openURL(url).catch(() => Alert.alert('Não foi possível abrir o link', 'Copie o link e abra no navegador.'));
+  Linking.openURL(url).catch(() => Alert.alert(t('Não foi possível abrir o link'), t('Copie o link e abra no navegador.')));
 };
 
 export interface FormattedPiece extends TextPiece { bold?: boolean }

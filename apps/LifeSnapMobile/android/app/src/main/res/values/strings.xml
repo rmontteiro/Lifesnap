@@ -1,5 +1,7 @@
 <resources>
     <string name="app_name">LifeSnap</string>
-    <string name="widget_todaywidget_label">Hoje no LifeSnap</string>
-    <string name="widget_todaywidget_description">O que vence hoje e amanhã, com botão para registrar</string>
+    <string name="widget_todaywidget_label">Today on LifeSnap</string>
+    <string name="widget_todaywidget_description">What\'s due today and tomorrow, with a button to add</string>
+    <string name="share_too_large">The file is over 7 MB.</string>
+    <string name="share_unreadable">Couldn\'t read what was shared.</string>
 </resources>

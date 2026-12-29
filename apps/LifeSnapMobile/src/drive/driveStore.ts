@@ -34,6 +34,7 @@ import {
   listEntries,
   type DriveIndexEntry,
 } from './driveIndex';
+import { t } from '../i18n';
 
 const DRIVE_API = 'https://www.googleapis.com/drive/v3';
 const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3';
@@ -76,13 +77,13 @@ async function driveError(action: string, resp: Response): Promise<Error> {
   }
   const code = `(${action}: ${resp.status}${reason ? ` ${reason}` : ''})`;
   if (reason === 'accessNotConfigured' || reason === 'SERVICE_DISABLED') {
-    return new Error(`O Google Drive ainda não foi ativado para o LifeSnap. ${code}`);
+    return new Error(t('O Google Drive ainda não foi ativado para o LifeSnap. {0}', code));
   }
-  if (reason === 'storageQuotaExceeded') return new Error(`Seu Google Drive está sem espaço. ${code}`);
+  if (reason === 'storageQuotaExceeded') return new Error(t('Seu Google Drive está sem espaço. {0}', code));
   if (reason === 'insufficientPermissions') {
-    return new Error(`O LifeSnap está sem permissão para usar seu Google Drive. ${code}`);
+    return new Error(t('O LifeSnap está sem permissão para usar seu Google Drive. {0}', code));
   }
-  return new Error(`O Google Drive recusou o pedido. ${code}`);
+  return new Error(t('O Google Drive recusou o pedido. {0}', code));
 }
 
 async function driveFetch(url: string, init: RequestInit = {}, retry = true): Promise<Response> {
@@ -97,13 +98,13 @@ async function driveFetch(url: string, init: RequestInit = {}, retry = true): Pr
       },
     });
   } catch {
-    throw new Error('Sem conexão com o Google Drive. Verifique a internet e tente de novo.');
+    throw new Error(t('Sem conexão com o Google Drive. Verifique a internet e tente de novo.'));
   }
   if (resp.status === 401) {
     // Expired token: drop it and try once more with a fresh one.
     await invalidateDriveToken(token);
     if (retry) return driveFetch(url, init, false);
-    throw new Error('A sessão do Google expirou. Entre novamente para fazer o backup.');
+    throw new Error(t('A sessão do Google expirou. Entre novamente para fazer o backup.'));
   }
   return resp;
 }
@@ -248,7 +249,7 @@ export const driveStore = {
           body: payload,
         },
       );
-      if (!resp.ok) throw await driveError('atualização', resp);
+      if (!resp.ok) throw await driveError(t('atualização'), resp);
       fileId = existing.fileId;
     } else {
       const resp = await driveFetch(
@@ -319,7 +320,7 @@ export const driveStore = {
       method: 'DELETE',
     });
     if (!resp.ok && resp.status !== 404) {
-      throw await driveError('exclusão', resp);
+      throw await driveError(t('exclusão'), resp);
     }
     await deleteEntry(key);
     return true;

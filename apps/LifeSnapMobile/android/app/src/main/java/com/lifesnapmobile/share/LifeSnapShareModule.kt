@@ -17,6 +17,7 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.uimanager.ViewManager
+import com.lifesnapmobile.R
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 
@@ -48,9 +49,9 @@ class LifeSnapShareModule(private val context: ReactApplicationContext) : ReactC
       try {
         promise.resolve(read(context, intent))
       } catch (e: TooLarge) {
-        promise.reject("too-large", "O arquivo passa de 7 MB.")
+        promise.reject("too-large", context.getString(R.string.share_too_large))
       } catch (e: Exception) {
-        promise.reject("unreadable", "Não foi possível ler o que foi compartilhado.")
+        promise.reject("unreadable", context.getString(R.string.share_unreadable))
       }
     }.start()
   }

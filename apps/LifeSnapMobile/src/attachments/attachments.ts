@@ -3,6 +3,7 @@ import { DocumentDirectoryPath, copyFile, exists, mkdir, readDir, readFile, unli
 import { errorCodes, isErrorWithCode, keepLocalCopy, pick, types } from '@react-native-documents/picker';
 import { launchImageLibrary } from 'react-native-image-picker';
 import { listLocalRecords, updateRecord, type Attachment, type LocalRecord } from '../records/localRecords';
+import { t } from '../i18n';
 
 /**
  * Photos and files attached to a record. They stay on the phone, in the app's own folder, named
@@ -23,7 +24,7 @@ interface Source { uri: string; name: string; mime: string; size: number }
 
 async function choosePhoto(): Promise<Source | null> {
   const result = await launchImageLibrary({ mediaType: 'photo', selectionLimit: 1 });
-  if (result.errorCode) throw new AttachmentError(result.errorMessage ?? 'Não foi possível abrir as fotos.');
+  if (result.errorCode) throw new AttachmentError(result.errorMessage ?? t('Não foi possível abrir as fotos.'));
   const asset = result.assets?.[0];
   if (result.didCancel || !asset?.uri) return null;
   return { uri: asset.uri, name: asset.fileName ?? 'foto.jpg', mime: asset.type ?? 'image/jpeg', size: asset.fileSize ?? 0 };
@@ -33,10 +34,10 @@ async function chooseFile(): Promise<Source | null> {
   try {
     const [picked] = await pick({ type: [types.allFiles], allowMultiSelection: false });
     if (!picked) return null;
-    if ((picked.size ?? 0) > MAX_ATTACHMENT_BYTES) throw new AttachmentError('O arquivo passa de 10 MB.');
+    if ((picked.size ?? 0) > MAX_ATTACHMENT_BYTES) throw new AttachmentError(t('O arquivo passa de 10 MB.'));
     const name = picked.name ?? 'arquivo';
     const [copy] = await keepLocalCopy({ files: [{ uri: picked.uri, fileName: name }], destination: 'cachesDirectory' });
-    if (copy.status !== 'success') throw new AttachmentError('Não foi possível ler o arquivo escolhido.');
+    if (copy.status !== 'success') throw new AttachmentError(t('Não foi possível ler o arquivo escolhido.'));
     return { uri: copy.localUri, name, mime: picked.type ?? 'application/octet-stream', size: picked.size ?? 0 };
   } catch (error) {
     if (isErrorWithCode(error) && error.code === errorCodes.OPERATION_CANCELED) return null;
@@ -46,10 +47,10 @@ async function chooseFile(): Promise<Source | null> {
 
 /** Lets the person choose a photo or a file and keeps a copy with the record. Null = cancelled. */
 export async function addAttachment(record: LocalRecord, from: 'photo' | 'file'): Promise<LocalRecord | null> {
-  if ((record.attachments?.length ?? 0) >= MAX_ATTACHMENTS) throw new AttachmentError(`Até ${MAX_ATTACHMENTS} anexos por registro.`);
+  if ((record.attachments?.length ?? 0) >= MAX_ATTACHMENTS) throw new AttachmentError(t('Até {0} anexos por registro.', MAX_ATTACHMENTS));
   const source = await (from === 'photo' ? choosePhoto() : chooseFile());
   if (!source) return null;
-  if (source.size > MAX_ATTACHMENT_BYTES) throw new AttachmentError('O arquivo passa de 10 MB.');
+  if (source.size > MAX_ATTACHMENT_BYTES) throw new AttachmentError(t('O arquivo passa de 10 MB.'));
   const attachment: Attachment = { id: newId(), name: source.name.slice(0, 120), mime: source.mime, size: source.size };
   await mkdir(folder());
   await copyFile(localPath(source.uri), attachmentPath(attachment.id));
@@ -63,11 +64,11 @@ export function removeAttachment(recordId: string, attachmentId: string): Promis
 
 /** Opens the file in the app of the phone that knows its type. */
 export async function openAttachment(a: Attachment): Promise<void> {
-  if (!(await exists(attachmentPath(a.id)))) throw new AttachmentError('O arquivo não está neste celular. Restaure o backup do Drive.');
+  if (!(await exists(attachmentPath(a.id)))) throw new AttachmentError(t('O arquivo não está neste celular. Restaure o backup do Drive.'));
   try {
     await NativeModules.FileOpener.open(attachmentPath(a.id), a.mime, a.name);
   } catch {
-    throw new AttachmentError('Nenhum aplicativo deste celular abre este tipo de arquivo.');
+    throw new AttachmentError(t('Nenhum aplicativo deste celular abre este tipo de arquivo.'));
   }
 }
 

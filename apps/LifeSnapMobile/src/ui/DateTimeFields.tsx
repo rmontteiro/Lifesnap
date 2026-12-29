@@ -4,6 +4,7 @@ import { addMonths, fieldDateLabel, fromDateIso, isDateIso, isTime, monthTitle, 
 import { MonthGrid } from './MonthGrid';
 import { Sheet } from './Sheet';
 import { colors } from './theme';
+import { t } from '../i18n';
 
 /** Tappable date: opens shortcuts (Hoje, Amanhã…) and a month calendar. No typing of AAAA-MM-DD. */
 export function DateField(props: { value: string | null; onChange: (iso: string) => void; highlight?: boolean; today?: Date; label?: string }) {
@@ -23,14 +24,14 @@ export function DateField(props: { value: string | null; onChange: (iso: string)
           setOpen(true);
         }}
         accessibilityRole="button"
-        accessibilityLabel={`${props.label ?? 'Data'}: ${props.value ? shortDateLabel(props.value, today) : 'escolher'}`}
+        accessibilityLabel={`${props.label ?? t('Data')}: ${props.value ? shortDateLabel(props.value, today) : t('escolher')}`}
       >
         <Text style={styles.icon}>📅</Text>
         <Text style={[styles.value, !props.value && styles.placeholder]}>
-          {props.value ? fieldDateLabel(props.value, today) : 'Escolher data'}
+          {props.value ? fieldDateLabel(props.value, today) : t('Escolher data')}
         </Text>
       </Pressable>
-      <Sheet visible={open} title="Escolher data" onClose={() => setOpen(false)}>
+      <Sheet visible={open} title={t('Escolher data')} onClose={() => setOpen(false)}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 12 }}>
           {quickDates(today).map(q => (
             <Pressable key={q.label} style={styles.chip} onPress={() => pick(q.date)} accessibilityRole="button">
@@ -39,11 +40,11 @@ export function DateField(props: { value: string | null; onChange: (iso: string)
           ))}
         </ScrollView>
         <View style={styles.monthNav}>
-          <Pressable onPress={() => setCursor(addMonths(cursor, -1))} accessibilityLabel="Mês anterior" style={styles.navBtn}>
+          <Pressable onPress={() => setCursor(addMonths(cursor, -1))} accessibilityLabel={t('Mês anterior')} style={styles.navBtn}>
             <Text style={styles.navText}>‹</Text>
           </Pressable>
           <Text style={styles.monthTitle}>{monthTitle(cursor)}</Text>
-          <Pressable onPress={() => setCursor(addMonths(cursor, 1))} accessibilityLabel="Próximo mês" style={styles.navBtn}>
+          <Pressable onPress={() => setCursor(addMonths(cursor, 1))} accessibilityLabel={t('Próximo mês')} style={styles.navBtn}>
             <Text style={styles.navText}>›</Text>
           </Pressable>
         </View>
@@ -79,12 +80,12 @@ export function TimeField(props: {
         style={[styles.field, props.highlight && styles.highlight]}
         onPress={() => setOpen(true)}
         accessibilityRole="button"
-        accessibilityLabel={`${props.label ?? 'Hora'}: ${current ?? 'dia inteiro'}`}
+        accessibilityLabel={`${props.label ?? t('Hora')}: ${current ?? t('dia inteiro')}`}
       >
         <Text style={styles.icon}>🕒</Text>
-        <Text style={styles.value}>{current ?? 'Dia inteiro'}</Text>
+        <Text style={styles.value}>{current ?? t('Dia inteiro')}</Text>
       </Pressable>
-      <Sheet visible={open} title={hour ? `Minutos (${hour}h)` : 'Escolher hora'} onClose={close}>
+      <Sheet visible={open} title={hour ? t('Minutos ({0}h)', hour) : t('Escolher hora')} onClose={close}>
         {hour === null ? (
           <>
             {props.timeOnly ? null : (
@@ -96,7 +97,7 @@ export function TimeField(props: {
               }}
               accessibilityRole="button"
             >
-              <Text style={styles.chipText}>Dia inteiro (sem hora)</Text>
+              <Text style={styles.chipText}>{t('Dia inteiro (sem hora)')}</Text>
             </Pressable>
             )}
             <View style={styles.grid}>
@@ -106,7 +107,7 @@ export function TimeField(props: {
                   style={[styles.hour, current?.startsWith(h) && styles.chipActive]}
                   onPress={() => setHour(h)}
                   accessibilityRole="button"
-                  accessibilityLabel={`${h} horas`}
+                  accessibilityLabel={t('{0} horas', h)}
                 >
                   <Text style={styles.chipText}>{h}h</Text>
                 </Pressable>

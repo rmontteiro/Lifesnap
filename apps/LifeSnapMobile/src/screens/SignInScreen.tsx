@@ -8,6 +8,7 @@ import { colors } from '../ui/theme';
 import { markWelcomed } from '../welcome';
 import { openPrivacyPolicy } from '../privacy/links';
 import { GoogleSignInError, signInWithGoogle } from '../auth/googleAccount';
+import { t } from '../i18n';
 
 /** The Google account, for who wants to subscribe, share with the family or back up. */
 export default function SignInScreen({ navigation }: any) {
@@ -31,7 +32,7 @@ export default function SignInScreen({ navigation }: any) {
       await done();
     } catch (e: any) {
       if (!(e instanceof GoogleSignInError && e.reason === 'cancelled')) {
-        setMessage(e instanceof GoogleSignInError ? e.message : 'Não foi possível entrar com o Google. Tente novamente.');
+        setMessage(e instanceof GoogleSignInError ? e.message : t('Não foi possível entrar com o Google. Tente novamente.'));
       }
     } finally {
       setBusy(false);
@@ -51,10 +52,9 @@ export default function SignInScreen({ navigation }: any) {
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.body}>
-        <Text style={styles.title}>Entrar no LifeSnap</Text>
+        <Text style={styles.title}>{t('Entrar no LifeSnap')}</Text>
         <Text style={styles.text}>
-          Com a conta Google você assina um plano, divide a agenda com a família e guarda uma cópia dos registros no seu
-          Google Drive. Os registros que já estão no celular continuam aqui.
+          {t('Com a conta Google você assina um plano, divide a agenda com a família e guarda uma cópia dos registros no seu Google Drive. Os registros que já estão no celular continuam aqui.')}
         </Text>
         <Pressable
           style={[styles.button, busy && styles.disabled]}
@@ -62,18 +62,18 @@ export default function SignInScreen({ navigation }: any) {
           disabled={busy}
           accessibilityRole="button"
         >
-          {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.buttonText}>Entrar com o Google</Text>}
+          {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.buttonText}>{t('Entrar com o Google')}</Text>}
         </Pressable>
         {message ? <Text style={styles.error}>{message}</Text> : null}
         <Text style={styles.small}>
-          Seus documentos ficam no seu celular. Só o pedido de análise da IA passa pelo nosso servidor.
+          {t('Seus documentos ficam no seu celular. Só o pedido de análise da IA passa pelo nosso servidor.')}
         </Text>
         <Pressable onPress={openPrivacyPolicy} accessibilityRole="link">
-          <Text style={styles.link}>Política de privacidade</Text>
+          <Text style={styles.link}>{t('Política de privacidade')}</Text>
         </Pressable>
         {usingEmulators() ? (
           <Pressable onPress={onEmulator} disabled={busy} accessibilityRole="button">
-            <Text style={styles.link}>Entrar sem conta (só no emulador)</Text>
+            <Text style={styles.link}>{t('Entrar sem conta (só no emulador)')}</Text>
           </Pressable>
         ) : null}
       </View>

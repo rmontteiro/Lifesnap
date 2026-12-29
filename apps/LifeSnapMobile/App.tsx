@@ -25,6 +25,7 @@ import { rescheduleReminders } from './src/reminders/reminders';
 import { setRecordOpener } from './src/reminders/openFromReminder';
 import { refreshWidget } from './src/widget/widgetTask';
 import { markUsage } from './src/usage/usage';
+import { t } from './src/i18n';
 
 const Stack = createNativeStackNavigator();
 const navigationRef = createNavigationContainerRef<any>();
@@ -59,10 +60,10 @@ async function openShared() {
       navigationRef.dispatch(StackActions.push('Review', params));
     }
     if (shared.others > 0) {
-      Alert.alert('Um de cada vez', 'O LifeSnap lê um arquivo por vez. Só o primeiro foi aberto; compartilhe os outros em seguida.');
+      Alert.alert(t('Um de cada vez'), t('O LifeSnap lê um arquivo por vez. Só o primeiro foi aberto; compartilhe os outros em seguida.'));
     }
   } catch (e: any) {
-    Alert.alert('Não foi possível abrir', e?.message ?? 'Tente compartilhar de novo.');
+    Alert.alert(t('Não foi possível abrir'), e?.message ?? t('Tente compartilhar de novo.'));
   }
 }
 
@@ -110,9 +111,9 @@ export default function App() {
       <View style={{ flex: 1, backgroundColor: colors.background, justifyContent: 'center', padding: 28 }}>
         <Text style={{ color: colors.text, fontSize: 22, fontWeight: '700' }}>LifeSnap</Text>
         <Text style={{ color: colors.textSoft, fontSize: 15, lineHeight: 22, marginTop: 16 }}>
-          Esta versão de teste ainda não está ligada ao servidor do LifeSnap. Instale a próxima versão de teste.
+          {t('Esta versão de teste ainda não está ligada ao servidor do LifeSnap. Instale a próxima versão de teste.')}
         </Text>
-        <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 16 }}>Código: {error}</Text>
+        <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 16 }}>{t('Código: {0}', error)}</Text>
       </View>
     );
   }
@@ -145,18 +146,18 @@ export default function App() {
         }}
       >
         <Stack.Screen name="Welcome" component={WelcomeScreen} options={{ headerShown: false }} />
-        <Stack.Screen name="Example" component={ExampleScreen} options={{ title: 'Exemplo' }} />
+        <Stack.Screen name="Example" component={ExampleScreen} options={{ title: t('Exemplo') }} />
         <Stack.Screen name="SignIn" component={SignInScreen} options={{ title: '' }} />
         <Stack.Screen name="Main" component={MainScreen} options={{ headerShown: false }} />
-        <Stack.Screen name="Capture" component={CaptureScreen} options={{ title: 'Novo registro' }} />
+        <Stack.Screen name="Capture" component={CaptureScreen} options={{ title: t('Novo registro') }} />
         <Stack.Screen name="Review" component={ReviewScreen} options={{ title: '' }} />
         <Stack.Screen name="Detail" component={DetailScreen} options={{ title: '' }} />
-        <Stack.Screen name="Note" component={NoteScreen} options={{ title: 'Observação' }} />
-        <Stack.Screen name="Backup" component={BackupScreen} options={{ title: 'Google Drive' }} />
-        <Stack.Screen name="Subscription" component={SubscriptionScreen} options={{ title: 'Assinatura' }} />
-        <Stack.Screen name="Privacy" component={PrivacyScreen} options={{ title: 'Privacidade' }} />
-        <Stack.Screen name="Viewers" component={ViewersScreen} options={{ title: 'Visualizadores externos' }} />
-        <Stack.Screen name="Viewing" component={ViewingScreen} options={{ title: 'Agendas que acompanho' }} />
+        <Stack.Screen name="Note" component={NoteScreen} options={{ title: t('Observação') }} />
+        <Stack.Screen name={t('Backup')} component={BackupScreen} options={{ title: 'Google Drive' }} />
+        <Stack.Screen name="Subscription" component={SubscriptionScreen} options={{ title: t('Assinatura') }} />
+        <Stack.Screen name="Privacy" component={PrivacyScreen} options={{ title: t('Privacidade') }} />
+        <Stack.Screen name="Viewers" component={ViewersScreen} options={{ title: t('Visualizadores externos') }} />
+        <Stack.Screen name="Viewing" component={ViewingScreen} options={{ title: t('Agendas que acompanho') }} />
       </Stack.Navigator>
     </NavigationContainer>
   );

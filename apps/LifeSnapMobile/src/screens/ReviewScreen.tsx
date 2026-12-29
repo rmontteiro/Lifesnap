@@ -31,32 +31,33 @@ import { markUsage } from '../usage/usage';
 import { ScheduleEditor, type Doubtful } from '../ui/ScheduleFields';
 import { EVENT_COLORS, categoryColor, colors, memberColor } from '../ui/theme';
 import { listAllRecords } from '../family/familyStore';
+import { t } from '../i18n';
 
 const CATEGORIES: { value: Category; label: string }[] = [
-  { value: 'bill', label: 'Conta' },
-  { value: 'prescription', label: 'Receita' },
-  { value: 'school', label: 'Escola' },
-  { value: 'other', label: 'Outro' },
+  { value: 'bill', label: t('Conta') },
+  { value: 'prescription', label: t('Receita') },
+  { value: 'school', label: t('Escola') },
+  { value: 'other', label: t('Outro') },
 ];
 
 const FIELD_LABELS: Record<string, string> = {
-  category: 'Categoria',
-  title: 'Título',
-  dueDate: 'Data',
-  dueTime: 'Hora',
-  repeat: 'Repetição',
-  'end.date': 'Data do fim',
-  'end.time': 'Hora do fim',
-  amountMinor: 'Valor',
-  currency: 'Moeda',
-  assigneeHint: 'Pessoa sugerida',
-  action: 'O que fazer',
-  additionalInfo: 'Informações complementares',
-  'location.address': 'Endereço ou nome do lugar',
-  'location.neighborhood': 'Bairro',
-  'location.city': 'Cidade',
-  'location.state': 'Estado ou província',
-  'location.country': 'País',
+  category: t('Categoria'),
+  title: t('Título'),
+  dueDate: t('Data'),
+  dueTime: t('Hora'),
+  repeat: t('Repetição'),
+  'end.date': t('Data do fim'),
+  'end.time': t('Hora do fim'),
+  amountMinor: t('Valor'),
+  currency: t('Moeda'),
+  assigneeHint: t('Pessoa sugerida'),
+  action: t('O que fazer'),
+  additionalInfo: t('Informações complementares'),
+  'location.address': t('Endereço ou nome do lugar'),
+  'location.neighborhood': t('Bairro'),
+  'location.city': t('Cidade'),
+  'location.state': t('Estado ou província'),
+  'location.country': t('País'),
 };
 
 /** Shown after tapping "Bairro, cidade, estado e país"; the address (or name of the place) is always visible. */
@@ -183,7 +184,7 @@ export default function ReviewScreen({ route, navigation }: any) {
       await giveAiConsent(currentUid());
       setAiChoice('ai');
     } catch (e: any) {
-      Alert.alert('Não foi possível continuar', e?.message ?? 'Tente novamente.');
+      Alert.alert(t('Não foi possível continuar'), e?.message ?? t('Tente novamente.'));
     }
   };
 
@@ -281,9 +282,9 @@ export default function ReviewScreen({ route, navigation }: any) {
       retryAi();
       return;
     }
-    Alert.alert('Ler com a IA de novo?', 'O que você preencheu aqui será trocado pela leitura da IA.', [
-      { text: 'Continuar aqui', style: 'cancel' },
-      { text: 'Ler com a IA', onPress: retryAi },
+    Alert.alert(t('Ler com a IA de novo?'), t('O que você preencheu aqui será trocado pela leitura da IA.'), [
+      { text: t('Continuar aqui'), style: 'cancel' },
+      { text: t('Ler com a IA'), onPress: retryAi },
     ]);
   };
 
@@ -454,15 +455,15 @@ export default function ReviewScreen({ route, navigation }: any) {
   const wrongEnd = missingRequired ? null : endProblem(schedule);
   const confirmable = !!extraction && canConfirm(extraction, uncertainFields) && uncertainFields.length === 0 && !wrongEnd && !untitled && !wrongCode;
   const saveHint = missingRequired
-    ? 'Preencha título e data para salvar.'
+    ? t('Preencha título e data para salvar.')
     : wrongEnd
       ? wrongEnd
     : uncertainFields.length > 0
-      ? `Confira os campos em amarelo: ${uncertainFields.map((f) => FIELD_LABELS[f] ?? f).join(', ')}.`
+      ? t('Confira os campos em amarelo: {0}.', uncertainFields.map((f) => FIELD_LABELS[f] ?? f).join(', '))
       : untitled
-        ? 'Dê um nome a cada data marcada ou desmarque-a.'
+        ? t('Dê um nome a cada data marcada ou desmarque-a.')
         : wrongCode
-          ? 'O código de barras não confere. Corrija ou apague.'
+          ? t('O código de barras não confere. Corrija ou apague.')
           : null;
 
   /** End as it is stored: nothing for an instant or a single whole day. */
@@ -484,14 +485,14 @@ export default function ReviewScreen({ route, navigation }: any) {
     const clashes = seriesConflicts(item, others);
     if (clashes.length === 0) return true;
     const list = clashes.slice(0, 3).map((c) => `• ${c.title}: ${scheduleLabel(c, new Date())}`).join('\n');
-    const more = clashes.length > 3 ? `\ne mais ${clashes.length - 3}` : '';
+    const more = clashes.length > 3 ? t('\ne mais {0}', clashes.length - 3) : '';
     return new Promise<boolean>((resolve) =>
       Alert.alert(
-        'Conflito de horário',
-        `Neste horário já existe:\n${list}${more}`,
+        t('Conflito de horário'),
+        t('Neste horário já existe:\n{0}{1}', list, more),
         [
-          { text: 'Voltar', style: 'cancel', onPress: () => resolve(false) },
-          { text: 'Salvar assim mesmo', onPress: () => resolve(true) },
+          { text: t('Voltar'), style: 'cancel', onPress: () => resolve(false) },
+          { text: t('Salvar assim mesmo'), onPress: () => resolve(true) },
         ],
         { cancelable: true, onDismiss: () => resolve(false) },
       ),
@@ -511,7 +512,7 @@ export default function ReviewScreen({ route, navigation }: any) {
         setLink(url);
       }
     } catch (e: any) {
-      Alert.alert('Não foi possível criar a sala', e?.message ?? 'Tente novamente.');
+      Alert.alert(t('Não foi possível criar a sala'), e?.message ?? t('Tente novamente.'));
     } finally {
       setCreatingRoom(false);
     }
@@ -618,11 +619,11 @@ export default function ReviewScreen({ route, navigation }: any) {
       markUsage('save');
       setSavedFlash(
         kept.length > 0
-          ? `${kept.length + 1} datas salvas`
-          : `${editId ? 'Alterado' : 'Salvo'} · ${shortDateLabel(date, new Date())}${dueTime ? ` às ${dueTime}` : ''}`,
+          ? t('{0} datas salvas', kept.length + 1)
+          : `${editId ? t('Alterado') : t('Salvo')} · ${shortDateLabel(date, new Date())}${dueTime ? t(' às {0}', dueTime) : ''}`,
       );
     } catch (e: any) {
-      Alert.alert('Não foi possível salvar', e?.message ?? 'Tente novamente.');
+      Alert.alert(t('Não foi possível salvar'), e?.message ?? t('Tente novamente.'));
     } finally {
       setSaving(false);
     }
@@ -644,15 +645,15 @@ export default function ReviewScreen({ route, navigation }: any) {
         <ActivityIndicator style={{ marginTop: 16 }} color={colors.primary} />
         {reading ? (
           <>
-            <Text style={styles.loadingText}>A IA está lendo o registro…</Text>
-            <Text style={styles.loadingText}>Nada é salvo antes de você conferir.</Text>
+            <Text style={styles.loadingText}>{t('A IA está lendo o registro…')}</Text>
+            <Text style={styles.loadingText}>{t('Nada é salvo antes de você conferir.')}</Text>
           </>
         ) : null}
       </SafeAreaView>
     );
   }
 
-  const heading = editId ? 'Editar registro' : manual || aiChoice === 'manual' || aiNote ? 'Novo registro' : 'Confira o que a IA leu';
+  const heading = editId ? t('Editar registro') : manual || aiChoice === 'manual' || aiNote ? t('Novo registro') : t('Confira o que a IA leu');
 
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
@@ -665,75 +666,75 @@ export default function ReviewScreen({ route, navigation }: any) {
             <Text style={styles.bannerText}>{aiNote.message}</Text>
             {aiNote.signIn ? (
               <Pressable accessibilityRole="button" style={styles.bannerAction} onPress={openSignIn}>
-                <Text style={styles.bannerLink}>Entrar com o Google</Text>
+                <Text style={styles.bannerLink}>{t('Entrar com o Google')}</Text>
               </Pressable>
             ) : null}
             {aiNote.seePlans ? (
               <Pressable accessibilityRole="button" style={styles.bannerAction} onPress={openPlans}>
-                <Text style={styles.bannerLink}>Ver planos ou usar código</Text>
+                <Text style={styles.bannerLink}>{t('Ver planos ou usar código')}</Text>
               </Pressable>
             ) : null}
             {aiNote.canRetry ? (
               <Pressable accessibilityRole="button" style={styles.bannerAction} onPress={onRetryAi}>
-                <Text style={styles.bannerLink}>Tentar de novo com a IA</Text>
+                <Text style={styles.bannerLink}>{t('Tentar de novo com a IA')}</Text>
               </Pressable>
             ) : null}
           </View>
         ) : uncertainFields.length > 0 ? (
-          <Text style={styles.note}>A IA ficou em dúvida nos campos em amarelo. Corrija ou toque em “Está certo”.</Text>
+          <Text style={styles.note}>{t('A IA ficou em dúvida nos campos em amarelo. Corrija ou toque em “Está certo”.')}</Text>
         ) : null}
 
         <TextInput
           style={[styles.titleInput, doubt('title') && styles.doubt]}
           value={extraction.title.value ?? ''}
           onChangeText={(v) => setField('title', v)}
-          placeholder="Adicionar título"
+          placeholder={t('Adicionar título')}
           placeholderTextColor={colors.placeholder}
-          accessibilityLabel="Título"
+          accessibilityLabel={t('Título')}
           autoFocus={manual}
         />
         {doubt('title') ? <CheckButton onPress={() => checkField('title')} /> : null}
 
         <ScheduleEditor value={schedule} onChange={setSchedule} doubt={scheduleDoubt} />
         {series && scope === 'one' ? (
-          <Text style={[styles.note, { marginTop: 8 }]}>A mudança vale só para esta data.</Text>
+          <Text style={[styles.note, { marginTop: 8 }]}>{t('A mudança vale só para esta data.')}</Text>
         ) : (
           <RepeatField date={schedule.dueDate} value={repeat} onChange={setRepeat} highlight={uncertainFields.includes('repeat')} />
         )}
         {uncertainFields.includes('repeat') ? <CheckButton onPress={() => setRepeat(repeat)} /> : null}
         {(['dueDate', 'dueTime', 'endDate', 'endTime'] as const).some(scheduleDoubt) ? <CheckButton onPress={checkSchedule} /> : null}
         <Pressable style={styles.findBtn} onPress={() => setFinding(true)} accessibilityRole="button">
-          <Text style={styles.moreText}>Encontrar um horário</Text>
+          <Text style={styles.moreText}>{t('Encontrar um horário')}</Text>
         </Pressable>
 
         {others.length > 0 ? (
           <View>
-            <Text style={styles.label}>Outras datas neste papel</Text>
+            <Text style={styles.label}>{t('Outras datas neste papel')}</Text>
             {others.map((d, i) => (
               <View key={i} style={[styles.otherCard, d.uncertainty === 'high' && d.keep && styles.doubtBox]}>
                 <View style={styles.otherHead}>
-                  <Switch value={d.keep} onValueChange={(keep) => setOther(i, { keep })} accessibilityLabel={`Salvar ${d.title}`} />
+                  <Switch value={d.keep} onValueChange={(keep) => setOther(i, { keep })} accessibilityLabel={t('Salvar {0}', d.title)} />
                   <TextInput
                     style={[styles.otherTitle, !d.keep && styles.otherOff]}
                     value={d.title}
                     onChangeText={(title) => setOther(i, { title })}
                     editable={d.keep}
                     multiline
-                    accessibilityLabel={`Nome da data ${i + 2}`}
+                    accessibilityLabel={t('Nome da data {0}', i + 2)}
                   />
                 </View>
                 {d.keep ? (
                   <View style={styles.otherWhen}>
                     <View style={{ flex: 3 }}>
-                      <DateField label={`Data ${i + 2}`} value={d.dueDate} onChange={(dueDate) => setOther(i, { dueDate, uncertainty: 'low' })} />
+                      <DateField label={t('Data {0}', i + 2)} value={d.dueDate} onChange={(dueDate) => setOther(i, { dueDate, uncertainty: 'low' })} />
                     </View>
                     <View style={{ flex: 2 }}>
-                      <TimeField label={`Hora da data ${i + 2}`} value={d.dueTime} onChange={(dueTime) => setOther(i, { dueTime, uncertainty: 'low' })} />
+                      <TimeField label={t('Hora da data {0}', i + 2)} value={d.dueTime} onChange={(dueTime) => setOther(i, { dueTime, uncertainty: 'low' })} />
                     </View>
                   </View>
                 ) : null}
                 {d.amountMinor !== null ? <Text style={styles.note}>{formatAmount(d.amountMinor, 'BRL')}</Text> : null}
-                {d.uncertainty === 'high' && d.keep ? <Text style={styles.note}>A IA ficou em dúvida: compare com o papel.</Text> : null}
+                {d.uncertainty === 'high' && d.keep ? <Text style={styles.note}>{t('A IA ficou em dúvida: compare com o papel.')}</Text> : null}
               </View>
             ))}
           </View>
@@ -741,7 +742,7 @@ export default function ReviewScreen({ route, navigation }: any) {
 
         {showBarcode ? (
           <View>
-            <Text style={styles.label}>Código de barras do boleto (opcional)</Text>
+            <Text style={styles.label}>{t('Código de barras do boleto (opcional)')}</Text>
             <TextInput
               style={[styles.input, wrongCode && styles.doubt]}
               value={validBarcode(barcode) ? formatBarcode(barcode) : barcode}
@@ -749,16 +750,16 @@ export default function ReviewScreen({ route, navigation }: any) {
                 setEdited(true);
                 setBarcode(text);
               }}
-              placeholder="47 ou 48 números"
+              placeholder={t('47 ou 48 números')}
               placeholderTextColor={colors.placeholder}
               keyboardType="numbers-and-punctuation"
               multiline
-              accessibilityLabel="Código de barras do boleto"
+              accessibilityLabel={t('Código de barras do boleto')}
             />
-            {validBarcode(barcode) ? <Text style={styles.note}>{`Dígitos conferidos. ${CHECK_PAYEE}`}</Text> : null}
-            {wrongCode ? <Text style={styles.note}>Os dígitos não conferem. Compare com o boleto.</Text> : null}
+            {validBarcode(barcode) ? <Text style={styles.note}>{t('Dígitos conferidos. {0}', CHECK_PAYEE)}</Text> : null}
+            {wrongCode ? <Text style={styles.note}>{t('Os dígitos não conferem. Compare com o boleto.')}</Text> : null}
             {codeAmount !== null && codeAmount !== extraction.amountMinor.value ? (
-              <Text style={[styles.note, { color: colors.doubtText }]}>{`O valor dentro do código é ${formatAmount(codeAmount, 'BRL')}. Confira o valor.`}</Text>
+              <Text style={[styles.note, { color: colors.doubtText }]}>{t('O valor dentro do código é {0}. Confira o valor.', formatAmount(codeAmount, 'BRL'))}</Text>
             ) : null}
           </View>
         ) : null}
@@ -767,22 +768,22 @@ export default function ReviewScreen({ route, navigation }: any) {
           <FindTime family={family?.info ? family : null} excludeId={existing?.id} onUse={onPicked} onClose={() => setFinding(false)} />
         ) : null}
 
-        <Text style={styles.label}>Local (opcional)</Text>
-        {locationInput('address', 'Endereço ou nome do lugar')}
+        <Text style={styles.label}>{t('Local (opcional)')}</Text>
+        {locationInput('address', t('Endereço ou nome do lugar'))}
         {showArea ? (
           <View style={styles.area}>{AREA_PARTS.map((part) => locationInput(part, FIELD_LABELS[`location.${part}`]))}</View>
         ) : (
           <Pressable style={styles.areaBtn} onPress={() => setShowArea(true)} accessibilityRole="button">
-            <Text style={styles.moreText}>+ Bairro, cidade, estado e país</Text>
+            <Text style={styles.moreText}>{t('+ Bairro, cidade, estado e país')}</Text>
           </Pressable>
         )}
         {doubtfulParts.length > 0 ? <CheckButton onPress={checkLocation} /> : null}
 
         {fromFamily ? (
-          <Text style={[styles.note, styles.familyNote]}>As mudanças valem para toda a família.</Text>
+          <Text style={[styles.note, styles.familyNote]}>{t('As mudanças valem para toda a família.')}</Text>
         ) : (
           <>
-            <Text style={styles.label}>Lembretes (até 5)</Text>
+            <Text style={styles.label}>{t('Lembretes (até 5)')}</Text>
             <AlertsEditor
               value={shownAlerts}
               allDay={!dueTime}
@@ -794,8 +795,8 @@ export default function ReviewScreen({ route, navigation }: any) {
             {shownAlerts.length && hasGoogleAccount() ? (
               <View style={styles.shareRow}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.shareTitle}>Avisar também por e-mail</Text>
-                  <Text style={styles.shareText}>Para o e-mail da sua conta. O título e a data vão para o servidor do LifeSnap.</Text>
+                  <Text style={styles.shareTitle}>{t('Avisar também por e-mail')}</Text>
+                  <Text style={styles.shareText}>{t('Para o e-mail da sua conta. O título e a data vão para o servidor do LifeSnap.')}</Text>
                 </View>
                 <Switch
                   value={emailAlerts}
@@ -803,12 +804,12 @@ export default function ReviewScreen({ route, navigation }: any) {
                     setEdited(true);
                     setEmailAlerts(v);
                   }}
-                  accessibilityLabel="Avisar também por e-mail"
+                  accessibilityLabel={t('Avisar também por e-mail')}
                 />
               </View>
             ) : null}
 
-            <Text style={styles.label}>Na agenda</Text>
+            <Text style={styles.label}>{t('Na agenda')}</Text>
             <View style={styles.chips}>
               {[true, false].map((value) => {
                 const selected = isBusy({ ...schedule, ...storedEnd(), category: extraction.category.value, busy }) === value;
@@ -823,15 +824,15 @@ export default function ReviewScreen({ route, navigation }: any) {
                     accessibilityRole="button"
                     accessibilityState={{ selected }}
                   >
-                    <Text style={styles.chipText}>{value ? 'Ocupado' : 'Disponível'}</Text>
+                    <Text style={styles.chipText}>{value ? t('Ocupado') : t('Disponível')}</Text>
                   </Pressable>
                 );
               })}
             </View>
 
-            <Text style={styles.label}>Cor</Text>
+            <Text style={styles.label}>{t('Cor')}</Text>
             <View style={styles.chips}>
-              {[{ value: '', label: 'Cor da categoria', hex: categoryColor(extraction.category.value) }, ...EVENT_COLORS].map((c) => {
+              {[{ value: '', label: t('Cor da categoria'), hex: categoryColor(extraction.category.value) }, ...EVENT_COLORS].map((c) => {
                 const selected = (color ?? '') === c.value;
                 return (
                   <Pressable
@@ -853,7 +854,7 @@ export default function ReviewScreen({ route, navigation }: any) {
               })}
             </View>
 
-            <Text style={styles.label}>Link da reunião (opcional)</Text>
+            <Text style={styles.label}>{t('Link da reunião (opcional)')}</Text>
             <TextInput
               style={styles.input}
               value={link}
@@ -863,18 +864,18 @@ export default function ReviewScreen({ route, navigation }: any) {
               }}
               placeholder="https://meet.google.com/…"
               placeholderTextColor={colors.placeholder}
-              accessibilityLabel="Link da reunião"
+              accessibilityLabel={t('Link da reunião')}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
             />
             {link.trim() ? null : (
               <Pressable style={styles.textBtn} onPress={onCreateRoom} disabled={creatingRoom} accessibilityRole="button">
-                <Text style={styles.moreText}>{creatingRoom ? 'Criando a sala…' : '+ Criar sala do Meet'}</Text>
+                <Text style={styles.moreText}>{creatingRoom ? t('Criando a sala…') : t('+ Criar sala do Meet')}</Text>
               </Pressable>
             )}
 
-            <Text style={styles.label}>Informações complementares (opcional)</Text>
+            <Text style={styles.label}>{t('Informações complementares (opcional)')}</Text>
             <TextInput
               style={[styles.input, styles.multiline, uncertainFields.includes('additionalInfo') && styles.doubt]}
               value={additionalInfo}
@@ -882,16 +883,16 @@ export default function ReviewScreen({ route, navigation }: any) {
                 checkInfo();
                 setAdditionalInfo(v);
               }}
-              placeholder="Ex.: link da reunião, senha, sala"
+              placeholder={t('Ex.: link da reunião, senha, sala')}
               placeholderTextColor={colors.placeholder}
-              accessibilityLabel="Informações complementares"
+              accessibilityLabel={t('Informações complementares')}
               multiline
               onSelectionChange={(e) => {
                 selection.current = e.nativeEvent.selection;
               }}
             />
             <View style={styles.formatRow}>
-              {([['Negrito', boldSelection], ['• Lista', listLine]] as const).map(([label, format]) => (
+              {([[t('Negrito'), boldSelection], [t('• Lista'), listLine]] as const).map(([label, format]) => (
                 <Pressable
                   key={label}
                   style={styles.textBtn}
@@ -912,9 +913,9 @@ export default function ReviewScreen({ route, navigation }: any) {
         {family?.info && !fromFamily && (can(family.info.role, 'edit') || shared) ? (
           <View style={styles.shareRow}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.shareTitle}>Compartilhar com a família</Text>
+              <Text style={styles.shareTitle}>{t('Compartilhar com a família')}</Text>
               <Text style={styles.shareText}>
-                Todos da família verão este compromisso. Observações e informações complementares ficam só com você.
+                {t('Todos da família verão este compromisso. Observações e informações complementares ficam só com você.')}
               </Text>
             </View>
             <Switch
@@ -923,14 +924,14 @@ export default function ReviewScreen({ route, navigation }: any) {
                 setEdited(true);
                 setShared(v);
               }}
-              accessibilityLabel="Compartilhar com a família"
+              accessibilityLabel={t('Compartilhar com a família')}
             />
           </View>
         ) : null}
 
         {family?.info && !fromFamily && !shared && sharesAvailability(family) ? (
           <View>
-            <Text style={styles.label}>Sem compartilhar, a família vê</Text>
+            <Text style={styles.label}>{t('Sem compartilhar, a família vê')}</Text>
             <View style={styles.chips}>
               {[false, true].map((value) => (
                 <Pressable
@@ -943,7 +944,7 @@ export default function ReviewScreen({ route, navigation }: any) {
                   accessibilityRole="button"
                   accessibilityState={{ selected: onlyMe === value }}
                 >
-                  <Text style={styles.chipText}>{value ? 'Só eu' : 'Só Ocupado'}</Text>
+                  <Text style={styles.chipText}>{value ? t('Só eu') : t('Só Ocupado')}</Text>
                 </Pressable>
               ))}
             </View>
@@ -952,7 +953,7 @@ export default function ReviewScreen({ route, navigation }: any) {
 
         {family?.info && can(family.info.role, 'edit') && (shared || fromFamily) ? (
           <View>
-            <Text style={styles.label}>Convidados</Text>
+            <Text style={styles.label}>{t('Convidados')}</Text>
             <View style={styles.chips}>
               {members.filter((m) => m.uid !== family.uid).map((m) => {
                 const selected = participants.includes(m.uid);
@@ -966,10 +967,10 @@ export default function ReviewScreen({ route, navigation }: any) {
                     }}
                     accessibilityRole="button"
                     accessibilityState={{ selected }}
-                    accessibilityLabel={`Convidar ${m.displayName ?? 'Sem nome'}`}
+                    accessibilityLabel={t('Convidar {0}', m.displayName ?? t('Sem nome'))}
                   >
                     <View style={[styles.memberDot, { backgroundColor: memberColor(m.uid) }]} />
-                    <Text style={styles.chipText}>{m.displayName ?? 'Sem nome'}</Text>
+                    <Text style={styles.chipText}>{m.displayName ?? t('Sem nome')}</Text>
                   </Pressable>
                 );
               })}
@@ -978,12 +979,12 @@ export default function ReviewScreen({ route, navigation }: any) {
         ) : null}
 
         <Pressable style={styles.moreBtn} onPress={() => setShowDetails(!showDetails)} accessibilityRole="button">
-          <Text style={styles.moreText}>{showDetails ? 'Menos detalhes ▲' : 'Mais detalhes (categoria, valor, responsável) ▼'}</Text>
+          <Text style={styles.moreText}>{showDetails ? t('Menos detalhes ▲') : t('Mais detalhes (categoria, valor, responsável) ▼')}</Text>
         </Pressable>
 
         {showDetails ? (
           <View>
-            <Text style={styles.label}>Categoria</Text>
+            <Text style={styles.label}>{t('Categoria')}</Text>
             <View style={[styles.chips, doubt('category') && styles.doubtBox]}>
               {CATEGORIES.map((c) => (
                 <Pressable
@@ -999,42 +1000,42 @@ export default function ReviewScreen({ route, navigation }: any) {
             </View>
             {doubt('category') ? <CheckButton onPress={() => checkField('category')} /> : null}
 
-            <Text style={styles.label}>Valor (R$)</Text>
+            <Text style={styles.label}>{t('Valor (R$)')}</Text>
             <TextInput
               style={[styles.input, doubt('amountMinor') && styles.doubt]}
               value={amountText}
               onChangeText={setAmount}
-              placeholder="Ex.: 120,50"
+              placeholder={t('Ex.: 120,50')}
               placeholderTextColor={colors.placeholder}
               keyboardType="decimal-pad"
-              accessibilityLabel="Valor em reais"
+              accessibilityLabel={t('Valor em reais')}
             />
             {doubt('amountMinor') ? <CheckButton onPress={() => checkField('amountMinor')} /> : null}
             {doubt('currency') ? (
               <Text style={styles.note}>
-                Moeda sugerida: {extraction.currency.value ?? '—'} <Text style={styles.bannerLink} onPress={() => checkField('currency')}>Está certo</Text>
+                {t('Moeda sugerida: {0}', extraction.currency.value ?? '—')}{' '}<Text style={styles.bannerLink} onPress={() => checkField('currency')}>{t('Está certo')}</Text>
               </Text>
             ) : null}
 
-            <Text style={styles.label}>O que fazer</Text>
+            <Text style={styles.label}>{t('O que fazer')}</Text>
             <TextInput
               style={[styles.input, doubt('action') && styles.doubt]}
               value={extraction.action.value ?? ''}
               onChangeText={(v) => setField('action', v)}
-              placeholder="Ex.: Pagar, Levar documento"
+              placeholder={t('Ex.: Pagar, Levar documento')}
               placeholderTextColor={colors.placeholder}
-              accessibilityLabel="O que fazer"
+              accessibilityLabel={t('O que fazer')}
             />
             {doubt('action') ? <CheckButton onPress={() => checkField('action')} /> : null}
 
             {extraction.assigneeHint.value ? (
               <Text style={[styles.note, doubt('assigneeHint') && { color: colors.doubtText }]}>
-                A IA sugeriu: {extraction.assigneeHint.value}
-                {doubt('assigneeHint') ? <Text style={styles.bannerLink} onPress={() => checkField('assigneeHint')}>  Está certo</Text> : null}
+                {t('A IA sugeriu: {0}', extraction.assigneeHint.value)}
+                {doubt('assigneeHint') ? <Text style={styles.bannerLink} onPress={() => checkField('assigneeHint')}>{'  '}{t('Está certo')}</Text> : null}
               </Text>
             ) : null}
 
-            <Text style={styles.label}>Responsável</Text>
+            <Text style={styles.label}>{t('Responsável')}</Text>
             <View style={styles.chips}>
               {members.map((m) => (
                 <Pressable
@@ -1048,12 +1049,12 @@ export default function ReviewScreen({ route, navigation }: any) {
                   accessibilityState={{ selected: assigneeUid === m.uid }}
                 >
                   <View style={[styles.memberDot, { backgroundColor: memberColor(m.uid) }]} />
-                  <Text style={styles.chipText}>{m.displayName ?? 'Sem nome'}</Text>
+                  <Text style={styles.chipText}>{m.displayName ?? t('Sem nome')}</Text>
                 </Pressable>
               ))}
             </View>
             {family?.info && !fromFamily && !shared && assigneeUid !== family.uid && members.some((m) => m.uid === assigneeUid) ? (
-              <Text style={[styles.note, { marginTop: 8 }]}>Para esta pessoa ver o compromisso, ligue “Compartilhar com a família”.</Text>
+              <Text style={[styles.note, { marginTop: 8 }]}>{t('Para esta pessoa ver o compromisso, ligue “Compartilhar com a família”.')}</Text>
             ) : null}
           </View>
         ) : null}
@@ -1068,7 +1069,7 @@ export default function ReviewScreen({ route, navigation }: any) {
           accessibilityRole="button"
           testID="save"
         >
-          <Text style={styles.saveText}>{saving ? 'Salvando…' : kept.length > 0 ? `Salvar as ${kept.length + 1} datas` : 'Salvar'}</Text>
+          <Text style={styles.saveText}>{saving ? t('Salvando…') : kept.length > 0 ? t('Salvar as {0} datas', kept.length + 1) : t('Salvar')}</Text>
         </Pressable>
       </View>
     </SafeAreaView>
@@ -1077,8 +1078,8 @@ export default function ReviewScreen({ route, navigation }: any) {
 
 function CheckButton({ onPress }: { onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={styles.checkBtn} accessibilityRole="button" accessibilityLabel="Está certo">
-      <Text style={styles.checkText}>✓ Está certo</Text>
+    <Pressable onPress={onPress} style={styles.checkBtn} accessibilityRole="button" accessibilityLabel={t('Está certo')}>
+      <Text style={styles.checkText}>{t('✓ Está certo')}</Text>
     </Pressable>
   );
 }

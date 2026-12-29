@@ -6,6 +6,7 @@ import Sound from 'react-native-nitro-sound';
 import { AudioEncoderAndroidType, OutputFormatAndroidType } from 'react-native-nitro-sound';
 import type { RecordForAnalysis } from '../api';
 import { CaptureError, fileRecord } from './recordPayload';
+import { t } from '../i18n';
 
 /**
  * Native capture. Everything here stays on the phone; only the returned record is sent to the
@@ -17,9 +18,9 @@ const PHOTO_OPTIONS = { mediaType: 'photo' as const, includeBase64: true, maxWid
 
 function fromImagePicker(result: ImagePickerResponse): RecordForAnalysis | null {
   if (result.didCancel) return null;
-  if (result.errorCode === 'permission') throw new CaptureError('Permita o acesso à câmera nas configurações do Android.');
-  if (result.errorCode === 'camera_unavailable') throw new CaptureError('Câmera indisponível neste aparelho.');
-  if (result.errorCode) throw new CaptureError(result.errorMessage ?? 'Não foi possível abrir a câmera.');
+  if (result.errorCode === 'permission') throw new CaptureError(t('Permita o acesso à câmera nas configurações do Android.'));
+  if (result.errorCode === 'camera_unavailable') throw new CaptureError(t('Câmera indisponível neste aparelho.'));
+  if (result.errorCode) throw new CaptureError(result.errorMessage ?? t('Não foi possível abrir a câmera.'));
   const asset = result.assets?.[0];
   if (!asset) return null;
   return fileRecord({ base64: asset.base64, mimeType: asset.type, fileName: asset.fileName, kind: 'photo' });
@@ -47,7 +48,7 @@ export async function chooseFile(): Promise<RecordForAnalysis | null> {
     files: [{ uri: picked.uri, fileName: picked.name ?? 'documento' }],
     destination: 'cachesDirectory',
   });
-  if (copy.status !== 'success') throw new CaptureError('Não foi possível ler o arquivo escolhido.');
+  if (copy.status !== 'success') throw new CaptureError(t('Não foi possível ler o arquivo escolhido.'));
   const path = decodeURIComponent(copy.localUri.replace(/^file:\/\//, ''));
   try {
     const base64 = await readFile(path, 'base64');
@@ -60,17 +61,17 @@ export async function chooseFile(): Promise<RecordForAnalysis | null> {
 export async function ensureMicrophonePermission(): Promise<boolean> {
   if (Platform.OS !== 'android') return true;
   const result = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO, {
-    title: 'Gravar áudio',
-    message: 'O LifeSnap precisa do microfone para gravar um recado.',
-    buttonPositive: 'Permitir',
-    buttonNegative: 'Agora não',
+    title: t('Gravar áudio'),
+    message: t('O LifeSnap precisa do microfone para gravar um recado.'),
+    buttonPositive: t('Permitir'),
+    buttonNegative: t('Agora não'),
   });
   return result === PermissionsAndroid.RESULTS.GRANTED;
 }
 
 /** AAC in an MP4 container (.m4a): small and accepted by the AI as audio/mp4. */
 export async function startRecording(): Promise<void> {
-  if (!(await ensureMicrophonePermission())) throw new CaptureError('Permita o uso do microfone para gravar.');
+  if (!(await ensureMicrophonePermission())) throw new CaptureError(t('Permita o uso do microfone para gravar.'));
   await Sound.startRecorder(undefined, {
     OutputFormatAndroid: OutputFormatAndroidType.MPEG_4,
     AudioEncoderAndroid: AudioEncoderAndroidType.AAC,

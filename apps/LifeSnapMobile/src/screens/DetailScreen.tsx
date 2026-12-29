@@ -21,14 +21,15 @@ import { Sheet } from '../ui/Sheet';
 import { LinkedText, linkPieces } from '../ui/LinkedText';
 import { Attachments } from '../ui/Attachments';
 import { colors, eventColor } from '../ui/theme';
+import { t, dateLocale } from '../i18n';
 
 const SOURCE_LABELS: Record<LocalRecord['source'], string> = {
-  photo: 'Foto',
-  audio: 'Áudio',
-  document: 'Arquivo',
-  text: 'Texto',
-  manual: 'Preenchido à mão',
-  family: 'Compartilhado pela família',
+  photo: t('Foto'),
+  audio: t('Áudio'),
+  document: t('Arquivo'),
+  text: t('Texto'),
+  manual: t('Preenchido à mão'),
+  family: t('Compartilhado pela família'),
 };
 
 /** One record: everything about it, its notes, and the actions Feito, Reagendar, Editar and Excluir (which can be undone). */
@@ -61,7 +62,7 @@ export default function DetailScreen({ route, navigation }: any) {
   if (stored === null) {
     return (
       <View style={styles.safe}>
-        <Text style={styles.missing}>Este registro não está mais na agenda.</Text>
+        <Text style={styles.missing}>{t('Este registro não está mais na agenda.')}</Text>
       </View>
     );
   }
@@ -75,7 +76,7 @@ export default function DetailScreen({ route, navigation }: any) {
 
   /** Shared by someone else: it lives on the server, so changing it needs the internet. */
   const fromFamily = record.source === 'family';
-  const nameOf = (uid?: string | null) => (uid && uid === family?.uid ? 'Você' : family?.info?.members.find((m) => m.uid === uid)?.displayName ?? null);
+  const nameOf = (uid?: string | null) => (uid && uid === family?.uid ? t('Você') : family?.info?.members.find((m) => m.uid === uid)?.displayName ?? null);
   const inFamily = async (action: () => Promise<unknown>): Promise<boolean> => {
     setBusy(true);
     try {
@@ -84,7 +85,7 @@ export default function DetailScreen({ route, navigation }: any) {
       await syncFamily().catch(() => undefined);
       return true;
     } catch (e) {
-      Alert.alert('Não foi possível alterar', familyProblem(e));
+      Alert.alert(t('Não foi possível alterar'), familyProblem(e));
       return false;
     } finally {
       setBusy(false);
@@ -143,10 +144,10 @@ export default function DetailScreen({ route, navigation }: any) {
   };
 
   const takeOut = () =>
-    Alert.alert('Tirar da família?', 'O compromisso sai da agenda de todos. Quem o registrou continua com ele no próprio celular.', [
-      { text: 'Cancelar', style: 'cancel' },
+    Alert.alert(t('Tirar da família?'), t('O compromisso sai da agenda de todos. Quem o registrou continua com ele no próprio celular.'), [
+      { text: t('Cancelar'), style: 'cancel' },
       {
-        text: 'Tirar',
+        text: t('Tirar'),
         style: 'destructive',
         onPress: async () => {
           if (await inFamily(() => api.deleteFamilyEvent(record.id))) navigation.navigate('Main', {}, { pop: true });
@@ -156,13 +157,13 @@ export default function DetailScreen({ route, navigation }: any) {
 
   const sent = family?.pushed[record.id];
   const familyLabel = fromFamily
-    ? `Compartilhado por ${nameOf(record.sharedBy) ?? 'alguém da família'}`
+    ? t('Compartilhado por {0}', nameOf(record.sharedBy) ?? t('alguém da família'))
     : isShared(record, family)
       ? sent?.hash === JSON.stringify(eventFromRecord(stored))
-        ? 'Compartilhado com a família'
+        ? t('Compartilhado com a família')
         : !can(family?.info?.role, 'edit')
-          ? 'Seu papel não permite enviar mudanças à família'
-          : 'Será compartilhado assim que houver conexão'
+          ? t('Seu papel não permite enviar mudanças à família')
+          : t('Será compartilhado assim que houver conexão')
       : null;
   const canTakeOut = fromFamily && (can(family?.info?.role, 'manage') || record.sharedBy === family?.uid);
 
@@ -171,39 +172,39 @@ export default function DetailScreen({ route, navigation }: any) {
   const eventId = fromFamily ? record.id : isShared(record, family) && sent && sent.rev > 0 ? `${family?.uid}-${record.id}` : null;
 
   const pad = (n: number) => String(n).padStart(2, '0');
-  const upcoming = reminderTimes(record, new Date()).map((d) => `${d.toLocaleDateString('pt-BR')} às ${pad(d.getHours())}:${pad(d.getMinutes())}`);
+  const upcoming = reminderTimes(record, new Date()).map((d) => t('{0} às {1}:{2}', d.toLocaleDateString(dateLocale()), pad(d.getHours()), pad(d.getMinutes())));
   const reminderLabel = (record.alerts ? record.alerts.length === 0 : record.reminder === 'none')
-    ? 'Sem lembrete'
+    ? t('Sem lembrete')
     : upcoming.length > 0
       ? upcoming.join('\n')
       : record.alerts
-        ? 'Já passou'
-        : `${REMINDER_OPTIONS.find((o) => o.value === (record.reminder ?? 'default'))?.label ?? 'Padrão'} (já passou)`;
+        ? t('Já passou')
+        : t('{0} (já passou)', REMINDER_OPTIONS.find((o) => o.value === (record.reminder ?? 'default'))?.label ?? t('Padrão'));
 
   /** The meeting link typed, or else the first one written in "Informações complementares". */
   const meeting = linkPieces(record.link ?? record.additionalInfo ?? '').find((p) => p.url)?.url ?? null;
   const join = () => {
-    if (meeting) Linking.openURL(meeting).catch(() => Alert.alert('Não foi possível abrir o link', 'Copie o link e abra no navegador.'));
+    if (meeting) Linking.openURL(meeting).catch(() => Alert.alert(t('Não foi possível abrir o link'), t('Copie o link e abra no navegador.')));
   };
 
   const notes = record.notes ?? [];
   const rows: Array<[string, string | null]> = [
-    ['Quando', scheduleLabel(record, new Date())],
-    ['Repetição', stored.repeat ? describeRule(stored.repeat, stored.dueDate) : null],
-    ['Data original', originalSchedule(record)],
-    ['Local', locationLabel(record.location)],
-    ['O que fazer', record.action],
-    ['Valor', formatAmount(record.amountMinor, record.currency)],
-    ['Categoria', categoryLabel(record.category)],
-    ['Pessoa citada', record.assigneeHint],
-    ['Responsável', family?.info ? nameOf(record.assigneeUid) : null],
-    ['Família', familyLabel],
-    ['Link da reunião', record.link ?? null],
-    ['Visibilidade', !family?.info || fromFamily ? null : isShared(record, family) ? 'Detalhes' : record.visibility === 'private' || !sharesAvailability(family) ? 'Só eu' : 'Só Ocupado'],
-    ['Na agenda', fromFamily ? null : isBusy(record) ? 'Ocupado' : 'Disponível'],
-    ['Informações complementares', record.additionalInfo ?? null],
-    ['Lembrete', record.done ? 'Sem lembrete (feito)' : reminderLabel],
-    ['Registrado por', fromFamily ? null : SOURCE_LABELS[record.source] ?? record.source],
+    [t('Quando'), scheduleLabel(record, new Date())],
+    [t('Repetição'), stored.repeat ? describeRule(stored.repeat, stored.dueDate) : null],
+    [t('Data original'), originalSchedule(record)],
+    [t('Local'), locationLabel(record.location)],
+    [t('O que fazer'), record.action],
+    [t('Valor'), formatAmount(record.amountMinor, record.currency)],
+    [t('Categoria'), categoryLabel(record.category)],
+    [t('Pessoa citada'), record.assigneeHint],
+    [t('Responsável'), family?.info ? nameOf(record.assigneeUid) : null],
+    [t('Família'), familyLabel],
+    [t('Link da reunião'), record.link ?? null],
+    [t('Visibilidade'), !family?.info || fromFamily ? null : isShared(record, family) ? t('Detalhes') : record.visibility === 'private' || !sharesAvailability(family) ? t('Só eu') : t('Só Ocupado')],
+    [t('Na agenda'), fromFamily ? null : isBusy(record) ? t('Ocupado') : t('Disponível')],
+    [t('Informações complementares'), record.additionalInfo ?? null],
+    [t('Lembrete'), record.done ? t('Sem lembrete (feito)') : reminderLabel],
+    [t('Registrado por'), fromFamily ? null : SOURCE_LABELS[record.source] ?? record.source],
   ];
 
   return (
@@ -213,19 +214,19 @@ export default function DetailScreen({ route, navigation }: any) {
           <View style={[styles.colorSquare, { backgroundColor: eventColor(record) }]} />
           <Text style={[styles.title, record.done && styles.done]}>{record.title}</Text>
         </View>
-        {record.done ? <Text style={styles.doneBadge}>✓ Feito</Text> : null}
+        {record.done ? <Text style={styles.doneBadge}>{t('✓ Feito')}</Text> : null}
         {meeting ? (
           <Pressable style={styles.join} onPress={join} accessibilityRole="button">
-            <Text style={[styles.actionText, styles.onPrimary]}>Entrar na reunião</Text>
+            <Text style={[styles.actionText, styles.onPrimary]}>{t('Entrar na reunião')}</Text>
           </Pressable>
         ) : null}
         {record.barcode && !stored.repeat && !fromFamily ? (
           <View style={styles.codeCard}>
-            <Text style={styles.rowLabel}>Código de barras do boleto</Text>
+            <Text style={styles.rowLabel}>{t('Código de barras do boleto')}</Text>
             <Text style={styles.code} selectable>{formatBarcode(record.barcode)}</Text>
-            <Text style={styles.notesHint}>{`Dígitos conferidos. ${CHECK_PAYEE}`}</Text>
+            <Text style={styles.notesHint}>{t('Dígitos conferidos. {0}', CHECK_PAYEE)}</Text>
             <Pressable style={styles.join} onPress={() => copyBarcode(record.barcode!)} accessibilityRole="button">
-              <Text style={[styles.actionText, styles.onPrimary]}>Copiar para pagar no banco</Text>
+              <Text style={[styles.actionText, styles.onPrimary]}>{t('Copiar para pagar no banco')}</Text>
             </Pressable>
           </View>
         ) : null}
@@ -238,22 +239,22 @@ export default function DetailScreen({ route, navigation }: any) {
 
         {fromFamily ? null : (
           <>
-            <Text style={styles.section}>Observações</Text>
-            {notes.length === 0 ? <Text style={styles.notesHint}>Anote algo que aconteceu ou que precisa acontecer.</Text> : null}
+            <Text style={styles.section}>{t('Observações')}</Text>
+            {notes.length === 0 ? <Text style={styles.notesHint}>{t('Anote algo que aconteceu ou que precisa acontecer.')}</Text> : null}
             {notes.map((n) => (
               <Pressable
                 key={n.id}
                 style={styles.note}
                 onPress={() => navigation.navigate('Note', { recordId: record.id, noteId: n.id })}
                 accessibilityRole="button"
-                accessibilityHint="Abre a observação para alterar ou excluir"
+                accessibilityHint={t('Abre a observação para alterar ou excluir')}
               >
                 <Text style={styles.noteText}>{n.text}</Text>
-                <Text style={styles.noteDate}>{`${new Date(n.createdAt).toLocaleDateString('pt-BR')}${n.updatedAt ? ' · alterada' : ''}`}</Text>
+                <Text style={styles.noteDate}>{`${new Date(n.createdAt).toLocaleDateString(dateLocale())}${n.updatedAt ? t(' · alterada') : ''}`}</Text>
               </Pressable>
             ))}
             <Pressable style={styles.addNote} onPress={() => navigation.navigate('Note', { recordId: record.id })} accessibilityRole="button">
-              <Text style={styles.addNoteText}>+ Adicionar observação</Text>
+              <Text style={styles.addNoteText}>{t('+ Adicionar observação')}</Text>
             </Pressable>
             {fromFamily ? null : <Attachments record={stored} onChange={(next) => { setRecord(next); recordsChanged(); }} />}
           </>
@@ -265,7 +266,7 @@ export default function DetailScreen({ route, navigation }: any) {
       </ScrollView>
       {moving ? (
         <View style={styles.actions}>
-          <Text style={styles.moveTitle}>Reagendar para</Text>
+          <Text style={styles.moveTitle}>{t('Reagendar para')}</Text>
           <View style={styles.actionRow}>
             <View style={{ flex: 3 }}>
               <DateField value={moving.date} onChange={(date) => setMoving({ ...moving, date })} />
@@ -276,33 +277,33 @@ export default function DetailScreen({ route, navigation }: any) {
           </View>
           {problem ? <Text style={styles.moveHint}>{problem}</Text> : null}
           <View style={styles.actionRow}>
-            <Action label="Cancelar" onPress={() => setMoving(null)} />
-            <Action label="Confirmar" onPress={confirmMove} primary disabled={!!problem || busy} />
+            <Action label={t('Cancelar')} onPress={() => setMoving(null)} />
+            <Action label={t('Confirmar')} onPress={confirmMove} primary disabled={!!problem || busy} />
           </View>
         </View>
       ) : canEdit || canTakeOut ? (
         <View style={styles.actions}>
           {canEdit ? (
             <View style={styles.actionRow}>
-              <Action label={record.done ? 'Desfazer feito' : record.category === 'bill' ? 'Marcar como pago' : 'Marcar como feito'} onPress={toggleDone} primary disabled={busy} />
-              {record.done || (date && fromFamily) ? null : <Action label="Reagendar" onPress={() => setMoving(rescheduleStart(record, new Date()))} />}
+              <Action label={record.done ? t('Desfazer feito') : record.category === 'bill' ? t('Marcar como pago') : t('Marcar como feito')} onPress={toggleDone} primary disabled={busy} />
+              {record.done || (date && fromFamily) ? null : <Action label={t('Reagendar')} onPress={() => setMoving(rescheduleStart(record, new Date()))} />}
             </View>
           ) : null}
           {fromFamily ? (
             <View style={styles.actionRow}>
-              {canEdit ? <Action label="Editar" onPress={edit} /> : null}
-              {canTakeOut ? <Action label="Tirar da família" onPress={takeOut} danger disabled={busy} /> : null}
+              {canEdit ? <Action label={t('Editar')} onPress={edit} /> : null}
+              {canTakeOut ? <Action label={t('Tirar da família')} onPress={takeOut} danger disabled={busy} /> : null}
             </View>
           ) : (
             <View style={styles.actionRow}>
-              <Action label="Editar" onPress={edit} />
-              <Action label="Excluir" onPress={() => (date ? setAsking('delete') : remove())} danger />
+              <Action label={t('Editar')} onPress={edit} />
+              <Action label={t('Excluir')} onPress={() => (date ? setAsking('delete') : remove())} danger />
             </View>
           )}
         </View>
       ) : null}
-      <Sheet visible={asking !== null} title={asking === 'delete' ? 'Excluir o que se repete' : 'Editar o que se repete'} onClose={() => setAsking(null)}>
-        {([['one', 'Só este evento'], ['following', 'Este e os seguintes'], ['all', 'Todos']] as const).map(([scope, label]) => (
+      <Sheet visible={asking !== null} title={asking === 'delete' ? t('Excluir o que se repete') : t('Editar o que se repete')} onClose={() => setAsking(null)}>
+        {([['one', t('Só este evento')], ['following', t('Este e os seguintes')], ['all', t('Todos')]] as const).map(([scope, label]) => (
           <Pressable key={scope} style={styles.choice} onPress={() => choose(scope)} accessibilityRole="button">
             <Text style={styles.actionText}>{label}</Text>
           </Pressable>

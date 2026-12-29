@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { setUsageConsent, usageConsent } from '../usage/usage';
 import { colors } from './theme';
+import { t } from '../i18n';
 
 /** Asked once, after the person has already saved something. */
 export function UsageQuestion() {
@@ -22,16 +23,16 @@ export function UsageQuestion() {
   };
   return (
     <View style={styles.card}>
-      <Text style={styles.title}>Ajudar a melhorar o LifeSnap?</Text>
+      <Text style={styles.title}>{t('Ajudar a melhorar o LifeSnap?')}</Text>
       <Text style={styles.text}>
-        Enviamos só os dias em que você usou, leu, salvou ou convidou. Nunca o conteúdo dos seus registros. Dá para mudar em Mais › Privacidade e conta.
+        {t('Enviamos só os dias em que você usou, leu, salvou ou convidou. Nunca o conteúdo dos seus registros. Dá para mudar em Mais › Privacidade e conta.')}
       </Text>
       <View style={styles.row}>
         <Pressable style={[styles.button, styles.yes]} onPress={() => answer(true)} accessibilityRole="button">
-          <Text style={styles.yesText}>Ajudar</Text>
+          <Text style={styles.yesText}>{t('Ajudar')}</Text>
         </Pressable>
         <Pressable style={styles.button} onPress={() => answer(false)} accessibilityRole="button">
-          <Text style={styles.noText}>Agora não</Text>
+          <Text style={styles.noText}>{t('Agora não')}</Text>
         </Pressable>
       </View>
     </View>

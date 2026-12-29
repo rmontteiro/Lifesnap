@@ -2,6 +2,7 @@ import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from './theme';
+import { t } from '../i18n';
 
 /** Bottom sheet: slides up over the screen; tapping outside closes it. */
 export function Sheet(props: { visible: boolean; title?: string; onClose: () => void; children: React.ReactNode }) {
@@ -10,7 +11,7 @@ export function Sheet(props: { visible: boolean; title?: string; onClose: () => 
   return (
     <Modal visible={props.visible} transparent animationType="slide" onRequestClose={props.onClose}>
       <View style={styles.wrap}>
-        <Pressable style={styles.backdrop} onPress={props.onClose} accessibilityLabel="Fechar" />
+        <Pressable style={styles.backdrop} onPress={props.onClose} accessibilityLabel={t('Fechar')} />
         <View style={[styles.sheet, { paddingBottom: Math.max(32, insets.bottom + 20) }]}>
           <View style={styles.handle} />
           {props.title ? <Text style={styles.title}>{props.title}</Text> : null}

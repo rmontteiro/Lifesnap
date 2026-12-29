@@ -11,15 +11,16 @@ import AgendaScreen from './AgendaScreen';
 import FamilyScreen from './FamilyScreen';
 import MoreScreen from './MoreScreen';
 import SummaryScreen from './SummaryScreen';
+import { t } from '../i18n';
 
 export type Tab = 'today' | 'agenda' | 'family' | 'more';
 
 /** Icons are Android vector drawables (res/drawable). The camera button sits between the two halves. */
 export const TABS: Array<{ value: Tab; icon: string; label: string }> = [
-  { value: 'today', icon: 'ic_ls_today', label: 'Hoje' },
-  { value: 'agenda', icon: 'ic_ls_agenda', label: 'Agenda' },
-  { value: 'family', icon: 'ic_ls_family', label: 'Família' },
-  { value: 'more', icon: 'ic_ls_more', label: 'Mais' },
+  { value: 'today', icon: 'ic_ls_today', label: t('Hoje') },
+  { value: 'agenda', icon: 'ic_ls_agenda', label: t('Agenda') },
+  { value: 'family', icon: 'ic_ls_family', label: t('Família') },
+  { value: 'more', icon: 'ic_ls_more', label: t('Mais') },
 ];
 
 /**
@@ -54,7 +55,7 @@ export default function MainScreen({ navigation, route }: any) {
       setTab('agenda');
     }
     if (deleted) {
-      setMessage(`“${deleted.title}” excluído`);
+      setMessage(t('“{0}” excluído', deleted.title));
       setUndo(deleted);
     }
     if (openAdd) setAdding({});
@@ -105,7 +106,7 @@ export default function MainScreen({ navigation, route }: any) {
         )}
       </View>
 
-      <Snackbar message={message} actionLabel={undo ? 'Desfazer' : undefined} onAction={undo ? onUndo : undefined} onHide={hide} />
+      <Snackbar message={message} actionLabel={undo ? t('Desfazer') : undefined} onAction={undo ? onUndo : undefined} onHide={hide} />
 
       <View style={styles.tabBar} accessibilityRole="tablist">
         {TABS.slice(0, 2).map(renderTab)}
@@ -114,7 +115,7 @@ export default function MainScreen({ navigation, route }: any) {
             style={styles.camera}
             onPress={() => setAdding({})}
             accessibilityRole="button"
-            accessibilityLabel="Novo registro"
+            accessibilityLabel={t('Novo registro')}
           >
             <Image source={{ uri: 'ic_ls_camera' }} style={styles.cameraIcon} />
           </Pressable>

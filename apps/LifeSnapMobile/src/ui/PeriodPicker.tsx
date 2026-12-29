@@ -5,6 +5,7 @@ import { momentOf } from '../agenda/schedule';
 import type { ViewPeriod } from '../api';
 import { DateField, TimeField } from './DateTimeFields';
 import { colors } from './theme';
+import { t } from '../i18n';
 
 export interface PeriodDraft {
   mode: 'always' | 'days' | 'hours';
@@ -44,27 +45,27 @@ export function PeriodPicker({ value, onChange }: { value: PeriodDraft; onChange
   return (
     <View>
       <View style={styles.chips}>
-        {chip('always', 'Sem prazo')}
-        {chip('days', 'Por dias')}
-        {chip('hours', 'Por horas')}
+        {chip('always', t('Sem prazo'))}
+        {chip('days', t('Por dias'))}
+        {chip('hours', t('Por horas'))}
       </View>
       {value.mode === 'always' ? (
-        <Text style={styles.note}>Vale até você encerrar. Mostra o que vem nos próximos 6 meses.</Text>
+        <Text style={styles.note}>{t('Vale até você encerrar. Mostra o que vem nos próximos 6 meses.')}</Text>
       ) : (
         <>
           <View style={styles.row}>
-            <View style={styles.half}><DateField label="Primeiro dia" value={value.fromDate} onChange={(fromDate) => change({ fromDate })} /></View>
+            <View style={styles.half}><DateField label={t('Primeiro dia')} value={value.fromDate} onChange={(fromDate) => change({ fromDate })} /></View>
             {value.mode === 'hours' ? (
-              <View style={styles.half}><TimeField label="Hora inicial" value={value.fromTime} onChange={(t) => change({ fromTime: t ?? '00:00' })} /></View>
+              <View style={styles.half}><TimeField label={t('Hora inicial')} value={value.fromTime} onChange={(t) => change({ fromTime: t ?? '00:00' })} /></View>
             ) : null}
           </View>
           <View style={styles.row}>
-            <View style={styles.half}><DateField label="Último dia" value={value.toDate} onChange={(toDate) => change({ toDate })} /></View>
+            <View style={styles.half}><DateField label={t('Último dia')} value={value.toDate} onChange={(toDate) => change({ toDate })} /></View>
             {value.mode === 'hours' ? (
-              <View style={styles.half}><TimeField label="Hora final" value={value.toTime} onChange={(t) => change({ toTime: t ?? '23:59' })} /></View>
+              <View style={styles.half}><TimeField label={t('Hora final')} value={value.toTime} onChange={(t) => change({ toTime: t ?? '23:59' })} /></View>
             ) : null}
           </View>
-          <Text style={styles.note}>A pessoa vê só o que está neste período, e o acesso acaba quando ele termina.</Text>
+          <Text style={styles.note}>{t('A pessoa vê só o que está neste período, e o acesso acaba quando ele termina.')}</Text>
         </>
       )}
     </View>

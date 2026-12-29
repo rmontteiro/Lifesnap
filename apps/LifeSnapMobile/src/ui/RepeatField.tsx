@@ -6,14 +6,15 @@ import { describeRule, nextDates, repeatChoices } from '../agenda/repeatLabels';
 import { DateField } from './DateTimeFields';
 import { Sheet } from './Sheet';
 import { colors } from './theme';
+import { t } from '../i18n';
 
 const UNITS: Array<{ value: Frequency; label: string }> = [
-  { value: 'DAILY', label: 'dias' },
-  { value: 'WEEKLY', label: 'semanas' },
-  { value: 'MONTHLY', label: 'meses' },
-  { value: 'YEARLY', label: 'anos' },
+  { value: 'DAILY', label: t('dias') },
+  { value: 'WEEKLY', label: t('semanas') },
+  { value: 'MONTHLY', label: t('meses') },
+  { value: 'YEARLY', label: t('anos') },
 ];
-const DAY_NAMES = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+const DAY_NAMES = [t('domingo'), t('segunda'), t('terça'), t('quarta'), t('quinta'), t('sexta'), t('sábado')];
 
 const number = (text: string, max: number) => Math.min(max, Number(text.replace(/\D/g, '')) || 0);
 
@@ -63,33 +64,33 @@ export function RepeatField(props: { date: string; value: string | null; onChang
         onPress={() => setOpen(true)}
         disabled={!ready}
         accessibilityRole="button"
-        accessibilityLabel={`Repetição: ${ready ? describeRule(props.value, props.date) : 'escolha a data primeiro'}`}
+        accessibilityLabel={t('Repetição: {0}', ready ? describeRule(props.value, props.date) : t('escolha a data primeiro'))}
       >
-        <Text style={[styles.text, !ready && styles.muted]}>{`🔁  ${ready ? describeRule(props.value, props.date) : 'Não se repete'} ▾`}</Text>
+        <Text style={[styles.text, !ready && styles.muted]}>{`🔁  ${ready ? describeRule(props.value, props.date) : t('Não se repete')} ▾`}</Text>
       </Pressable>
-      <Sheet visible={open} title={custom ? 'Personalizar' : 'Repetir'} onClose={close}>
+      <Sheet visible={open} title={custom ? t('Personalizar') : t('Repetir')} onClose={close}>
         <ScrollView style={{ maxHeight: 480 }} keyboardShouldPersistTaps="handled">
           {!open || !ready ? null : !custom ? (
             <>
-              {option('none', 'Não se repete', !props.value, () => pick(null))}
+              {option('none', t('Não se repete'), !props.value, () => pick(null))}
               {repeatChoices(props.date).map((c) => option(c.value, c.label, props.value === c.value, () => pick(c.value)))}
-              {option('custom', 'Personalizar…', false, startCustom)}
+              {option('custom', t('Personalizar…'), false, startCustom)}
             </>
           ) : (
             <>
-              <Text style={styles.label}>Repetir a cada</Text>
+              <Text style={styles.label}>{t('Repetir a cada')}</Text>
               <TextInput
                 style={styles.input}
                 value={custom.interval ? String(custom.interval) : ''}
                 onChangeText={(t) => change({ interval: number(t, MAX_INTERVAL) })}
                 keyboardType="number-pad"
-                accessibilityLabel="Intervalo"
+                accessibilityLabel={t('Intervalo')}
               />
               <View style={styles.chips}>{UNITS.map((u) => chip(u.label, custom.freq === u.value, () => change({ freq: u.value })))}</View>
 
               {custom.freq === 'WEEKLY' ? (
                 <>
-                  <Text style={styles.label}>Nos dias</Text>
+                  <Text style={styles.label}>{t('Nos dias')}</Text>
                   <View style={styles.chips}>
                     {WEEKDAY_INITIALS.map((initial, day) => {
                       const days = custom.byDay ?? [fromDateIso(props.date).getDay()];
@@ -102,14 +103,14 @@ export function RepeatField(props: { date: string; value: string | null; onChang
                 </>
               ) : null}
 
-              <Text style={styles.label}>Termina</Text>
+              <Text style={styles.label}>{t('Termina')}</Text>
               <View style={styles.chips}>
-                {chip('Nunca', !custom.until && custom.count === undefined, () => change({ until: undefined, count: undefined }))}
-                {chip('Em uma data', !!custom.until, () => change({ until: toDateIso(addMonths(fromDateIso(props.date), 3)), count: undefined }))}
-                {chip('Após algumas vezes', custom.count !== undefined, () => change({ count: 10, until: undefined }))}
+                {chip(t('Nunca'), !custom.until && custom.count === undefined, () => change({ until: undefined, count: undefined }))}
+                {chip(t('Em uma data'), !!custom.until, () => change({ until: toDateIso(addMonths(fromDateIso(props.date), 3)), count: undefined }))}
+                {chip(t('Após algumas vezes'), custom.count !== undefined, () => change({ count: 10, until: undefined }))}
               </View>
               {custom.until ? (
-                <DateField label="Última data" value={custom.until} onChange={(until) => change({ until: until < props.date ? props.date : until })} />
+                <DateField label={t('Última data')} value={custom.until} onChange={(until) => change({ until: until < props.date ? props.date : until })} />
               ) : null}
               {custom.count !== undefined ? (
                 <TextInput
@@ -117,14 +118,14 @@ export function RepeatField(props: { date: string; value: string | null; onChang
                   value={custom.count ? String(custom.count) : ''}
                   onChangeText={(t) => change({ count: number(t, MAX_COUNT) })}
                   keyboardType="number-pad"
-                  accessibilityLabel="Quantas vezes"
+                  accessibilityLabel={t('Quantas vezes')}
                 />
               ) : null}
 
-              <Text style={styles.label}>Primeiras datas</Text>
+              <Text style={styles.label}>{t('Primeiras datas')}</Text>
               <Text style={styles.muted}>{nextDates(formatRule(finished(custom)), props.date).map(formatDateBr).join(' · ')}</Text>
               <Pressable style={styles.use} onPress={() => pick(formatRule(finished(custom)))} accessibilityRole="button">
-                <Text style={[styles.text, { color: colors.onPrimary }]}>Usar esta repetição</Text>
+                <Text style={[styles.text, { color: colors.onPrimary }]}>{t('Usar esta repetição')}</Text>
               </Pressable>
             </>
           )}

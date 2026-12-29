@@ -6,6 +6,7 @@ import { expandSeries } from '../agenda/schedule';
 import type { LocalRecord } from '../records/localRecords';
 import { reminderBody, reminderTimes } from './reminderLogic';
 import { hidesReminderContent } from './reminderPrivacy';
+import { t } from '../i18n';
 
 /**
  * Local reminders scheduled on the phone (no server involved). They are rebuilt from the saved
@@ -31,13 +32,13 @@ export function plannedReminders(records: LocalRecord[], now: Date): Array<{ rec
 
 /** The buttons of a notification: what can be done without looking for the record. */
 export function reminderActions(record: LocalRecord, hidden: boolean): AndroidAction[] {
-  const later = { title: 'Mais tarde', pressAction: { id: 'later' } };
+  const later = { title: t('Mais tarde'), pressAction: { id: 'later' } };
   // Without the content on screen, the person cannot know what would be marked or copied.
   if (hidden) return [later];
   const actions: AndroidAction[] = [];
   // A code is for one month only, so a repeating record never offers it.
-  if (record.barcode && !record.repeat) actions.push({ title: 'Copiar código', pressAction: { id: 'copy', launchActivity: 'default' } });
-  if (record.source !== 'family') actions.push({ title: record.category === 'bill' ? 'Já paguei' : 'Feito', pressAction: { id: 'done' } });
+  if (record.barcode && !record.repeat) actions.push({ title: t('Copiar código'), pressAction: { id: 'copy', launchActivity: 'default' } });
+  if (record.source !== 'family') actions.push({ title: record.category === 'bill' ? t('Já paguei') : t('Feito'), pressAction: { id: 'done' } });
   return [...actions, later];
 }
 
@@ -73,7 +74,7 @@ export async function rescheduleReminders(now = new Date()): Promise<number> {
     if (existing.length > 0) await notifee.cancelTriggerNotifications(existing);
     if (plan.length === 0) return 0;
     if (!(await ensureNotificationPermission())) return 0;
-    await notifee.createChannel({ id: CHANNEL_ID, name: 'Lembretes', importance: AndroidImportance.HIGH });
+    await notifee.createChannel({ id: CHANNEL_ID, name: t('Lembretes'), importance: AndroidImportance.HIGH });
     const hidden = await hidesReminderContent();
     for (const { record, when, nth } of plan) {
       await notifee.createTriggerNotification(
@@ -81,7 +82,7 @@ export async function rescheduleReminders(now = new Date()): Promise<number> {
           // A record with several notifications needs one id for each.
           id: `${ID_PREFIX}${record.id}${record.occurrence ? `@${record.occurrence}` : ''}${nth === 0 ? '' : `-${nth + 1}`}`,
           title: hidden ? 'LifeSnap' : record.title,
-          body: hidden ? 'Você tem um lembrete. Toque para ver.' : reminderBody(record, when),
+          body: hidden ? t('Você tem um lembrete. Toque para ver.') : reminderBody(record, when),
           data: record.occurrence ? { recordId: record.id, date: record.occurrence } : { recordId: record.id },
           android: { channelId: CHANNEL_ID, smallIcon: 'ic_launcher', pressAction: { id: 'default' }, actions: reminderActions(record, hidden) },
         },
