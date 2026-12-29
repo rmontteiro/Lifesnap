@@ -1,5 +1,6 @@
 import { parseRule } from './recurrence';
 export * from './recurrence';
+export * from './freeTime';
 
 export type Uncertainty = 'low' | 'high' | 'missing';
 export interface Field<T> { value: T | null; uncertainty: Uncertainty }

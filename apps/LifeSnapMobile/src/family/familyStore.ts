@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { DemoMember, FamilyChange, FamilyComment, FamilyEventInput, FamilyInfo } from '../api';
+import type { AgendaOwner } from '../agenda/availability';
+import type { DemoMember, FamilyChange, FamilyComment, FamilyEventInput, FamilyInfo, ParticipantResponse } from '../api';
 import { listLocalRecords, type LocalRecord } from '../records/localRecords';
 
 /**
@@ -26,8 +27,26 @@ export interface FamilyState {
   /** By record id. */
   pushed: Record<string, PushedRecord>;
   /** Comments and last changes, by id of the shared item. */
-  activity?: Record<string, { comments: FamilyComment[]; history: FamilyChange[] }>;
+  activity?: Record<string, { comments: FamilyComment[]; history: FamilyChange[]; responses?: Record<string, ParticipantResponse> }>;
+  /** The busy times last sent, to send them again only when they change. */
+  blocksHash?: string;
 }
+
+/** The id of a record in the family, whoever it came from. */
+export const eventIdOf = (record: LocalRecord, uid: string) => (record.source === 'family' ? record.id : `${uid}-${record.id}`);
+
+export function agendaOwner(state: FamilyState | null): AgendaOwner {
+  const uid = state?.uid ?? '';
+  return {
+    uid,
+    members: state?.info?.members.map(m => m.uid) ?? [],
+    responses: record => state?.activity?.[eventIdOf(record, uid)]?.responses,
+  };
+}
+
+/** This person authorized showing the family when they are busy. */
+export const sharesAvailability = (state: FamilyState | null): boolean =>
+  state?.info?.members.find(m => m.uid === state.uid)?.availabilityAt != null;
 
 export async function readFamilyState(): Promise<FamilyState | null> {
   try {
@@ -83,6 +102,7 @@ export function eventFromRecord(r: LocalRecord): FamilyEventInput {
     ...(r.repeat ? { repeat: r.repeat } : {}),
     ...(r.exdates?.length ? { exdates: r.exdates } : {}),
     ...(r.doneDates?.length ? { doneDates: r.doneDates } : {}),
+    ...(r.participants?.length ? { participants: r.participants } : {}),
   };
 }
 

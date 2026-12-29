@@ -189,6 +189,13 @@ As regras do Firestore continuam negando tudo isso ao cliente, exceto a leitura 
 - Item da família compartilhado por outra pessoa: "feito" vale por data; editar e excluir valem para a série toda, sem reagendar uma data só.
 - O servidor grava `lastDate` para continuar listando a série enquanto ela durar. Um app antigo não envia `repeat`, `exdates` e `doneDates`, e o servidor mantém o que tem.
 
+## Encontrar um horário (29/12/2026)
+- Três níveis: "Detalhes" (compartilhado), "Só Ocupado" (só início e fim, para quem autorizou) e "Só eu" (`visibility: 'private'`, só no celular). Para quem autorizou, o que não foi marcado como "Só eu" conta como ocupado, inclusive registros antigos.
+- A autorização é o documento `families/{fid}/availability/{uid}` (`blocks`, `updatedAt`), escrito por `setFamilyAvailability`; `blocks: null` apaga. O celular reenvia quando os blocos mudam ou a cada 12 horas. Sair ou ser removido apaga.
+- O cálculo é `shared/src/freeTime.ts`, com instantes em milissegundos: o celular monta as janelas e os blocos (é quem conhece os fusos). Sozinho e sem preferência, roda no celular.
+- `findFamilyTime` exige, para incluir outros, papel que edita e plano Família ativo. Quem busca sempre participa. Com preferência escrita, a IA recebe só os horários livres e a frase, e devolve a ordem (1 análise); se falhar, vem em ordem de data.
+- Convidados (`participants`) só existem em item compartilhado; cada um responde com `respondFamilyEvent`. Mudar data, hora ou repetição apaga as respostas.
+
 ## Papéis (aprovados pelo Robson em 28/12/2026)
 | Papel | Ver | Comentar | Marcar feito e reagendar | Criar e editar | Convidar e remover |
 |---|---|---|---|---|---|
@@ -213,6 +220,9 @@ As regras do Firestore continuam negando tudo isso ao cliente, exceto a leitura 
 | `acceptFamilyInvite` | conta autenticada sem família | confere o hash, cria o membro ativo e consome o convite na mesma transação |
 | `removeFamilyMember` | responsável e administradores | marca o membro como revogado e apaga o que ele compartilhou e comentou |
 | `leaveFamily` | membro ativo | o membro sai; se for o responsável, a família é apagada para todos |
+| `setFamilyAvailability` | membro | autoriza (envia os horários ocupados) ou retira (`blocks: null`) |
+| `findFamilyTime` | quem está logado; com outros, editor ou acima | horários livres; preferência escrita usa 1 análise |
+| `respondFamilyEvent` | convidado | responde Sim, Não ou Talvez |
 | `saveFamilyEvent` | editor ou acima | compartilha ou atualiza um registro **próprio** |
 | `updateFamilyEvent` | editor ou acima | altera qualquer compromisso compartilhado; campos não enviados ficam como estão |
 | `addFamilyComment` | comentador ou acima | comenta em um compromisso |

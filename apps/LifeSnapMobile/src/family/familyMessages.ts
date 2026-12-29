@@ -14,6 +14,9 @@ const MESSAGES: Record<string, string> = {
   'too-many-attempts': 'Muitas tentativas com código errado. Tente de novo amanhã.',
   'member-not-found': 'Esta pessoa não está mais na família.',
   'event-not-found': 'Este compromisso não está mais na família.',
+  'not-participant': 'Você não está entre os convidados deste compromisso.',
+  'search-invalid': 'Confira o período e a duração da busca.',
+  'availability-invalid': 'Não foi possível enviar seus horários ocupados.',
   'too-many-events': 'A família chegou ao limite de compromissos compartilhados.',
 };
 

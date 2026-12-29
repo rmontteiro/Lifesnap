@@ -1,10 +1,11 @@
+import { busyBlocks } from '../agenda/availability';
 import { movedEnd } from '../agenda/schedule';
 import { api, type FamilyEvent } from '../api';
 import { getFirebaseAuth } from '../firebase';
 import { listLocalRecords, updateRecord, type LocalRecord } from '../records/localRecords';
 import { rescheduleReminders } from '../reminders/reminders';
 import { refreshWidget } from '../widget/widgetTask';
-import { clearFamilyState, eventFromRecord, isShared, notifyFamilyChanged, readFamilyState, writeFamilyState, type FamilyState } from './familyStore';
+import { agendaOwner, clearFamilyState, eventFromRecord, isShared, listAllRecords, notifyFamilyChanged, readFamilyState, sharesAvailability, writeFamilyState, type FamilyState } from './familyStore';
 import { can } from './roles';
 
 /**
@@ -42,7 +43,8 @@ function scheduleOf(e: FamilyEvent, r?: LocalRecord): Partial<LocalRecord> {
   const series = 'repeat' in e
     ? { repeat: e.repeat || undefined, exdates: e.exdates || undefined, doneDates: e.doneDates || undefined }
     : {};
-  return { ...series, ...endsOf(e, r) };
+  const invited = 'participants' in e ? { participants: e.participants || undefined } : {};
+  return { ...series, ...invited, ...endsOf(e, r) };
 }
 
 function endsOf(e: FamilyEvent, r?: LocalRecord): Partial<LocalRecord> {
@@ -52,7 +54,7 @@ function endsOf(e: FamilyEvent, r?: LocalRecord): Partial<LocalRecord> {
   return { endDate: end.endDate ?? undefined, endTime: end.endTime ?? undefined };
 }
 
-/** Someone else's item as a record. It only reminds the person who is responsible for it. */
+/** Someone else's item as a record. It reminds who is responsible for it and who was invited and did not refuse. */
 export function recordFromEvent(e: FamilyEvent, uid: string): LocalRecord {
   return {
     ...fieldsOf(e),
@@ -64,7 +66,7 @@ export function recordFromEvent(e: FamilyEvent, uid: string): LocalRecord {
     sharedBy: e.sharedBy,
     confirmedBy: e.sharedBy,
     confirmedAt: new Date(e.updatedAt).toISOString(),
-    reminder: e.assigneeUid === uid ? 'default' : 'none',
+    reminder: e.assigneeUid === uid || (e.participants?.includes(uid) && e.responses?.[uid] !== 'no') ? 'default' : 'none',
   };
 }
 
@@ -80,6 +82,22 @@ function changesFrom(e: FamilyEvent, r: LocalRecord): Partial<LocalRecord> {
     : fields;
 }
 
+/** The busy times are sent when they change, and once in a while so the others know they are recent. */
+const RESEND_AFTER_MS = 12 * 36e5;
+
+export async function myBusyBlocks(state: Parameters<typeof agendaOwner>[0], now = new Date()) {
+  return busyBlocks(await listAllRecords(), state?.uid ?? '', agendaOwner(state), now, false);
+}
+
+async function sendAvailability(state: FamilyState): Promise<void> {
+  const blocks = await myBusyBlocks(state);
+  const hash = JSON.stringify(blocks);
+  const sentAt = state.info?.members.find(m => m.uid === state.uid)?.availabilityAt ?? 0;
+  if (hash === state.blocksHash && Date.now() - sentAt < RESEND_AFTER_MS) return;
+  await api.setFamilyAvailability(blocks);
+  state.blocksHash = hash;
+}
+
 const currentUid = () => getFirebaseAuth().currentUser?.uid ?? null;
 
 async function syncOnce(): Promise<void> {
@@ -92,7 +110,8 @@ async function syncOnce(): Promise<void> {
   const same = saved?.uid === uid && !!res.family && saved.info?.fid === res.family.fid;
   const state: FamilyState = {
     uid, info: res.family, canCreate: res.canCreate, records: [], pushed: same ? saved.pushed : {},
-    activity: Object.fromEntries(res.events.map(e => [e.id, { comments: e.comments ?? [], history: e.history ?? [] }])),
+    activity: Object.fromEntries(res.events.map(e => [e.id, { comments: e.comments ?? [], history: e.history ?? [], responses: e.responses }])),
+    blocksHash: same ? saved.blocksHash : undefined,
   };
   const { pushed } = state;
   const since = res.eventsSince ?? '';
@@ -169,6 +188,9 @@ async function syncOnce(): Promise<void> {
     // Mine, but not on this phone (new phone without a backup).
     state.records.push(...[...mineOnServer.values()].map(e => recordFromEvent(e, uid)));
   }
+
+  // Whoever authorized it keeps the family's view of their busy times up to date.
+  if (sharesAvailability(state)) await attempt(() => sendAvailability(state));
 
   if (currentUid() !== uid) {
     await clearFamilyState();

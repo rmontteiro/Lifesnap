@@ -1,3 +1,4 @@
+import type { FreeTimeResult } from '@lifesnap/shared';
 import { httpsCallable } from 'firebase/functions';
 import { getFirebaseFunctions, ensureSignedIn } from './firebase';
 import type { Category, ConfirmedEventV1, ExtractionV1, RecordLocation } from '@lifesnap/shared';
@@ -15,6 +16,8 @@ export interface DemoMember {
   uid: string;
   role: FamilyRole;
   displayName: string | null;
+  /** When this member last sent their busy times; null or absent = has not authorized it. */
+  availabilityAt?: number | null;
 }
 
 export interface FamilyInvite {
@@ -56,6 +59,20 @@ export interface FamilyEventInput {
   repeat?: string | null;
   exdates?: string[] | null;
   doneDates?: string[] | null;
+  participants?: string[] | null;
+}
+
+export type ParticipantResponse = 'yes' | 'no' | 'maybe';
+
+export interface FindTimeRequest {
+  /** The other members chosen; who searches always takes part. */
+  people: string[];
+  windows: Array<{ from: number; to: number }>;
+  minutes: number;
+  mine: Array<{ from: number; to: number }>;
+  extra: Record<string, Array<{ from: number; to: number }>>;
+  preference?: string;
+  timezone?: string;
 }
 
 export interface FamilyComment {
@@ -81,6 +98,8 @@ export interface FamilyEvent extends FamilyEventInput {
   comments?: FamilyComment[];
   /** Oldest first. */
   history?: FamilyChange[];
+  /** Answers of the invited members, by uid. */
+  responses?: Record<string, ParticipantResponse>;
 }
 
 // Family id used by the mobile demo client. The emulator seed script creates
@@ -165,11 +184,19 @@ export const api = {
     // Empty end and zones are sent as null: the server keeps what it has when they are missing (old apps).
     call<{ eventId: string; rev: number }>('saveFamilyEvent', {
       recordId,
-      event: { endDate: null, endTime: null, startZone: null, endZone: null, repeat: null, exdates: null, doneDates: null, ...event },
+      event: { endDate: null, endTime: null, startZone: null, endZone: null, repeat: null, exdates: null, doneDates: null, participants: null, ...event },
     }),
   updateFamilyEvent: (eventId: string, changes: Partial<FamilyEventInput>) =>
     call<{ rev: number }>('updateFamilyEvent', { eventId, changes }),
   deleteFamilyEvent: (eventId: string) => call<{ deleted: boolean }>('deleteFamilyEvent', { eventId }),
+  respondFamilyEvent: (eventId: string, response: ParticipantResponse) =>
+    call<{ saved: boolean }>('respondFamilyEvent', { eventId, response }),
+  // Authorizes (or, with null, withdraws) showing the family when this person is busy. Only start and end.
+  setFamilyAvailability: (blocks: Array<{ from: number; to: number }> | null) =>
+    call<{ enabled: boolean }>('setFamilyAvailability', { blocks }),
+  // Free times for the chosen people; a written preference has the AI put them in order.
+  findFamilyTime: async (request: FindTimeRequest) =>
+    call<FreeTimeResult & { updatedAt: Record<string, number | null>; ranked: boolean; reason?: string; slots: Array<{ from: number; to: number; why?: string }> }>('findFamilyTime', await withFamily(request)),
   addFamilyComment: (eventId: string, text: string) => call<{ commentId: string }>('addFamilyComment', { eventId, text }),
   deleteFamilyComment: (eventId: string, commentId: string) =>
     call<{ deleted: boolean }>('deleteFamilyComment', { eventId, commentId }),

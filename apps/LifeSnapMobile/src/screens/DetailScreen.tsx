@@ -7,8 +7,8 @@ import { describeRule } from '../agenda/repeatLabels';
 import { expandSeries, isBusy, occurrenceOf, scheduleLabel } from '../agenda/schedule';
 import { api } from '../api';
 import { familyProblem } from '../family/familyMessages';
-import { FamilyActivity } from '../family/FamilyActivity';
-import { eventFromRecord, getAnyRecord, isShared, onFamilyChanged, readFamilyState, type FamilyState } from '../family/familyStore';
+import { FamilyActivity, Invitees } from '../family/FamilyActivity';
+import { eventFromRecord, getAnyRecord, isShared, onFamilyChanged, readFamilyState, type FamilyState, sharesAvailability } from '../family/familyStore';
 import { syncFamily } from '../family/familySync';
 import { can } from '../family/roles';
 import { deleteLocalRecord, endSeriesBefore, moveOccurrence, rescheduleRecord, setOccurrenceDone, setRecordDone, skipOccurrence, type LocalRecord } from '../records/localRecords';
@@ -196,6 +196,7 @@ export default function DetailScreen({ route, navigation }: any) {
     ['Responsável', family?.info ? nameOf(record.assigneeUid) : null],
     ['Família', familyLabel],
     ['Link da reunião', record.link ?? null],
+    ['Visibilidade', !family?.info || fromFamily ? null : isShared(record, family) ? 'Detalhes' : record.visibility === 'private' || !sharesAvailability(family) ? 'Só eu' : 'Só Ocupado'],
     ['Na agenda', fromFamily ? null : isBusy(record) ? 'Ocupado' : 'Disponível'],
     ['Informações complementares', record.additionalInfo ?? null],
     ['Lembrete', record.done ? 'Sem lembrete (feito)' : reminderLabel],
@@ -243,6 +244,9 @@ export default function DetailScreen({ route, navigation }: any) {
             </Pressable>
           </>
         )}
+        {family?.info && record.participants?.length && (fromFamily || isShared(record, family)) ? (
+          <Invitees eventId={eventId} participants={record.participants} family={family} busy={busy} run={inFamily} />
+        ) : null}
         {eventId && family ? <FamilyActivity eventId={eventId} family={family} busy={busy} run={inFamily} /> : null}
       </ScrollView>
       {moving ? (

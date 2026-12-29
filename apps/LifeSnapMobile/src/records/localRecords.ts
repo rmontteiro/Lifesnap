@@ -53,6 +53,10 @@ export interface LocalRecord extends ConfirmedEventV1 {
   doneDates?: string[];
   /** A single date that was changed on its own: the series it came from. */
   seriesId?: string;
+  /** Members invited. They only see it when the item is shared with the family. */
+  participants?: string[];
+  /** "Só eu": not even the busy time is shown to the family. Absent = "Só Ocupado" for who authorized it. */
+  visibility?: 'private';
   /** Meeting link. Stays on this phone. */
   link?: string;
   /** "Informações complementares": free text. The AI may suggest how to join (link, password); the person confirms. Absent when empty. */
@@ -103,6 +107,8 @@ export async function saveConfirmedRecord(args: {
   link?: string | null;
   repeat?: string | null;
   seriesId?: string | null;
+  participants?: string[];
+  visibility?: 'private';
   /** null stops sharing; absent keeps the choice made before. */
   family?: LocalRecord['family'] | null;
 }): Promise<LocalRecord> {
@@ -125,6 +131,8 @@ export async function saveConfirmedRecord(args: {
   if (args.color) record.color = args.color;
   const link = args.link?.trim();
   if (link) record.link = link;
+  if (args.participants?.length) record.participants = args.participants;
+  if (args.visibility) record.visibility = args.visibility;
   const all = await listLocalRecords();
   // Editing rebuilds the record from the form, which does not show the history or the notes: keep them.
   const previous = all.find(r => r.id === args.id);
