@@ -24,6 +24,7 @@ import { hasBeenWelcomed, markWelcomed } from './src/welcome';
 import { rescheduleReminders } from './src/reminders/reminders';
 import { setRecordOpener } from './src/reminders/openFromReminder';
 import { refreshWidget } from './src/widget/widgetTask';
+import { markUsage } from './src/usage/usage';
 
 const Stack = createNativeStackNavigator();
 const navigationRef = createNavigationContainerRef<any>();
@@ -91,9 +92,12 @@ export default function App() {
     refreshWidget().catch(() => undefined);
     Linking.getInitialURL().then(handleUrl).catch(() => undefined);
     openShared();
+    markUsage('open');
     const links = Linking.addEventListener('url', ({ url }) => handleUrl(url));
     const state = AppState.addEventListener('change', (next) => {
-      if (next === 'active') openShared();
+      if (next !== 'active') return;
+      openShared();
+      markUsage('open');
     });
     return () => {
       links.remove();

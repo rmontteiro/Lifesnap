@@ -8,6 +8,7 @@ import { clearBackupState } from '../drive/recordBackup';
 import { forgetFamily } from '../family/familySync';
 import { clearLocalRecords } from '../records/localRecords';
 import { withdrawAiConsent } from './consent';
+import { forgetUsage } from '../usage/usage';
 
 /**
  * Deletes the account on the server, then cleans the phone and signs out. If the server fails,
@@ -16,6 +17,7 @@ import { withdrawAiConsent } from './consent';
 export async function deleteAccount(uid: string, options: { eraseRecords: boolean }): Promise<void> {
   await api.deleteMyAccount();
   await withdrawAiConsent(uid);
+  await forgetUsage();
   await AsyncStorage.removeItem(EMAIL_SENT_KEY);
   // Forgets what was uploaded, so a later backup never mistakes missing records for deleted ones.
   await clearBackupState();

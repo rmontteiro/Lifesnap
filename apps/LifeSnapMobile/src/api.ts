@@ -210,6 +210,7 @@ export const api = {
   redeemReviewerAccess: (code: string) =>
     call<Omit<SubscriptionStatus, 'required'>>('redeemReviewerAccess', { code }),
   // Erases the account and its data on the server. Records on the phone are not touched.
+  reportUsage: (data: object) => call<{ saved: boolean }>('reportUsage', { ...data }),
   deleteMyAccount: () => call<{ deleted: boolean }>('deleteMyAccount', { confirm: true }),
   // The caller's family, its members and shared items (null when the person is in none).
   getMyFamily: () =>

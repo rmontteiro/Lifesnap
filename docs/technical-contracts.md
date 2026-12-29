@@ -260,3 +260,7 @@ As recusas chegam ao app em `details.reason` (ex.: `invite-expired`, `family-ful
 
 - `moreDates`: até 11 outras datas do mesmo papel (`title`, `dueDate`, `dueTime`, `amountMinor`, `category`, `uncertainty`). O app salva cada uma marcada como um registro `<id>-d<n>`.
 - `barcode`: linha digitável de 47 ou 48 dígitos, só quando os dígitos verificadores conferem (`validBarcode` em `shared/`). Fica no registro do celular (e no backup do Drive); não vai para a família. A conferência não garante quem recebe o pagamento.
+
+## Medição de uso
+
+`reportUsage` (só com consentimento) grava `usage/{uid}` com `iid` aleatório, `firstDay`, `days` (até 60), `readDay`, `saveDay`, `inviteDay` e `inFamily`; `{ erase: true }` apaga. `dailyUsageSummary` (6h de São Paulo) apaga o que está parado há 180 dias e escreve os totais em `stats/usage`, visível no console do Firestore. O app não lê nenhum dos dois.

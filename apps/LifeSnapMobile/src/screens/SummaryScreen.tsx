@@ -1,3 +1,4 @@
+import { UsageQuestion } from '../ui/UsageQuestion';
 import { copyBarcode } from '../share/copyBarcode';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -126,6 +127,8 @@ export default function SummaryScreen({ navigation, reloadKey }: { navigation?: 
 
           {later.length > 0 ? <Text style={styles.section}>Próximos 7 dias</Text> : null}
           {later.map((ev) => line(ev, true))}
+
+          <UsageQuestion />
 
           <View style={styles.tile}>
             <Text style={styles.tileLabel}>Contas a pagar no mês</Text>

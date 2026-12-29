@@ -93,7 +93,7 @@ test.each([[false], [true]])('deleting the account signs out; records are erased
   await giveAiConsent('me');
   const r = await render(<PrivacyScreen />);
   if (erase) {
-    const toggle = r.root.findAll(n => typeof n.props.onValueChange === 'function')[0];
+    const toggle = r.root.findAll(n => typeof n.props.onValueChange === 'function' && n.props.accessibilityLabel === 'Apagar também os registros deste celular')[0];
     await act(async () => { toggle.props.onValueChange(true); });
   }
   await confirmDelete(r);

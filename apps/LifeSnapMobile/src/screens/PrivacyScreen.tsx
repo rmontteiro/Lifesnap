@@ -6,6 +6,7 @@ import { currentUid } from '../auth/session';
 import { getAiConsent, withdrawAiConsent } from '../privacy/consent';
 import { deleteAccount } from '../privacy/deleteAccount';
 import { openPlaySubscriptions, openPrivacyPolicy } from '../privacy/links';
+import { setUsageConsent, usageConsent } from '../usage/usage';
 import { colors } from '../ui/theme';
 
 /** Privacy policy, AI consent and account deletion. */
@@ -17,6 +18,18 @@ export default function PrivacyScreen() {
   const [consentDate, setConsentDate] = useState<Date | null>(null);
   const [eraseRecords, setEraseRecords] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  const [helps, setHelps] = useState(false);
+  useEffect(() => {
+    usageConsent().then((c) => setHelps(!!c));
+  }, []);
+  const onHelp = (on: boolean) => {
+    setHelps(on);
+    setUsageConsent(on).catch(() => {
+      setHelps(!on);
+      Alert.alert('Não foi possível alterar', 'Verifique a internet e tente novamente.');
+    });
+  };
 
   const load = useCallback(async () => {
     const consent = await getAiConsent(uid);
@@ -74,6 +87,14 @@ export default function PrivacyScreen() {
             <Text style={styles.link}>Retirar autorização</Text>
           </Pressable>
         ) : null}
+      </View>
+
+      <Text style={styles.section}>Ajudar a melhorar</Text>
+      <View style={[styles.card, styles.switchRow]}>
+        <Text style={[styles.text, { flex: 1 }]}>
+          Enviar os dias em que você usou, leu, salvou ou convidou. Nunca o conteúdo dos registros. Ao desligar, apagamos o que foi enviado.
+        </Text>
+        <Switch value={helps} onValueChange={onHelp} accessibilityLabel="Ajudar a melhorar o LifeSnap" />
       </View>
 
       {hasAccount ? (

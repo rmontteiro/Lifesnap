@@ -27,6 +27,7 @@ import { FindTime, type Picked } from '../ui/FindTime';
 import { OriginalRecord } from '../ui/OriginalRecord';
 import { DateField, TimeField } from '../ui/DateTimeFields';
 import { CHECK_PAYEE } from '../share/copyBarcode';
+import { markUsage } from '../usage/usage';
 import { ScheduleEditor, type Doubtful } from '../ui/ScheduleFields';
 import { EVENT_COLORS, categoryColor, colors, memberColor } from '../ui/theme';
 import { listAllRecords } from '../family/familyStore';
@@ -209,6 +210,7 @@ export default function ReviewScreen({ route, navigation }: any) {
         try {
           const res = await (record ? api.analyzeRecord(record) : api.extractDemo(did));
           result = res.extraction;
+          if (record) markUsage('read');
         } catch (e: unknown) {
           result = manualExtraction(record);
           if (!cancelled) setAiNote(aiUnavailable(e));
@@ -613,6 +615,7 @@ export default function ReviewScreen({ route, navigation }: any) {
       } else {
         await api.confirmDemo(did, [], assigneeUid ?? currentUid());
       }
+      markUsage('save');
       setSavedFlash(
         kept.length > 0
           ? `${kept.length + 1} datas salvas`
