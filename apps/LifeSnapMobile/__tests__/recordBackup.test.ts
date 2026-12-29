@@ -2,6 +2,7 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { backupRecords, lastBackupAt, recordKey, restoreRecords, type BackupStore } from '../src/drive/recordBackup';
+import * as fs from '@dr.pogodin/react-native-fs';
 import { listLocalRecords } from '../src/records/localRecords';
 
 const rec = (id: string, title = 'Conta') => ({
@@ -64,4 +65,25 @@ test('restore adds only the records missing on the phone and does not re-upload 
 
 test('record keys are safe file names', () => {
   expect(recordKey('doc/1:2')).toBe('registro_doc_1_2');
+});
+
+test('attached files go up once, leave with the attachment and come back on restore', async () => {
+  const store = fakeStore();
+  const file = { id: 'a-1', name: 'exame.pdf', mime: 'application/pdf', size: 3 };
+  (fs.exists as jest.Mock).mockResolvedValue(true);
+  await setLocal([{ ...rec('a'), attachments: [file] }]);
+  expect(await backupRecords(store)).toMatchObject({ uploaded: 1, failed: 0 });
+  expect((store.files.get('anexo_a-1') as any).base64).toBe('ZmFrZQ==');
+  (store.put as jest.Mock).mockClear();
+  await backupRecords(store);
+  expect(store.put).not.toHaveBeenCalled();
+
+  await AsyncStorage.clear();
+  (fs.exists as jest.Mock).mockResolvedValue(false);
+  expect(await restoreRecords(store)).toBe(1);
+  expect(fs.writeFile).toHaveBeenCalledWith('/data/files/anexos/a-1', 'ZmFrZQ==', 'base64');
+
+  await setLocal([rec('a')]);
+  await backupRecords(store);
+  expect(store.files.has('anexo_a-1')).toBe(false);
 });

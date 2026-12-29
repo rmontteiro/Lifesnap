@@ -20,6 +20,8 @@ import { alertsOf, type ReminderAlert, type ReminderOption } from '../reminders/
 import { DiscardGuard } from '../ui/DiscardGuard';
 import { AlertsEditor } from '../ui/AlertsEditor';
 import { RepeatField } from '../ui/RepeatField';
+import { boldSelection, listLine } from '../ui/formatting';
+import { createMeetRoom } from '../meet/createMeetRoom';
 import { FindTime, type Picked } from '../ui/FindTime';
 import { ScheduleEditor, type Doubtful } from '../ui/ScheduleFields';
 import { EVENT_COLORS, categoryColor, colors, memberColor } from '../ui/theme';
@@ -108,6 +110,7 @@ export default function ReviewScreen({ route, navigation }: any) {
   const [busy, setBusy] = useState<boolean | null>(null);
   const [color, setColor] = useState<string | null>(null);
   const [link, setLink] = useState('');
+  const [emailAlerts, setEmailAlerts] = useState(false);
   /** Free text. The AI may suggest the meeting link, password or room; what the person typed is never replaced. */
   const [additionalInfo, setAdditionalInfo] = useState('');
   const [family, setFamily] = useState<FamilyState | null>(null);
@@ -117,6 +120,9 @@ export default function ReviewScreen({ route, navigation }: any) {
   /** "Só eu": the family does not even see that the time is busy. */
   const [onlyMe, setOnlyMe] = useState(false);
   const [finding, setFinding] = useState(false);
+  /** Where the cursor is in "Informações complementares", for the formatting buttons. */
+  const selection = useRef({ start: 0, end: 0 });
+  const [creatingRoom, setCreatingRoom] = useState(false);
   const [existing, setExisting] = useState<LocalRecord | null>(null);
   const [amountText, setAmountText] = useState('');
   const [showDetails, setShowDetails] = useState(false);
@@ -219,6 +225,7 @@ export default function ReviewScreen({ route, navigation }: any) {
       setBusy(saved?.busy ?? null);
       setColor(saved?.color ?? null);
       setLink(saved?.link ?? '');
+      setEmailAlerts(!!saved?.emailAlerts);
       setParticipants(saved?.participants ?? []);
       setOnlyMe(saved?.visibility === 'private');
       if (saved) setAdditionalInfo(saved.additionalInfo ?? '');
@@ -448,6 +455,20 @@ export default function ReviewScreen({ route, navigation }: any) {
   const fromFamily = existing?.source === 'family';
   /** The record being changed repeats. */
   const series = !!existing?.repeat && !!date;
+  const onCreateRoom = async () => {
+    setCreatingRoom(true);
+    try {
+      const url = await createMeetRoom();
+      if (url) {
+        setEdited(true);
+        setLink(url);
+      }
+    } catch (e: any) {
+      Alert.alert('Não foi possível criar a sala', e?.message ?? 'Tente novamente.');
+    } finally {
+      setCreatingRoom(false);
+    }
+  };
   /** A time chosen in "Encontrar um horário" fills the event; who else takes part is invited. */
   const onPicked = ({ participants: invited, ...when }: Picked) => {
     setFinding(false);
@@ -519,6 +540,8 @@ export default function ReviewScreen({ route, navigation }: any) {
           color,
           link,
           additionalInfo,
+          emailAlerts,
+          attachments: split?.attachments,
           done: split ? !!split.doneDates?.includes(date!) && scope === 'one' : existing?.done ?? false,
           family: family?.info ? (shared ? { fid: family.info.fid, uid: family.uid } : null) : split?.family,
         });
@@ -627,6 +650,22 @@ export default function ReviewScreen({ route, navigation }: any) {
                 setAlerts(next);
               }}
             />
+            {shownAlerts.length ? (
+              <View style={styles.shareRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.shareTitle}>Avisar também por e-mail</Text>
+                  <Text style={styles.shareText}>Para o e-mail da sua conta. O título e a data vão para o servidor do LifeSnap.</Text>
+                </View>
+                <Switch
+                  value={emailAlerts}
+                  onValueChange={(v) => {
+                    setEdited(true);
+                    setEmailAlerts(v);
+                  }}
+                  accessibilityLabel="Avisar também por e-mail"
+                />
+              </View>
+            ) : null}
 
             <Text style={styles.label}>Na agenda</Text>
             <View style={styles.chips}>
@@ -688,6 +727,11 @@ export default function ReviewScreen({ route, navigation }: any) {
               autoCorrect={false}
               keyboardType="url"
             />
+            {link.trim() ? null : (
+              <Pressable style={styles.textBtn} onPress={onCreateRoom} disabled={creatingRoom} accessibilityRole="button">
+                <Text style={styles.moreText}>{creatingRoom ? 'Criando a sala…' : '+ Criar sala do Meet'}</Text>
+              </Pressable>
+            )}
 
             <Text style={styles.label}>Informações complementares (opcional)</Text>
             <TextInput
@@ -701,7 +745,25 @@ export default function ReviewScreen({ route, navigation }: any) {
               placeholderTextColor={colors.placeholder}
               accessibilityLabel="Informações complementares"
               multiline
+              onSelectionChange={(e) => {
+                selection.current = e.nativeEvent.selection;
+              }}
             />
+            <View style={styles.formatRow}>
+              {([['Negrito', boldSelection], ['• Lista', listLine]] as const).map(([label, format]) => (
+                <Pressable
+                  key={label}
+                  style={styles.textBtn}
+                  onPress={() => {
+                    checkInfo();
+                    setAdditionalInfo((text) => format(text, selection.current));
+                  }}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.moreText}>{label}</Text>
+                </Pressable>
+              ))}
+            </View>
             {uncertainFields.includes('additionalInfo') ? <CheckButton onPress={checkInfo} /> : null}
           </>
         )}
@@ -909,6 +971,8 @@ const styles = StyleSheet.create({
   areaBtn: { minHeight: 44, justifyContent: 'center' },
   shareRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderRadius: 12, padding: 14, marginTop: 20 },
   familyNote: { marginTop: 18 },
+  textBtn: { minHeight: 44, justifyContent: 'center' },
+  formatRow: { flexDirection: 'row', gap: 24 },
   findBtn: { borderColor: colors.border, borderWidth: 1, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
   shareTitle: { color: colors.text, fontWeight: '700' },
   shareText: { color: colors.textMuted, fontSize: 13, lineHeight: 18, marginTop: 2 },

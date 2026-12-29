@@ -247,3 +247,9 @@ As recusas chegam ao app em `details.reason` (ex.: `invite-expired`, `family-ful
 - O acesso de revisor do Google Play também pode criar uma família de até 4 pessoas, porque o revisor não pode comprar o plano. A cota de IA compartilhada continua exclusiva do plano Família.
 - Se o plano do responsável vencer, a família continua vendo os compromissos, mas ninguém novo entra e a IA compartilhada para.
 - No celular (`src/family/`), cada sincronização compara tudo de novo: sem internet, nada se perde. Se os dois lados mudaram o mesmo compromisso, vale a versão de quem o registrou.
+
+## Complementos (29/12/2026)
+- "Informações complementares" aceita `**negrito**`, linhas que começam com `- ` (lista) e links. É texto puro no registro; a formatação é só na exibição.
+- Anexos (`attachments`: id, nome, tipo, tamanho): até 10 por registro e 10 MB cada, em `files/anexos/<id>` no celular. Não vão ao servidor nem à família. O backup do Drive sobe cada um uma vez (`anexo_<id>`, base64) e a restauração os traz de volta. Arquivos sem registro são apagados na abertura do app. Abrir usa o módulo nativo `FileOpener` + FileProvider limitado a `anexos/`.
+- Sala do Meet: `POST https://meet.googleapis.com/v2/spaces` direto do celular, com o escopo `meetings.space.created` pedido no primeiro uso. O endereço vai para o campo de link.
+- Aviso por e-mail (`emailAlerts` no registro): o celular calcula os mesmos momentos dos lembretes e envia a `setEmailAlerts` só momento, título e a linha da notificação (até 100). O servidor guarda em `emailReminders/{uid}` até o envio; `sendEmailAlerts` roda a cada 5 minutos, manda apenas ao e-mail verificado da própria conta, até 30 por dia. A exclusão da conta apaga a lista.

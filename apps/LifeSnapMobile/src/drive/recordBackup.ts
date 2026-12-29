@@ -8,6 +8,7 @@
  *   (new phone, reinstall). It never overwrites what is on the phone.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { hasAttachment, readAttachment, writeAttachment } from '../attachments/attachments';
 import { listLocalRecords, mergeLocalRecords, type LocalRecord } from '../records/localRecords';
 
 export const RECORD_KEY_PREFIX = 'registro_';
@@ -31,6 +32,10 @@ export interface BackupResult {
   /** Why the first failure happened, to show to the person. */
   error?: string;
 }
+
+/** Each attached file goes up once, as its own document. */
+export const ATTACHMENT_KEY_PREFIX = 'anexo_';
+const ATTACHMENT_MARK = 'anexo:';
 
 export function recordKey(id: string): string {
   return `${RECORD_KEY_PREFIX}${id.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
@@ -88,10 +93,25 @@ export async function backupRecords(store: BackupStore, now: Date = new Date()):
     }
   }
 
-  for (const id of Object.keys(uploaded)) {
-    if (localIds.has(id)) continue;
+  const attached = new Map(records.flatMap(r => (r.attachments ?? []).map(a => [a.id, { a, record: r }] as const)));
+  for (const [id, { a, record }] of attached) {
+    if (uploaded[ATTACHMENT_MARK + id]) continue;
     try {
-      await store.remove(recordKey(id));
+      if (!(await hasAttachment(id))) continue;
+      const when = new Date(record.confirmedAt);
+      await store.put(ATTACHMENT_KEY_PREFIX + id, { id, name: a.name, mime: a.mime, base64: await readAttachment(id) }, Number.isNaN(when.getTime()) ? now : when);
+      uploaded[ATTACHMENT_MARK + id] = 'ok';
+    } catch (e) {
+      result.failed++;
+      result.error ??= e instanceof Error ? e.message : undefined;
+    }
+  }
+
+  for (const id of Object.keys(uploaded)) {
+    const file = id.startsWith(ATTACHMENT_MARK) ? id.slice(ATTACHMENT_MARK.length) : null;
+    if (file ? attached.has(file) : localIds.has(id)) continue;
+    try {
+      await store.remove(file ? ATTACHMENT_KEY_PREFIX + file : recordKey(id));
       delete uploaded[id];
       result.removed++;
     } catch (e) {
@@ -115,9 +135,24 @@ export async function restoreRecords(store: BackupStore): Promise<number> {
     if (doc?.value && typeof doc.value.id === 'string') found.push(doc.value);
   }
   const added = await mergeLocalRecords(found);
+  // The files of the records on this phone that are not here yet.
+  const onDrive = await store.keys(ATTACHMENT_KEY_PREFIX);
+  const files = new Set((await listLocalRecords()).flatMap(r => r.attachments?.map(a => a.id) ?? []));
+  const restored: string[] = [];
+  for (const entry of onDrive) {
+    const id = entry.key.slice(ATTACHMENT_KEY_PREFIX.length);
+    if (!files.has(id)) continue;
+    if (!(await hasAttachment(id))) {
+      const doc = await store.get<{ base64?: unknown }>(entry.key);
+      if (typeof doc?.value?.base64 !== 'string') continue;
+      await writeAttachment(id, doc.value.base64);
+    }
+    restored.push(id);
+  }
   // Restored records are already in Drive: mark them so they are not uploaded again.
   const uploaded = await loadUploaded();
   for (const r of found) uploaded[r.id] = fingerprint(r);
+  for (const id of restored) uploaded[ATTACHMENT_MARK + id] = 'ok';
   await AsyncStorage.setItem(UPLOADED_KEY, JSON.stringify(uploaded));
   return added;
 }

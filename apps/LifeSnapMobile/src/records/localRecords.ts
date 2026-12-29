@@ -25,6 +25,13 @@ export interface RecordNote {
   updatedAt?: string;
 }
 
+export interface Attachment {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+}
+
 export interface LocalRecord extends ConfirmedEventV1 {
   id: string;
   /** 'family' = shared by someone else; it comes from the server and is never in this phone's own list. */
@@ -57,6 +64,10 @@ export interface LocalRecord extends ConfirmedEventV1 {
   participants?: string[];
   /** "Só eu": not even the busy time is shown to the family. Absent = "Só Ocupado" for who authorized it. */
   visibility?: 'private';
+  /** Photos and files kept on this phone (see attachments/). */
+  attachments?: Attachment[];
+  /** Also send the reminders of this record to the person's own e-mail. */
+  emailAlerts?: boolean;
   /** Meeting link. Stays on this phone. */
   link?: string;
   /** "Informações complementares": free text. The AI may suggest how to join (link, password); the person confirms. Absent when empty. */
@@ -96,6 +107,9 @@ export async function saveConfirmedRecord(args: {
   dueTime?: string | null;
   reminder?: ReminderOption | null;
   additionalInfo?: string;
+  emailAlerts?: boolean;
+  /** For a date saved apart from its series: the files of the series go with it. */
+  attachments?: Attachment[];
   done?: boolean;
   endDate?: string | null;
   endTime?: string | null;
@@ -138,6 +152,9 @@ export async function saveConfirmedRecord(args: {
   const previous = all.find(r => r.id === args.id);
   if (previous?.reschedules) record.reschedules = previous.reschedules;
   if (previous?.notes) record.notes = previous.notes;
+  const attachments = previous?.attachments ?? args.attachments;
+  if (attachments?.length) record.attachments = attachments;
+  if (args.emailAlerts) record.emailAlerts = true;
   if (args.repeat) {
     record.repeat = args.repeat;
     if (previous?.exdates) record.exdates = previous.exdates;

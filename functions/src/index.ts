@@ -15,6 +15,8 @@ import { deleteAccountData } from './account';
 import { FamilyError, acceptInvite, addComment, createInvite, deleteComment, deleteEvent, leaveFamily as leaveFamilyOf, readFamily, removeMember, respondEvent, revokeInvite, saveEvent, setMemberRole, updateEvent, type FamilyFailure } from './family';
 import { acceptViewerInvite, changeViewer, createViewerInvite, leaveViewing, listViewers, listViewing, readViewing, setExternalConsent } from './viewers';
 import { findTime, parseSearch, setAvailability } from './findTime';
+import { createTransport } from 'nodemailer';
+import { EmailAlertError, sendDueEmails, setEmailReminders } from './emailAlerts';
 import { MAX_PREFERENCE_CHARS, rankSlotsWithGemini, validZone } from './slotRanking';
 import { InvalidRecordError, parseRecordInput, quotaDay } from './analyze';
 import { organizeNoteWithGemini, parseNoteInput } from './note';
@@ -464,6 +466,39 @@ export const findFamilyTime = onCall({ secrets: [geminiApiKey], maxInstances: 10
     logger.warn('findFamilyTime: preference not applied', error);
     return { ...found, ranked: false, reason: error instanceof HttpsError ? (error.details as { reason?: string } | undefined)?.reason ?? 'ai-unavailable' : 'ai-unavailable' };
   }
+});
+
+// E-mail reminders (see emailAlerts.ts). The account that sends them is kept in two secrets.
+const smtpUser = defineSecret('SMTP_USER');
+const smtpPassword = defineSecret('SMTP_PASSWORD');
+const smtpHost = defineString('SMTP_HOST', { default: 'smtp.gmail.com' });
+
+export const setEmailAlerts = onCall({ maxInstances: 10 }, async request => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Authentication required.');
+  try {
+    return await setEmailReminders({ db, uid, items: (request.data as { items?: unknown } | null)?.items, now: Date.now() });
+  } catch (error) {
+    if (error instanceof EmailAlertError) throw new HttpsError('invalid-argument', error.message);
+    throw error;
+  }
+});
+
+export const sendEmailAlerts = onSchedule({ schedule: 'every 5 minutes', secrets: [smtpUser, smtpPassword], maxInstances: 1 }, async () => {
+  const user = smtpUser.value().trim();
+  const transport = createTransport({ host: smtpHost.value(), port: 465, secure: true, auth: { user, pass: smtpPassword.value().trim() } });
+  const sent = await sendDueEmails({
+    db,
+    now: Date.now(),
+    emailOf: async uid => {
+      const account = await getAuth().getUser(uid).catch(() => null);
+      return account?.emailVerified && account.email ? account.email : null;
+    },
+    send: async (to, subject, text) => {
+      await transport.sendMail({ from: { name: 'LifeSnap', address: user }, to, subject, text });
+    }
+  });
+  if (sent) logger.info(`sendEmailAlerts: ${sent} sent`);
 });
 
 // Viewers from outside the family (see viewers.ts).

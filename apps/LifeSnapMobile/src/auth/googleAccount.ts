@@ -22,22 +22,9 @@ import {
   type Auth,
   type User,
 } from 'firebase/auth';
+import { GOOGLE_WEB_CLIENT_ID, configureGoogleSignIn } from './configureGoogleSignIn';
 
-declare const process: {
-  env: Record<string, string | undefined>;
-};
-
-/** OAuth client of type "Web application" in the Firebase / Google Cloud project. */
-export const GOOGLE_WEB_CLIENT_ID =
-  process.env.GOOGLE_WEB_CLIENT_ID ?? 'demo-lifesnap-web-client.apps.googleusercontent.com';
-
-let configured = false;
-
-export function configureGoogleSignIn(): void {
-  if (configured) return;
-  GoogleSignin.configure({ webClientId: GOOGLE_WEB_CLIENT_ID });
-  configured = true;
-}
+export { GOOGLE_WEB_CLIENT_ID, configureGoogleSignIn };
 
 export class GoogleSignInError extends Error {
   constructor(

@@ -60,6 +60,26 @@ firebase functions:secrets:set GEMINI_API_KEY
 firebase functions:secrets:set REVIEWER_ACCESS_CODE
 ```
 
+### Conta que envia os avisos por e-mail
+
+1. Crie uma conta Google só para o app (por exemplo `lifesnap.avisos@gmail.com`), ligue a verificação em duas
+   etapas e gere uma **senha de app** em <https://myaccount.google.com/apppasswords>.
+2. Grave o endereço e a senha de app como segredos:
+
+```sh
+firebase functions:secrets:set SMTP_USER
+firebase functions:secrets:set SMTP_PASSWORD
+```
+
+Outro provedor de SMTP (porta 465) também serve: informe o servidor no parâmetro `SMTP_HOST`
+(padrão `smtp.gmail.com`).
+
+### Sala do Meet pelo app
+
+No Google Cloud (mesmo projeto do login), ative a **Google Meet REST API** e, na tela de consentimento OAuth,
+adicione o escopo `https://www.googleapis.com/auth/meetings.space.created`. Ele é "sensível": até o Google
+verificar o app, quem usar o botão vê o aviso de app não verificado, e há um limite de usuários.
+
 ## 6. Publicar
 
 ```sh

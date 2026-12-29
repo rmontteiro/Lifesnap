@@ -219,6 +219,8 @@ export const api = {
   respondFamilyEvent: (eventId: string, response: ParticipantResponse) =>
     call<{ saved: boolean }>('respondFamilyEvent', { eventId, response }),
   // Authorizes (or, with null, withdraws) showing the family when this person is busy. Only start and end.
+  /** Replaces the e-mail reminders still to come (see reminders/emailAlerts.ts). */
+  setEmailAlerts: (items: Array<{ at: number; title: string; body: string }>) => call<{ count: number }>('setEmailAlerts', { items }),
   setFamilyAvailability: (blocks: Array<{ from: number; to: number }> | null) =>
     call<{ enabled: boolean }>('setFamilyAvailability', { blocks }),
   // Free times for the chosen people; a written preference has the AI put them in order.

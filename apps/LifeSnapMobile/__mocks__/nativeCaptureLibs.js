@@ -22,3 +22,11 @@ module.exports = {
     AudioEncoderAndroidType: { AAC: 3 },
   },
 };
+Object.assign(module.exports.fs, {
+  DocumentDirectoryPath: '/data/files',
+  exists: jest.fn().mockResolvedValue(false),
+  mkdir: jest.fn().mockResolvedValue(undefined),
+  copyFile: jest.fn().mockResolvedValue(undefined),
+  writeFile: jest.fn().mockResolvedValue(undefined),
+  readDir: jest.fn().mockResolvedValue([]),
+});

@@ -11,6 +11,7 @@ import { leaveViewing } from './viewers';
  *   redeemed again by another account (fraud prevention, stated in the privacy policy).
  * - The login goes last: if something fails before it, the person can still sign in and try again.
  *
+ * - emailReminders/{uid}: the reminders still to be sent by e-mail are erased.
  * - viewing: the accesses to other families end, and the person's name leaves them.
  * - family: the person leaves it and what they shared is erased; if they own it, the whole family is.
  *
@@ -33,6 +34,7 @@ export async function deleteAccountData(args: {
   for (const doc of subscriptionTokens.docs) writes.push(writer.delete(doc.ref));
   for (const doc of creditTokens.docs) writes.push(writer.update(doc.ref, { uid: null }));
   await Promise.all([writer.close(), ...writes]);
+  await db.doc(`emailReminders/${uid}`).delete();
   await db.recursiveDelete(db.doc(`users/${uid}`));
   try {
     await deleteLogin(uid);

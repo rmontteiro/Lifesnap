@@ -16,9 +16,11 @@
     "firebase-functions": "^7.4.0",
     "google-auth-library": "^10.9.1",
     "music-metadata": "^13.6.1",
+    "nodemailer": "^11.4.1",
     "pdf-lib": "^1.17.1"
   },
   "devDependencies": {
+    "@types/nodemailer": "^8.0.2",
     "typescript": "^5.8.3"
   }
 }

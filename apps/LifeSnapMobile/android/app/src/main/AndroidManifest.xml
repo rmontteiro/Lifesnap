@@ -59,6 +59,17 @@
         </intent-filter>
       </activity>
 
+      <!-- Anexos: abre o arquivo no app do celular que entende o tipo, sem expor o resto -->
+      <provider
+        android:name=".files.AttachmentProvider"
+        android:authorities="${applicationId}.anexos"
+        android:exported="false"
+        android:grantUriPermissions="true">
+        <meta-data
+          android:name="android.support.FILE_PROVIDER_PATHS"
+          android:resource="@xml/attachment_paths" />
+      </provider>
+
       <!-- Widget "Hoje no LifeSnap" (react-native-android-widget) -->
       <receiver
         android:name=".widget.TodayWidget"
