@@ -1,5 +1,7 @@
 // Portuguese (the source text) → [English, Spanish]. Every t('…') in the app needs a line here.
 export const STRINGS: Record<string, readonly [en: string, es: string]> = {
+  'Não há horário com todos livres nesse período.': ['There\'s no time with everyone free in that period.', 'No hay ningún horario en ese período en que todos estén libres.'],
+  'Não há horário com você livre nesse período.': ['There\'s no time when you\'re free in that period.', 'No hay ningún horario en ese período en que estés libre.'],
   'Os planos ainda não estão à venda no iPhone.': ['Plans aren\'t on sale on iPhone yet.', 'Los planes aún no están a la venta en iPhone.'],
   'Dia': ['Day', 'Día'],
   'Semana': ['Week', 'Semana'],
@@ -741,9 +743,6 @@ export const STRINGS: Record<string, readonly [en: string, es: string]> = {
   'Preferência para a IA': ['Preference for AI', 'Preferencia para la IA'],
   'A IA ordena os horários livres e gasta 1 análise do plano.': ['AI ranks the free times and uses 1 plan reading.', 'La IA ordena los horarios libres y gasta 1 lectura del plan.'],
   'Procurar horários': ['Search times', 'Buscar horarios'],
-  'Não há horário com {0} nesse período.': ['There\'s no time with {0} in that period.', 'No hay horario con {0} en ese período.'],
-  'todos livres': ['everyone free', 'todos libres'],
-  'você livre': ['you free', 'tú libre'],
   'O que mais perto atende': ['Closest options', 'Lo que más se acerca'],
   'Dia {0}{1}': ['Day {0}{1}', 'Día {0}{1}'],
   ', {0} item(ns)': [', {0} item(s)', ', {0} elemento(s)'],

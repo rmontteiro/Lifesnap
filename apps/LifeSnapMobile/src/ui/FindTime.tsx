@@ -228,7 +228,7 @@ export function FindTime({ family, excludeId, onUse, onClose }: {
             {found.options.map(option)}
             {found.options.length === 0 ? (
               <>
-                <Text style={styles.warn}>{t('Não há horário com {0} nesse período.', others.length ? t('todos livres') : t('você livre'))}</Text>
+                <Text style={styles.warn}>{others.length ? t('Não há horário com todos livres nesse período.') : t('Não há horário com você livre nesse período.')}</Text>
                 {found.closest.length ? <Text style={styles.label}>{t('O que mais perto atende')}</Text> : null}
                 {found.closest.map(option)}
               </>
