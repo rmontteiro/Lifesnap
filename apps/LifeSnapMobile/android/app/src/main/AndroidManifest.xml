@@ -51,6 +51,16 @@
           <category android:name="android.intent.category.BROWSABLE" />
           <data android:scheme="lifesnap" android:host="gcal" android:pathPrefix="/callback" />
         </intent-filter>
+        <!-- Menu "Compartilhar" do WhatsApp e de outros apps: foto, PDF, áudio ou texto -->
+        <intent-filter>
+          <action android:name="android.intent.action.SEND" />
+          <action android:name="android.intent.action.SEND_MULTIPLE" />
+          <category android:name="android.intent.category.DEFAULT" />
+          <data android:mimeType="image/*" />
+          <data android:mimeType="audio/*" />
+          <data android:mimeType="application/pdf" />
+          <data android:mimeType="text/plain" />
+        </intent-filter>
         <!-- Botão "+ Registrar" do widget (lifesnap://new) -->
         <intent-filter>
           <action android:name="android.intent.action.VIEW" />

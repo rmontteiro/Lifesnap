@@ -3,6 +3,8 @@ import { httpsCallable } from 'firebase/functions';
 import { getFirebaseFunctions, ensureSignedIn } from './firebase';
 import type { Category, ConfirmedEventV1, ExtractionV1, RecordLocation } from '@lifesnap/shared';
 import { readFamilyState } from './family/familyStore';
+import { ensureAiUser } from './auth/session';
+import { deviceHash } from './share/incoming';
 import type { FamilyRole } from './family/roles';
 
 export interface DemoDocument {
@@ -165,6 +167,9 @@ export interface SubscriptionStatus {
   maxMembers?: number;
   /** Pay-as-you-go analyses left. */
   credits?: number;
+  /** Free readings of the month for who has no plan, counted for this phone. */
+  freeLimit?: number;
+  freeUsed?: number;
   expiryTimeMillis: number | null;
   state: string | null;
 }
@@ -177,13 +182,24 @@ async function withFamily(data: object): Promise<Record<string, unknown>> {
   return fid ? { ...data, fid } : { ...data };
 }
 
+/** The phone, for the free readings of who has no plan. */
+async function withDevice(data: object): Promise<Record<string, unknown>> {
+  const device = await deviceHash();
+  return device ? { ...data, device } : { ...data };
+}
+
+/** A call that reads with the AI: it works without a Google account. */
+async function aiCall<T>(name: string, data: object): Promise<T> {
+  await ensureAiUser();
+  return call<T>(name, await withDevice(await withFamily(data)));
+}
+
 export const api = {
   // Server-side AI for every kind of record. The result comes back to the phone, which stores it locally.
-  analyzeRecord: async (record: RecordForAnalysis) =>
-    call<{ kind: string; extraction: ExtractionV1 }>('analyzeRecord', await withFamily(record)),
+  analyzeRecord: (record: RecordForAnalysis) => aiCall<{ kind: string; extraction: ExtractionV1 }>('analyzeRecord', record),
   // Suggests the text of a note. `note` is null when the AI understood nothing. Nothing is stored on the server.
-  organizeNote: async (draft: NoteDraft) => call<{ note: string | null }>('organizeNote', await withFamily(draft)),
-  getSubscriptionStatus: () => call<SubscriptionStatus>('getSubscriptionStatus', {}),
+  organizeNote: (draft: NoteDraft) => aiCall<{ note: string | null }>('organizeNote', draft),
+  getSubscriptionStatus: async () => call<SubscriptionStatus>('getSubscriptionStatus', await withDevice({})),
   // Send the Google Play purchase token after buying (or when restoring purchases).
   verifyPlaySubscription: (purchaseToken: string) =>
     call<Omit<SubscriptionStatus, 'required'>>('verifyPlaySubscription', { purchaseToken }),

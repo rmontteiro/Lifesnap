@@ -55,7 +55,7 @@ export function Invitees({ eventId, participants, family, busy, run }: {
                 accessibilityRole="button"
                 accessibilityState={{ selected: mine === a.value }}
               >
-                <Text style={styles.sendText}>{a.label}</Text>
+                <Text style={styles.answerText}>{a.label}</Text>
               </Pressable>
             ))}
           </View>
@@ -147,9 +147,10 @@ const styles = StyleSheet.create({
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginTop: 8 },
   input: { flex: 1, backgroundColor: colors.surface, borderRadius: 12, color: colors.text, paddingHorizontal: 12, paddingVertical: 12, fontSize: 15, minHeight: 48, textAlignVertical: 'top' },
   send: { backgroundColor: colors.primary, borderRadius: 12, minHeight: 48, justifyContent: 'center', paddingHorizontal: 16 },
-  sendText: { color: colors.text, fontWeight: '700' },
+  answerText: { color: colors.text, fontWeight: '700' },
+  sendText: { color: colors.onPrimary, fontWeight: '700' },
   history: { color: colors.textMuted, fontSize: 13, lineHeight: 22 },
   answers: { flexDirection: 'row', gap: 8, marginTop: 6 },
   answer: { flex: 1, backgroundColor: colors.surface, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  answerChosen: { backgroundColor: colors.primary },
+  answerChosen: { backgroundColor: colors.primarySoft },
 });

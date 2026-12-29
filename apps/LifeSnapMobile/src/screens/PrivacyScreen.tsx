@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFirebaseAuth } from '../firebase';
+import { currentUid } from '../auth/session';
 import { getAiConsent, withdrawAiConsent } from '../privacy/consent';
 import { deleteAccount } from '../privacy/deleteAccount';
 import { openPlaySubscriptions, openPrivacyPolicy } from '../privacy/links';
@@ -10,13 +11,15 @@ import { colors } from '../ui/theme';
 /** Privacy policy, AI consent and account deletion. */
 export default function PrivacyScreen() {
   const insets = useSafeAreaInsets();
-  const uid = getFirebaseAuth().currentUser?.uid ?? null;
+  const uid = currentUid();
+  /** Before the first reading with the AI, and after signing out, there is nothing on the server. */
+  const hasAccount = !!getFirebaseAuth().currentUser;
   const [consentDate, setConsentDate] = useState<Date | null>(null);
   const [eraseRecords, setEraseRecords] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const consent = uid ? await getAiConsent(uid) : null;
+    const consent = await getAiConsent(uid);
     setConsentDate(consent ? new Date(consent.givenAt) : null);
   }, [uid]);
 
@@ -25,13 +28,11 @@ export default function PrivacyScreen() {
   }, [load]);
 
   const onWithdraw = async () => {
-    if (!uid) return;
     await withdrawAiConsent(uid);
     load();
   };
 
   const runDelete = async () => {
-    if (!uid) return;
     setBusy(true);
     try {
       // Signing out at the end brings the app back to the sign-in screen.
@@ -75,36 +76,40 @@ export default function PrivacyScreen() {
         ) : null}
       </View>
 
-      <Text style={styles.section}>Excluir conta</Text>
-      <View style={styles.card}>
-        <Text style={styles.text}>
-          Apaga do servidor sua conta, os dados da assinatura, o saldo de análises, o histórico de uso e o que
-          você compartilhou com a família. Se você é responsável por uma família, ela é encerrada para todos. As cópias no seu
-          Google Drive continuam lá até você apagá-las.
-        </Text>
-        <Text style={[styles.text, styles.gap]}>Excluir a conta não cancela a assinatura. Cancele antes no Google Play.</Text>
-        <Pressable onPress={openPlaySubscriptions} accessibilityRole="link">
-          <Text style={styles.link}>Abrir assinaturas do Google Play</Text>
-        </Pressable>
-        <View style={styles.switchRow}>
-          <Text style={[styles.text, { flex: 1 }]}>Apagar também os registros deste celular</Text>
-          <Switch
-            value={eraseRecords}
-            onValueChange={setEraseRecords}
-            disabled={busy}
-            accessibilityLabel="Apagar também os registros deste celular"
-          />
-        </View>
-        <Pressable
-          style={[styles.danger, busy && { opacity: 0.6 }]}
-          onPress={onDelete}
-          disabled={busy}
-          accessibilityRole="button"
-          testID="delete-account"
-        >
-          {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.dangerText}>Excluir minha conta</Text>}
-        </Pressable>
-      </View>
+      {hasAccount ? (
+        <>
+          <Text style={styles.section}>Excluir conta</Text>
+          <View style={styles.card}>
+            <Text style={styles.text}>
+              Apaga do servidor sua conta, os dados da assinatura, o saldo de análises, o histórico de uso e o que
+              você compartilhou com a família. Se você é responsável por uma família, ela é encerrada para todos. As cópias no seu
+              Google Drive continuam lá até você apagá-las.
+            </Text>
+            <Text style={[styles.text, styles.gap]}>Excluir a conta não cancela a assinatura. Cancele antes no Google Play.</Text>
+            <Pressable onPress={openPlaySubscriptions} accessibilityRole="link">
+              <Text style={styles.link}>Abrir assinaturas do Google Play</Text>
+            </Pressable>
+            <View style={styles.switchRow}>
+              <Text style={[styles.text, { flex: 1 }]}>Apagar também os registros deste celular</Text>
+              <Switch
+                value={eraseRecords}
+                onValueChange={setEraseRecords}
+                disabled={busy}
+                accessibilityLabel="Apagar também os registros deste celular"
+              />
+            </View>
+            <Pressable
+              style={[styles.danger, busy && { opacity: 0.6 }]}
+              onPress={onDelete}
+              disabled={busy}
+              accessibilityRole="button"
+              testID="delete-account"
+            >
+              {busy ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.dangerText}>Excluir minha conta</Text>}
+            </Pressable>
+          </View>
+        </>
+      ) : null}
     </ScrollView>
   );
 }
@@ -116,8 +121,8 @@ const styles = StyleSheet.create({
   title: { color: colors.text, fontWeight: '700', fontSize: 16, marginBottom: 2 },
   text: { color: colors.textSoft, fontSize: 14, lineHeight: 20 },
   gap: { marginTop: 10 },
-  link: { color: '#8f9bff', fontWeight: '600', paddingVertical: 10 },
+  link: { color: colors.link, fontWeight: '600', paddingVertical: 10 },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 8 },
   danger: { backgroundColor: colors.danger, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
-  dangerText: { color: '#fff', fontWeight: '700', fontSize: 16 },
+  dangerText: { color: '#ffffff', fontWeight: '700', fontSize: 16 },
 });

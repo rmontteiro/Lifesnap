@@ -136,7 +136,7 @@ export default function CaptureScreen({ navigation, route }: any) {
         </>
         )}
 
-        {busy ? <ActivityIndicator color="#5261f5" style={{ marginTop: 16 }} /> : null}
+        {busy ? <ActivityIndicator color={colors.primary} style={{ marginTop: 16 }} /> : null}
       </ScrollView>
     </SafeAreaView>
   );
@@ -159,25 +159,25 @@ function Option(props: { icon: string; label: string; onPress: () => void; disab
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#0f1220' },
-  h1: { color: '#fff', fontSize: 24, fontWeight: '700', marginBottom: 6 },
-  note: { color: '#aab1d6', fontSize: 15, lineHeight: 22, marginBottom: 16 },
+  safe: { flex: 1, backgroundColor: colors.background },
+  h1: { color: colors.text, fontSize: 24, fontWeight: '700', marginBottom: 6 },
+  note: { color: colors.textMuted, fontSize: 15, lineHeight: 22, marginBottom: 16 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   option: {
-    flexBasis: '47%', flexGrow: 1, minHeight: 104, backgroundColor: '#151930', borderColor: '#2d355c', borderWidth: 1,
+    flexBasis: '47%', flexGrow: 1, minHeight: 104, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1,
     borderRadius: 14, alignItems: 'center', justifyContent: 'center', padding: 12,
   },
-  optionActive: { borderColor: '#ff5b6c', backgroundColor: '#2a1520' },
+  optionActive: { borderColor: colors.danger, backgroundColor: colors.dangerSoft },
   optionIcon: { fontSize: 32 },
-  optionLabel: { color: '#fff', fontSize: 16, fontWeight: '600', marginTop: 8, textAlign: 'center' },
-  section: { color: '#fff', fontSize: 17, fontWeight: '700', marginTop: 24, marginBottom: 8 },
+  optionLabel: { color: colors.text, fontSize: 16, fontWeight: '600', marginTop: 8, textAlign: 'center' },
+  section: { color: colors.text, fontSize: 17, fontWeight: '700', marginTop: 24, marginBottom: 8 },
   input: {
-    minHeight: 110, backgroundColor: '#151930', borderColor: '#2d355c', borderWidth: 1, borderRadius: 12,
-    color: '#fff', fontSize: 16, padding: 12, textAlignVertical: 'top',
+    minHeight: 110, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 12,
+    color: colors.text, fontSize: 16, padding: 12, textAlignVertical: 'top',
   },
-  button: { backgroundColor: '#5261f5', borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  button: { backgroundColor: colors.primary, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
+  buttonText: { color: colors.onPrimary, fontSize: 16, fontWeight: '700' },
   disabled: { opacity: 0.5 },
-  bigRecord: { backgroundColor: '#1a1f33', borderRadius: 20, borderWidth: 1, borderColor: '#2d355c', alignItems: 'center', paddingVertical: 40, marginTop: 8 },
+  bigRecord: { backgroundColor: colors.surface, borderRadius: 20, borderWidth: 1, borderColor: colors.border, alignItems: 'center', paddingVertical: 40, marginTop: 8 },
   bigRecordIcon: { fontSize: 56 },
 });

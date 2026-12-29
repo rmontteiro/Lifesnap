@@ -216,7 +216,7 @@ export function FindTime({ family, excludeId, onUse, onClose }: {
 
         {invalid ? <Text style={styles.warn}>{invalid}</Text> : null}
         <Pressable style={[styles.search, (!!invalid || searching) && { opacity: 0.5 }]} onPress={search} disabled={!!invalid || searching} accessibilityRole="button">
-          <Text style={styles.text}>Procurar horários</Text>
+          <Text style={[styles.text, { color: colors.onPrimary }]}>Procurar horários</Text>
         </Pressable>
         {searching ? <ActivityIndicator color={colors.primary} style={{ marginTop: 12 }} /> : null}
         {problem ? <Text style={styles.warn}>{problem}</Text> : null}
@@ -249,7 +249,7 @@ const styles = StyleSheet.create({
   warn: { color: colors.warn, lineHeight: 20, marginTop: 10 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.surface, borderRadius: 18, paddingHorizontal: 14, minHeight: 40 },
-  chosen: { backgroundColor: colors.primary },
+  chosen: { backgroundColor: colors.primarySoft },
   dot: { width: 10, height: 10, borderRadius: 5 },
   text: { color: colors.text, fontWeight: '600' },
   row: { flexDirection: 'row', gap: 8 },

@@ -270,3 +270,53 @@ test('deleteMyAccount requires sign-in and an explicit confirmation', async () =
   await assert.rejects(deleteMyAccount.run(request(null, { confirm: true })), { code: 'unauthenticated' });
   await assert.rejects(deleteMyAccount.run(request(newUid(), {})), { code: 'invalid-argument' });
 });
+
+// Free readings: per account and per phone, with a ceiling for everybody together.
+const free = { limit: 5, ceiling: 1_000_000 };
+const newDevice = () => (randomUUID() + randomUUID()).replaceAll('-', '');
+const useAll = async (uid, deviceHash) => {
+  for (let i = 0; i < free.limit; i++) assert.equal((await reserve(uid, { deviceHash, free })).source, 'free');
+};
+
+test('without a plan there are 5 free readings a month, then it says they are over', async () => {
+  const uid = newUid();
+  const deviceHash = newDevice();
+  await useAll(uid, deviceHash);
+  await assert.rejects(reserve(uid, { deviceHash, free }), quotaReason('free-limit'));
+});
+
+test('another account on the same phone, or the same account on another phone, gets no new batch', async () => {
+  const first = newUid();
+  const deviceHash = newDevice();
+  await useAll(first, deviceHash);
+  await assert.rejects(reserve(newUid(), { deviceHash, free }), quotaReason('free-limit'));
+  await assert.rejects(reserve(first, { deviceHash: newDevice(), free }), quotaReason('free-limit'));
+});
+
+test('an app that does not identify the phone gets no free readings', async () => {
+  await assert.rejects(reserve(newUid(), { free }), quotaReason('subscription-required'));
+});
+
+test('a failed reading gives the free one back', async () => {
+  const uid = newUid();
+  const deviceHash = newDevice();
+  await useAll(uid, deviceHash);
+  const month = quotaMonth(Date.now());
+  const day = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+  await refundAnalysis(db, uid, { payerUid: uid, source: 'free', month, day, deviceHash });
+  assert.equal((await reserve(uid, { deviceHash, free })).source, 'free');
+});
+
+test('the ceiling for everybody stops free readings without saying the person used theirs', async () => {
+  await assert.rejects(reserve(newUid(), { deviceHash: newDevice(), free: { limit: 5, ceiling: 0 } }), quotaReason('free-unavailable'));
+});
+
+test('getSubscriptionStatus reports the free readings used by this phone', async () => {
+  const uid = newUid();
+  const deviceHash = newDevice();
+  await reserve(uid, { deviceHash, free });
+  const status = await getSubscriptionStatus.run(request(uid, { device: deviceHash }));
+  assert.equal(status.freeUsed, 1);
+  assert.equal(status.freeLimit, 5);
+  assert.equal('freeUsed' in (await getSubscriptionStatus.run(request(uid, {}))), false);
+});

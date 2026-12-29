@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { NavigationContainer, DarkTheme, createNavigationContainerRef } from '@react-navigation/native';
+import React, { useEffect, useRef, useState } from 'react';
+import { NavigationContainer, DarkTheme, DefaultTheme, StackActions, createNavigationContainerRef, type NavigationState } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import MainScreen from './src/screens/MainScreen';
 import DetailScreen from './src/screens/DetailScreen';
@@ -14,8 +14,13 @@ import PrivacyScreen from './src/screens/PrivacyScreen';
 import ViewersScreen from './src/screens/ViewersScreen';
 import ViewingScreen from './src/screens/ViewingScreen';
 import SignInScreen from './src/screens/SignInScreen';
+import WelcomeScreen from './src/screens/WelcomeScreen';
+import ExampleScreen from './src/screens/ExampleScreen';
 import { useAuthUser } from './src/auth/useAuthUser';
-import { ActivityIndicator, Linking, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Linking, StatusBar, Text, View } from 'react-native';
+import { takeShared } from './src/share/incoming';
+import { NAVIGATION_COLORS, colors, useDarkTheme } from './src/ui/theme';
+import { hasBeenWelcomed, markWelcomed } from './src/welcome';
 import { rescheduleReminders } from './src/reminders/reminders';
 import { setRecordOpener } from './src/reminders/openFromReminder';
 import { refreshWidget } from './src/widget/widgetTask';
@@ -39,63 +44,105 @@ function openRecord(id: string, date?: string) {
   navigationRef.navigate('Detail', date ? { id, date } : { id });
 }
 
-const theme = {
-  ...DarkTheme,
-  colors: {
-    ...DarkTheme.colors,
-    background: '#0f1220',
-    card: '#151930',
-    primary: '#5261f5',
-    border: '#2d355c',
-  },
-};
+/** Opens what another app just shared (a WhatsApp photo, PDF, audio or message) on the check screen. */
+async function openShared() {
+  try {
+    const shared = await takeShared();
+    if (!shared) return;
+    await markWelcomed();
+    const params = { did: `rec-${Date.now()}`, record: shared.record };
+    if (navigationRef.getCurrentRoute()?.name === 'Welcome') {
+      navigationRef.reset({ index: 1, routes: [{ name: 'Main' }, { name: 'Review', params }] });
+    } else {
+      // On top of whatever is open, so a form half filled is still there afterwards.
+      navigationRef.dispatch(StackActions.push('Review', params));
+    }
+    if (shared.others > 0) {
+      Alert.alert('Um de cada vez', 'O LifeSnap lê um arquivo por vez. Só o primeiro foi aberto; compartilhe os outros em seguida.');
+    }
+  } catch (e: any) {
+    Alert.alert('Não foi possível abrir', e?.message ?? 'Tente compartilhar de novo.');
+  }
+}
 
 export default function App() {
   const { loading, user, error } = useAuthUser();
+  const [welcomed, setWelcomed] = useState<boolean | null>(null);
   const [navReady, setNavReady] = useState(false);
-
-  useEffect(() => (navReady && user ? setRecordOpener(openRecord) : undefined), [navReady, user]);
+  const dark = useDarkTheme();
+  /** Kept to put the person back where they were when the phone changes between light and dark. */
+  const navState = useRef<NavigationState | undefined>(undefined);
+  const scheme = dark ? 'dark' : 'light';
+  const base = dark ? DarkTheme : DefaultTheme;
+  const theme = { ...base, colors: { ...base.colors, ...NAVIGATION_COLORS[scheme] } };
 
   useEffect(() => {
-    if (!user) return;
+    hasBeenWelcomed().then(setWelcomed);
+  }, []);
+
+  useEffect(() => (navReady ? setRecordOpener(openRecord) : undefined), [navReady]);
+
+  useEffect(() => {
+    if (!navReady) return undefined;
     // Keep reminders and the widget in step with the records (e.g. after a Drive restore or a reboot).
     cleanupAttachments().catch(() => undefined);
     syncEmailAlerts();
     rescheduleReminders().catch(() => undefined);
     refreshWidget().catch(() => undefined);
     Linking.getInitialURL().then(handleUrl).catch(() => undefined);
-    const sub = Linking.addEventListener('url', ({ url }) => handleUrl(url));
-    return () => sub.remove();
-  }, [user]);
+    openShared();
+    const links = Linking.addEventListener('url', ({ url }) => handleUrl(url));
+    const state = AppState.addEventListener('change', (next) => {
+      if (next === 'active') openShared();
+    });
+    return () => {
+      links.remove();
+      state?.remove?.();
+    };
+  }, [navReady]);
+
   if (error) {
     return (
-      <View style={{ flex: 1, backgroundColor: '#0f1220', justifyContent: 'center', padding: 28 }}>
-        <Text style={{ color: '#fff', fontSize: 22, fontWeight: '700' }}>LifeSnap</Text>
-        <Text style={{ color: '#d6d9e6', fontSize: 15, lineHeight: 22, marginTop: 16 }}>
+      <View style={{ flex: 1, backgroundColor: colors.background, justifyContent: 'center', padding: 28 }}>
+        <Text style={{ color: colors.text, fontSize: 22, fontWeight: '700' }}>LifeSnap</Text>
+        <Text style={{ color: colors.textSoft, fontSize: 15, lineHeight: 22, marginTop: 16 }}>
           Esta versão de teste ainda não está ligada ao servidor do LifeSnap. Instale a próxima versão de teste.
         </Text>
-        <Text style={{ color: '#9aa0b4', fontSize: 12, marginTop: 16 }}>Código: {error}</Text>
+        <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 16 }}>Código: {error}</Text>
       </View>
     );
   }
-  if (loading) {
+  if (loading || welcomed === null) {
     return (
-      <View style={{ flex: 1, backgroundColor: '#0f1220', justifyContent: 'center' }}>
-        <ActivityIndicator color="#5261f5" />
+      <View style={{ flex: 1, backgroundColor: colors.background, justifyContent: 'center' }}>
+        <ActivityIndicator color={colors.primary} />
       </View>
     );
   }
-  if (!user) return <SignInScreen />;
   return (
-    <NavigationContainer theme={theme} ref={navigationRef} onReady={() => setNavReady(true)}>
+    <NavigationContainer
+      // Native colours are only read again by views drawn again.
+      key={scheme}
+      initialState={navState.current}
+      onStateChange={(state) => {
+        navState.current = state;
+      }}
+      theme={theme}
+      ref={navigationRef}
+      onReady={() => setNavReady(true)}
+    >
+      <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
       <Stack.Navigator
-        initialRouteName="Main"
+        initialRouteName={user || welcomed ? 'Main' : 'Welcome'}
         screenOptions={{
-          headerStyle: { backgroundColor: '#0f1220' },
-          headerTintColor: '#fff',
-          contentStyle: { backgroundColor: '#0f1220' },
+          headerStyle: { backgroundColor: NAVIGATION_COLORS[scheme].background },
+          headerTintColor: NAVIGATION_COLORS[scheme].text,
+          contentStyle: { backgroundColor: colors.background },
         }}
       >
+        <Stack.Screen name="Welcome" component={WelcomeScreen} options={{ headerShown: false }} />
+        <Stack.Screen name="Example" component={ExampleScreen} options={{ title: 'Exemplo' }} />
+        <Stack.Screen name="SignIn" component={SignInScreen} options={{ title: '' }} />
         <Stack.Screen name="Main" component={MainScreen} options={{ headerShown: false }} />
         <Stack.Screen name="Capture" component={CaptureScreen} options={{ title: 'Novo registro' }} />
         <Stack.Screen name="Review" component={ReviewScreen} options={{ title: '' }} />

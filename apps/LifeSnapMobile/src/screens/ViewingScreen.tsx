@@ -4,6 +4,8 @@ import { dayLabel, toDateIso } from '../agenda/agendaLogic';
 import { api, type ViewedAgenda, type Viewing } from '../api';
 import { familyProblem, periodLabel } from '../family/familyMessages';
 import { colors, memberColor } from '../ui/theme';
+import { useGoogleAccount } from '../auth/session';
+import { AccountGate } from '../ui/AccountGate';
 
 const clock = (t: number) => {
   const d = new Date(t);
@@ -23,7 +25,7 @@ function when(item: ViewedAgenda['items'][number]): string {
  * Agendas of other families this person was invited to see. Read only, asked to the server at each
  * visit and not kept on the phone, so an access that ended shows nothing.
  */
-export default function ViewingScreen() {
+function ViewingScreenContent() {
   const [list, setList] = useState<Viewing[] | null>(null);
   const [open, setOpen] = useState<{ id: string; agenda: ViewedAgenda } | null>(null);
   const [code, setCode] = useState('');
@@ -130,7 +132,7 @@ export default function ViewingScreen() {
           />
           <Text style={styles.note}>Quem convidou verá o seu nome.</Text>
           <Pressable style={[styles.primary, (busy || !code.trim()) && { opacity: 0.5 }]} onPress={join} disabled={busy || !code.trim()} accessibilityRole="button">
-            <Text style={styles.itemTitle}>Acompanhar</Text>
+            <Text style={[styles.itemTitle, { color: colors.onPrimary }]}>Acompanhar</Text>
           </Pressable>
         </View>
         {list?.length === 0 ? <Text style={styles.note}>Você ainda não acompanha nenhuma agenda.</Text> : null}
@@ -151,6 +153,14 @@ export default function ViewingScreen() {
       {body}
     </ScrollView>
   );
+}
+
+export default function ViewingScreen(props: any) {
+  const signedIn = useGoogleAccount();
+  if (!signedIn) {
+    return <AccountGate title="Agendas que acompanho" text="Entre com a sua conta Google para ver a agenda para a qual convidaram você." navigation={props.navigation} />;
+  }
+  return <ViewingScreenContent {...props} />;
 }
 
 const styles = StyleSheet.create({

@@ -2,6 +2,7 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: ({ children }: any) => children, useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
 jest.mock('../src/family/familySync', () => ({ syncFamily: jest.fn().mockResolvedValue(undefined) }));
+jest.mock('../src/firebase', () => ({ getFirebaseAuth: () => ({ currentUser: { uid: 'me' } }) }));
 jest.mock('../src/api', () => ({
   api: { getViewers: jest.fn(), createViewerCode: jest.fn(), getViewing: jest.fn(), acceptViewerCode: jest.fn(), getViewedAgenda: jest.fn() },
 }));

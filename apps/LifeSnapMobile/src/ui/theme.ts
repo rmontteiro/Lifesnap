@@ -1,23 +1,57 @@
-/** Colours shared by the screens. Each category and each family member gets its own colour, like calendars do. */
+import { Platform, PlatformColor, useColorScheme, type ColorValue } from 'react-native';
+
+/**
+ * Colours shared by the screens. On Android they come from res/values (light) and res/values-night
+ * (dark), so the app follows the phone. Each category and each family member gets its own colour,
+ * like calendars do.
+ */
+const tone = (name: string, dark: string): ColorValue =>
+  Platform.OS === 'android' ? PlatformColor(`@color/ls_${name}`) : dark;
+
 export const colors = {
-  background: '#0f1220',
-  surface: '#1a1f33',
-  surfaceRaised: '#232a45',
-  border: '#2d355c',
-  /** White text on it has a contrast of 4.8:1. */
-  primary: '#5261f5',
-  /** Links and icons on dark surfaces. */
-  link: '#8f9bff',
-  placeholder: '#8f96b8',
-  /** Text on top of a category colour. */
+  background: tone('background', '#0f1220'),
+  surface: tone('surface', '#1a1f33'),
+  surfaceRaised: tone('surface_raised', '#232a45'),
+  border: tone('border', '#2d355c'),
+  /** White text on it has a contrast of 4.8:1 or more. */
+  primary: tone('primary', '#5261f5'),
+  onPrimary: tone('on_primary', '#FFFFFF'),
+  /** Selected tab. */
+  primarySoft: tone('primary_soft', '#2a3160'),
+  /** Links and icons on surfaces. */
+  link: tone('link', '#8f9bff'),
+  placeholder: tone('placeholder', '#8f96b8'),
+  text: tone('text', '#ffffff'),
+  textSoft: tone('text_soft', '#cdd3ea'),
+  textMuted: tone('text_muted', '#9aa0b4'),
+  /** Late. */
+  warn: tone('warn', '#ffb36b'),
+  warnSoft: tone('warn_soft', '#3a2718'),
+  /** Background of a destructive button, with white text. */
+  danger: tone('danger', '#c0392b'),
+  dangerText: tone('danger_text', '#ff8a80'),
+  dangerSoft: tone('danger_soft', '#3a1a1f'),
+  success: tone('success', '#2ecc71'),
+  onSuccess: tone('on_success', '#04240f'),
+  /** A field the AI is not sure about. */
+  doubtBackground: tone('doubt_background', '#332b17'),
+  doubtBorder: tone('doubt_border', '#d8b64c'),
+  doubtText: tone('doubt_text', '#f2e3b3'),
+  /** The opposite of the screen. */
+  snackbar: tone('snackbar', '#e8eaf6'),
+  snackbarText: tone('snackbar_text', '#151930'),
+  snackbarAction: tone('snackbar_action', '#3d4adb'),
+  /** Text on top of a category or member colour, which is light in both themes. */
   onCategory: '#151930',
-  text: '#ffffff',
-  textSoft: '#cdd3ea',
-  textMuted: '#9aa0b4',
-  warn: '#ffb36b',
-  danger: '#c0392b',
-  success: '#2ecc71',
 };
+
+/** React Navigation computes with these, so it needs the values and not the resources. */
+export const NAVIGATION_COLORS = {
+  light: { background: '#F5F6FC', card: '#FFFFFF', text: '#14172B', border: '#DEE1F0', primary: '#4B57E8' },
+  dark: { background: '#0f1220', card: '#1a1f33', text: '#ffffff', border: '#2d355c', primary: '#5261f5' },
+};
+
+export const useDarkTheme = () => useColorScheme() !== 'light';
 
 export const CATEGORY_COLORS: Record<string, string> = {
   bill: '#f5a524',

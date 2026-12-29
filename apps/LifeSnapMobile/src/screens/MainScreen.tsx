@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { restoreLocalRecord, type LocalRecord } from '../records/localRecords';
 import { syncFamily, syncFamilyIfMember } from '../family/familySync';
@@ -12,21 +12,22 @@ import FamilyScreen from './FamilyScreen';
 import MoreScreen from './MoreScreen';
 import SummaryScreen from './SummaryScreen';
 
-export type Tab = 'agenda' | 'summary' | 'family' | 'more';
+export type Tab = 'today' | 'agenda' | 'family' | 'more';
 
+/** Icons are Android vector drawables (res/drawable). The camera button sits between the two halves. */
 export const TABS: Array<{ value: Tab; icon: string; label: string }> = [
-  { value: 'agenda', icon: '📅', label: 'Agenda' },
-  { value: 'summary', icon: '☀️', label: 'Resumo' },
-  { value: 'family', icon: '👪', label: 'Família' },
-  { value: 'more', icon: '☰', label: 'Mais' },
+  { value: 'today', icon: 'ic_ls_today', label: 'Hoje' },
+  { value: 'agenda', icon: 'ic_ls_agenda', label: 'Agenda' },
+  { value: 'family', icon: 'ic_ls_family', label: 'Família' },
+  { value: 'more', icon: 'ic_ls_more', label: 'Mais' },
 ];
 
 /**
- * Main screen: the agenda first, fixed tabs at the bottom and one "+" button for every way of
- * adding a record. Messages after saving or deleting (with "Desfazer") appear at the bottom.
+ * Main screen: "Hoje" first, fixed tabs at the bottom and one camera button in the middle for every
+ * way of adding a record. Messages after saving or deleting (with "Desfazer") appear at the bottom.
  */
 export default function MainScreen({ navigation, route }: any) {
-  const [tab, setTab] = useState<Tab>('agenda');
+  const [tab, setTab] = useState<Tab>('today');
   const [adding, setAdding] = useState<{ presetDate?: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [undo, setUndo] = useState<LocalRecord | null>(null);
@@ -74,12 +75,28 @@ export default function MainScreen({ navigation, route }: any) {
     setReloadKey((k) => k + 1);
   };
 
+  const renderTab = (t: (typeof TABS)[number]) => (
+    <Pressable
+      key={t.value}
+      style={styles.tab}
+      onPress={() => setTab(t.value)}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: tab === t.value }}
+      accessibilityLabel={t.label}
+    >
+      <View style={[styles.tabIconWrap, tab === t.value && styles.tabIconActive]}>
+        <Image source={{ uri: t.icon }} style={[styles.tabIcon, tab === t.value && styles.tabIconOn]} />
+      </View>
+      <Text style={[styles.tabLabel, tab === t.value && styles.tabLabelActive]}>{t.label}</Text>
+    </Pressable>
+  );
+
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={{ flex: 1 }}>
         {tab === 'agenda' ? (
           <AgendaScreen navigation={navigation} reloadKey={reloadKey} onAdd={(presetDate) => setAdding({ presetDate })} />
-        ) : tab === 'summary' ? (
+        ) : tab === 'today' ? (
           <SummaryScreen navigation={navigation} reloadKey={reloadKey} />
         ) : tab === 'family' ? (
           <FamilyScreen navigation={navigation} />
@@ -88,35 +105,21 @@ export default function MainScreen({ navigation, route }: any) {
         )}
       </View>
 
-      {tab === 'agenda' || tab === 'summary' ? (
-        <Pressable
-          style={[styles.fab, message ? styles.fabRaised : null]}
-          onPress={() => setAdding({})}
-          accessibilityRole="button"
-          accessibilityLabel="Novo registro"
-        >
-          <Text style={styles.fabText}>+</Text>
-        </Pressable>
-      ) : null}
-
       <Snackbar message={message} actionLabel={undo ? 'Desfazer' : undefined} onAction={undo ? onUndo : undefined} onHide={hide} />
 
       <View style={styles.tabBar} accessibilityRole="tablist">
-        {TABS.map((t) => (
+        {TABS.slice(0, 2).map(renderTab)}
+        <View style={styles.tab}>
           <Pressable
-            key={t.value}
-            style={styles.tab}
-            onPress={() => setTab(t.value)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: tab === t.value }}
-            accessibilityLabel={t.label}
+            style={styles.camera}
+            onPress={() => setAdding({})}
+            accessibilityRole="button"
+            accessibilityLabel="Novo registro"
           >
-            <View style={[styles.tabIconWrap, tab === t.value && styles.tabIconActive]}>
-              <Text style={styles.tabIcon}>{t.icon}</Text>
-            </View>
-            <Text style={[styles.tabLabel, tab === t.value && styles.tabLabelActive]}>{t.label}</Text>
+            <Image source={{ uri: 'ic_ls_camera' }} style={styles.cameraIcon} />
           </Pressable>
-        ))}
+        </View>
+        {TABS.slice(2).map(renderTab)}
       </View>
 
       <AddSheet
@@ -131,15 +134,14 @@ export default function MainScreen({ navigation, route }: any) {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  fab: { position: 'absolute', right: 20, bottom: 96, width: 60, height: 60, borderRadius: 18, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', elevation: 6 },
-  fabRaised: { bottom: 150 },
-  fabText: { color: '#fff', fontSize: 32, lineHeight: 36, fontWeight: '400' },
-  tabBar: { flexDirection: 'row', backgroundColor: '#151930', borderTopWidth: 1, borderTopColor: colors.border, paddingVertical: 6 },
+  tabBar: { flexDirection: 'row', backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border, paddingVertical: 6 },
   tab: { flex: 1, alignItems: 'center', minHeight: 56, justifyContent: 'center' },
-  tabIconWrap: { paddingHorizontal: 18, paddingVertical: 4, borderRadius: 16 },
-  tabIconActive: { backgroundColor: '#2d355c' },
-  // Without a colour, the "☰" sign takes the system text colour and vanishes on the dark bar.
-  tabIcon: { color: colors.text, fontSize: 18 },
+  tabIconWrap: { paddingHorizontal: 16, paddingVertical: 4, borderRadius: 16 },
+  tabIconActive: { backgroundColor: colors.primarySoft },
+  tabIcon: { width: 24, height: 24, tintColor: colors.textMuted },
+  tabIconOn: { tintColor: colors.text },
   tabLabel: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
   tabLabelActive: { color: colors.text, fontWeight: '700' },
+  camera: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', elevation: 4 },
+  cameraIcon: { width: 28, height: 28, tintColor: colors.onPrimary },
 });

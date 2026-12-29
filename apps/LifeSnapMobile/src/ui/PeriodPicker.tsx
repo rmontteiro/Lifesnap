@@ -74,7 +74,7 @@ export function PeriodPicker({ value, onChange }: { value: PeriodDraft; onChange
 const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 },
   chip: { backgroundColor: colors.background, borderRadius: 18, paddingHorizontal: 14, minHeight: 40, justifyContent: 'center' },
-  chosen: { backgroundColor: colors.primary },
+  chosen: { backgroundColor: colors.primarySoft },
   text: { color: colors.text, fontWeight: '600' },
   row: { flexDirection: 'row', gap: 8 },
   half: { flex: 1 },

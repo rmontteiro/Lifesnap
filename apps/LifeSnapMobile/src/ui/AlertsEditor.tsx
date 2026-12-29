@@ -66,7 +66,7 @@ const styles = StyleSheet.create({
   removeText: { color: colors.textMuted, fontSize: 18 },
   units: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: { backgroundColor: colors.background, borderRadius: 16, paddingHorizontal: 12, minHeight: 36, justifyContent: 'center' },
-  chipActive: { backgroundColor: colors.primary },
+  chipActive: { backgroundColor: colors.primarySoft },
   add: { minHeight: 44, justifyContent: 'center' },
   link: { color: colors.link, fontWeight: '700' },
 });

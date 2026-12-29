@@ -124,7 +124,7 @@ export function RepeatField(props: { date: string; value: string | null; onChang
               <Text style={styles.label}>Primeiras datas</Text>
               <Text style={styles.muted}>{nextDates(formatRule(finished(custom)), props.date).map(formatDateBr).join(' · ')}</Text>
               <Pressable style={styles.use} onPress={() => pick(formatRule(finished(custom)))} accessibilityRole="button">
-                <Text style={styles.text}>Usar esta repetição</Text>
+                <Text style={[styles.text, { color: colors.onPrimary }]}>Usar esta repetição</Text>
               </Pressable>
             </>
           )}
@@ -136,11 +136,11 @@ export function RepeatField(props: { date: string; value: string | null; onChang
 
 const styles = StyleSheet.create({
   field: { backgroundColor: colors.surface, borderRadius: 12, minHeight: 48, justifyContent: 'center', paddingHorizontal: 12, marginTop: 8 },
-  highlight: { borderColor: '#d8b64c', borderWidth: 1, backgroundColor: '#332b17' },
+  highlight: { borderColor: colors.doubtBorder, borderWidth: 1, backgroundColor: colors.doubtBackground },
   text: { color: colors.text, fontSize: 15, fontWeight: '600' },
   muted: { color: colors.textMuted, lineHeight: 20 },
   option: { minHeight: 48, justifyContent: 'center', borderRadius: 10, paddingHorizontal: 12 },
-  selected: { backgroundColor: colors.primary },
+  selected: { backgroundColor: colors.primarySoft },
   label: { color: colors.textSoft, fontWeight: '700', marginTop: 16, marginBottom: 8 },
   input: { backgroundColor: colors.background, borderRadius: 10, color: colors.text, fontSize: 16, minHeight: 48, paddingHorizontal: 12, marginBottom: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 4 },

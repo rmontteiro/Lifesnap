@@ -86,7 +86,7 @@ export default function ViewersScreen() {
   );
   const button = (label: string, onPress: () => void, disabled = false) => (
     <Pressable style={[styles.primary, (busy || disabled) && styles.disabled]} onPress={onPress} disabled={busy || disabled} accessibilityRole="button">
-      <Text style={styles.text}>{label}</Text>
+      <Text style={[styles.text, { color: colors.onPrimary }]}>{label}</Text>
     </Pressable>
   );
   const link = (label: string, onPress: () => void) => (
@@ -167,7 +167,7 @@ const styles = StyleSheet.create({
   code: { color: colors.text, fontSize: 26, fontWeight: '800', letterSpacing: 2, textAlign: 'center', marginVertical: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.background, borderRadius: 18, paddingHorizontal: 14, minHeight: 40 },
-  chosen: { backgroundColor: colors.primary },
+  chosen: { backgroundColor: colors.primarySoft },
   dot: { width: 10, height: 10, borderRadius: 5 },
   text: { color: colors.text, fontWeight: '600' },
   primary: { backgroundColor: colors.primary, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
