@@ -28,10 +28,11 @@ function handleUrl(url?: string | null) {
 }
 
 /** Opens a record from its reminder. A cold start can report the same tap twice: skip it if already open. */
-function openRecord(id: string) {
+function openRecord(id: string, date?: string) {
   const current = navigationRef.getCurrentRoute();
-  if (current?.name === 'Detail' && (current.params as { id?: string } | undefined)?.id === id) return;
-  navigationRef.navigate('Detail', { id });
+  const open = current?.params as { id?: string; date?: string } | undefined;
+  if (current?.name === 'Detail' && open?.id === id && open?.date === date) return;
+  navigationRef.navigate('Detail', date ? { id, date } : { id });
 }
 
 const theme = {

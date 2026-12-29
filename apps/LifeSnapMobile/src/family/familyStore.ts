@@ -80,6 +80,9 @@ export function eventFromRecord(r: LocalRecord): FamilyEventInput {
     ...(r.endTime ? { endTime: r.endTime } : {}),
     ...(r.startZone ? { startZone: r.startZone } : {}),
     ...(r.endZone ? { endZone: r.endZone } : {}),
+    ...(r.repeat ? { repeat: r.repeat } : {}),
+    ...(r.exdates?.length ? { exdates: r.exdates } : {}),
+    ...(r.doneDates?.length ? { doneDates: r.doneDates } : {}),
   };
 }
 

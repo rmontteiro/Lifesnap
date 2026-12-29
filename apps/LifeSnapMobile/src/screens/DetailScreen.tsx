@@ -2,18 +2,20 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { originalSchedule, rescheduleProblem, rescheduleStart } from '../agenda/reschedule';
-import { categoryLabel, formatAmount, locationLabel } from '../agenda/agendaLogic';
-import { isBusy, scheduleLabel } from '../agenda/schedule';
+import { addDays, categoryLabel, formatAmount, locationLabel, toDateIso } from '../agenda/agendaLogic';
+import { describeRule } from '../agenda/repeatLabels';
+import { expandSeries, isBusy, occurrenceOf, scheduleLabel } from '../agenda/schedule';
 import { api } from '../api';
 import { familyProblem } from '../family/familyMessages';
 import { FamilyActivity } from '../family/FamilyActivity';
 import { eventFromRecord, getAnyRecord, isShared, onFamilyChanged, readFamilyState, type FamilyState } from '../family/familyStore';
 import { syncFamily } from '../family/familySync';
 import { can } from '../family/roles';
-import { deleteLocalRecord, rescheduleRecord, setRecordDone, type LocalRecord } from '../records/localRecords';
+import { deleteLocalRecord, endSeriesBefore, moveOccurrence, rescheduleRecord, setOccurrenceDone, setRecordDone, skipOccurrence, type LocalRecord } from '../records/localRecords';
 import { REMINDER_OPTIONS, reminderTimes } from '../reminders/reminderLogic';
 import { recordsChanged } from '../sync/recordsChanged';
 import { DateField, TimeField } from '../ui/DateTimeFields';
+import { Sheet } from '../ui/Sheet';
 import { LinkedText, linkPieces } from '../ui/LinkedText';
 import { colors, eventColor } from '../ui/theme';
 
@@ -29,7 +31,10 @@ const SOURCE_LABELS: Record<LocalRecord['source'], string> = {
 /** One record: everything about it, its notes, and the actions Feito, Reagendar, Editar and Excluir (which can be undone). */
 export default function DetailScreen({ route, navigation }: any) {
   const id: string = route?.params?.id;
-  const [record, setRecord] = useState<LocalRecord | null | undefined>(undefined);
+  /** The saved record: for a repeating one, the whole series. */
+  const [stored, setRecord] = useState<LocalRecord | null | undefined>(undefined);
+  /** "Este evento, este e os seguintes, ou todos?" */
+  const [asking, setAsking] = useState<'edit' | 'delete' | null>(null);
   const [family, setFamily] = useState<FamilyState | null>(null);
   const [busy, setBusy] = useState(false);
   /** New day and time being chosen; null when not rescheduling. */
@@ -47,16 +52,23 @@ export default function DetailScreen({ route, navigation }: any) {
 
   useEffect(() => onFamilyChanged(load), [load]);
 
-  if (record === undefined) {
+  if (stored === undefined) {
     return <ActivityIndicator style={{ marginTop: 48 }} color={colors.primary} />;
   }
-  if (record === null) {
+  if (stored === null) {
     return (
       <View style={styles.safe}>
         <Text style={styles.missing}>Este registro não está mais na agenda.</Text>
       </View>
     );
   }
+
+  /** The date of the series being shown; without one, the next that is coming. */
+  const today = new Date();
+  const date: string | undefined = stored.repeat
+    ? route?.params?.date ?? expandSeries([stored], toDateIso(today), toDateIso(addDays(today, 800)))[0]?.occurrence ?? stored.dueDate
+    : undefined;
+  const record = date ? occurrenceOf(stored, date) : stored;
 
   /** Shared by someone else: it lives on the server, so changing it needs the internet. */
   const fromFamily = record.source === 'family';
@@ -78,10 +90,14 @@ export default function DetailScreen({ route, navigation }: any) {
 
   const toggleDone = async () => {
     if (fromFamily) {
-      await inFamily(() => api.updateFamilyEvent(record.id, { done: !record.done }));
+      const dates = stored.doneDates ?? [];
+      const change = date
+        ? { doneDates: record.done ? dates.filter((d) => d !== date) : [...dates, date] }
+        : { done: !record.done };
+      await inFamily(() => api.updateFamilyEvent(record.id, change));
       return;
     }
-    const updated = await setRecordDone(record.id, !record.done);
+    const updated = date ? await setOccurrenceDone(record.id, date, !record.done) : await setRecordDone(record.id, !record.done);
     if (updated) setRecord(updated);
     recordsChanged();
   };
@@ -93,17 +109,34 @@ export default function DetailScreen({ route, navigation }: any) {
       if (await inFamily(() => api.updateFamilyEvent(record.id, { dueDate: moving.date, dueTime: moving.time }))) setMoving(null);
       return;
     }
-    const updated = await rescheduleRecord(record.id, moving.date, moving.time);
-    if (updated) setRecord(updated);
+    if (date) {
+      // Only this date moves; it becomes a record of its own.
+      const moved = await moveOccurrence(record, date, moving.date, moving.time);
+      if (moved) navigation.setParams?.({ id: moved.id, date: undefined });
+    } else {
+      const updated = await rescheduleRecord(record.id, moving.date, moving.time);
+      if (updated) setRecord(updated);
+    }
     setMoving(null);
     recordsChanged();
   };
 
-  const remove = async () => {
-    await deleteLocalRecord(record.id);
+  const remove = async (scope: 'one' | 'following' | 'all' = 'all') => {
+    if (date && scope === 'one') await skipOccurrence(record.id, date);
+    else if (date && scope === 'following') await endSeriesBefore(record.id, date);
+    else await deleteLocalRecord(record.id);
     recordsChanged();
     // pop: go back to the existing Main instead of stacking another one on top of this screen.
-    navigation.navigate('Main', { undo: record }, { pop: true });
+    // "Desfazer" puts the whole record back as it was.
+    navigation.navigate('Main', { undo: stored }, { pop: true });
+  };
+
+  const edit = () => (date && !fromFamily ? setAsking('edit') : navigation.navigate('Review', { editId: record.id }));
+  const choose = (scope: 'one' | 'following' | 'all') => {
+    const what = asking;
+    setAsking(null);
+    if (what === 'delete') remove(scope);
+    else navigation.navigate('Review', { editId: record.id, date, scope });
   };
 
   const takeOut = () =>
@@ -122,7 +155,7 @@ export default function DetailScreen({ route, navigation }: any) {
   const familyLabel = fromFamily
     ? `Compartilhado por ${nameOf(record.sharedBy) ?? 'alguém da família'}`
     : isShared(record, family)
-      ? sent?.hash === JSON.stringify(eventFromRecord(record))
+      ? sent?.hash === JSON.stringify(eventFromRecord(stored))
         ? 'Compartilhado com a família'
         : !can(family?.info?.role, 'edit')
           ? 'Seu papel não permite enviar mudanças à família'
@@ -153,6 +186,7 @@ export default function DetailScreen({ route, navigation }: any) {
   const notes = record.notes ?? [];
   const rows: Array<[string, string | null]> = [
     ['Quando', scheduleLabel(record, new Date())],
+    ['Repetição', stored.repeat ? describeRule(stored.repeat, stored.dueDate) : null],
     ['Data original', originalSchedule(record)],
     ['Local', locationLabel(record.location)],
     ['O que fazer', record.action],
@@ -233,22 +267,29 @@ export default function DetailScreen({ route, navigation }: any) {
           {canEdit ? (
             <View style={styles.actionRow}>
               <Action label={record.done ? 'Desfazer feito' : record.category === 'bill' ? 'Marcar como pago' : 'Marcar como feito'} onPress={toggleDone} primary disabled={busy} />
-              {record.done ? null : <Action label="Reagendar" onPress={() => setMoving(rescheduleStart(record, new Date()))} />}
+              {record.done || (date && fromFamily) ? null : <Action label="Reagendar" onPress={() => setMoving(rescheduleStart(record, new Date()))} />}
             </View>
           ) : null}
           {fromFamily ? (
             <View style={styles.actionRow}>
-              {canEdit ? <Action label="Editar" onPress={() => navigation.navigate('Review', { editId: record.id })} /> : null}
+              {canEdit ? <Action label="Editar" onPress={edit} /> : null}
               {canTakeOut ? <Action label="Tirar da família" onPress={takeOut} danger disabled={busy} /> : null}
             </View>
           ) : (
             <View style={styles.actionRow}>
-              <Action label="Editar" onPress={() => navigation.navigate('Review', { editId: record.id })} />
-              <Action label="Excluir" onPress={remove} danger />
+              <Action label="Editar" onPress={edit} />
+              <Action label="Excluir" onPress={() => (date ? setAsking('delete') : remove())} danger />
             </View>
           )}
         </View>
       ) : null}
+      <Sheet visible={asking !== null} title={asking === 'delete' ? 'Excluir o que se repete' : 'Editar o que se repete'} onClose={() => setAsking(null)}>
+        {([['one', 'Só este evento'], ['following', 'Este e os seguintes'], ['all', 'Todos']] as const).map(([scope, label]) => (
+          <Pressable key={scope} style={styles.choice} onPress={() => choose(scope)} accessibilityRole="button">
+            <Text style={styles.actionText}>{label}</Text>
+          </Pressable>
+        ))}
+      </Sheet>
     </SafeAreaView>
   );
 }
@@ -274,6 +315,7 @@ const styles = StyleSheet.create({
   title: { color: colors.text, fontSize: 22, fontWeight: '800', flex: 1 },
   done: { textDecorationLine: 'line-through', color: colors.textMuted },
   join: { backgroundColor: colors.primary, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  choice: { backgroundColor: colors.surfaceRaised, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
   doneBadge: { color: colors.success, fontWeight: '700', marginBottom: 8 },
   row: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.surface },
   rowLabel: { color: colors.textMuted, fontSize: 12 },

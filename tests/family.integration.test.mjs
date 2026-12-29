@@ -369,3 +369,20 @@ test('the history says who did what, without repeating what did not change, and 
   for (let i = 0; i < family.MAX_HISTORY; i++) await call('updateFamilyEvent', member, { eventId, changes: { done: i % 2 === 1 } });
   assert.equal((await history()).length, family.MAX_HISTORY);
 });
+
+test('a repeating item keeps its rule, stays listed while it goes on and survives an older app', async () => {
+  const { boss, member } = await pair();
+  const weekly = { ...event, dueDate: '2020-01-06', endDate: '2020-01-06', endTime: '16:00', repeat: 'FREQ=WEEKLY' };
+  const { eventId } = await call('saveFamilyEvent', boss, { recordId: 'w', event: weekly });
+  const read = async () => (await call('getMyFamily', member)).events.find(e => e.id === eventId);
+  assert.equal((await read()).repeat, 'FREQ=WEEKLY', 'it began long ago and has no end');
+  assert.equal((await read()).lastDate, undefined);
+  await call('updateFamilyEvent', member, { eventId, changes: { doneDates: ['2020-01-13'] } });
+  await call('saveFamilyEvent', boss, { recordId: 'w', event: { ...event, dueDate: '2020-01-06', title: 'App antigo' } });
+  const kept = await read();
+  assert.equal(kept.repeat, 'FREQ=WEEKLY');
+  assert.deepEqual(kept.doneDates, ['2020-01-13']);
+  await call('updateFamilyEvent', member, { eventId, changes: { repeat: 'FREQ=WEEKLY;UNTIL=20200301' } });
+  assert.equal(await read(), undefined, 'a series that ended long ago is history');
+  await assert.rejects(call('saveFamilyEvent', boss, { recordId: 'x', event: { ...event, repeat: 'sempre' } }));
+});

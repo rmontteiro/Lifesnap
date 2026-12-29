@@ -25,7 +25,7 @@ export default function SummaryScreen({ navigation, reloadKey }: { navigation?: 
 
   const longDate = today.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
   const dateText = longDate.charAt(0).toUpperCase() + longDate.slice(1);
-  const open = (ev: AgendaEvent) => navigation?.navigate?.('Detail', { id: ev.id });
+  const open = (ev: AgendaEvent) => navigation?.navigate?.('Detail', ev.occurrence ? { id: ev.recordId, date: ev.occurrence } : { id: ev.id });
   const line = (ev: AgendaEvent, withDay = false) => (
     <Pressable key={ev.id} style={styles.card} onPress={() => open(ev)} accessibilityRole="button">
       <View style={[styles.bar, { backgroundColor: categoryColor(ev.category) }]} />

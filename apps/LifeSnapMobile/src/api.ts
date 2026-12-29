@@ -53,6 +53,9 @@ export interface FamilyEventInput {
   endTime?: string | null;
   startZone?: string | null;
   endZone?: string | null;
+  repeat?: string | null;
+  exdates?: string[] | null;
+  doneDates?: string[] | null;
 }
 
 export interface FamilyComment {
@@ -162,7 +165,7 @@ export const api = {
     // Empty end and zones are sent as null: the server keeps what it has when they are missing (old apps).
     call<{ eventId: string; rev: number }>('saveFamilyEvent', {
       recordId,
-      event: { endDate: null, endTime: null, startZone: null, endZone: null, ...event },
+      event: { endDate: null, endTime: null, startZone: null, endZone: null, repeat: null, exdates: null, doneDates: null, ...event },
     }),
   updateFamilyEvent: (eventId: string, changes: Partial<FamilyEventInput>) =>
     call<{ rev: number }>('updateFamilyEvent', { eventId, changes }),

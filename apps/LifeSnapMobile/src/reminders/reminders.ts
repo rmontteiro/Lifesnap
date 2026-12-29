@@ -1,6 +1,8 @@
 import notifee, { AlarmType, AndroidImportance, AuthorizationStatus, TriggerType } from 'react-native-notify-kit';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { listAllRecords } from '../family/familyStore';
+import { addDays, toDateIso } from '../agenda/agendaLogic';
+import { expandSeries } from '../agenda/schedule';
 import type { LocalRecord } from '../records/localRecords';
 import { reminderBody, reminderTimes } from './reminderLogic';
 
@@ -15,8 +17,9 @@ const ASKED_KEY = 'lifesnap.reminders.asked.v1';
 /** Android caps pending alarms per app; the nearest ones are enough. */
 const MAX_SCHEDULED = 200;
 
-export function plannedReminders(records: LocalRecord[], now: Date): Array<{ record: LocalRecord; when: Date; nth: number }> {
-  return records
+export function plannedReminders(records: LocalRecord[], now: Date): Array<{ record: LocalRecord & { occurrence?: string }; when: Date; nth: number }> {
+  // A year ahead covers yearly series; the nearest ones win the limit anyway.
+  return expandSeries(records, toDateIso(addDays(now, -1)), toDateIso(addDays(now, 400)))
     .flatMap(record => reminderTimes(record, now).map((when, nth) => ({ record, when, nth })))
     .sort((a, b) => a.when.getTime() - b.when.getTime())
     .slice(0, MAX_SCHEDULED);
@@ -46,10 +49,10 @@ export async function rescheduleReminders(now = new Date()): Promise<number> {
       await notifee.createTriggerNotification(
         {
           // A record with several notifications needs one id for each.
-          id: nth === 0 ? `${ID_PREFIX}${record.id}` : `${ID_PREFIX}${record.id}-${nth + 1}`,
+          id: `${ID_PREFIX}${record.id}${record.occurrence ? `@${record.occurrence}` : ''}${nth === 0 ? '' : `-${nth + 1}`}`,
           title: record.title,
           body: reminderBody(record, when),
-          data: { recordId: record.id },
+          data: record.occurrence ? { recordId: record.id, date: record.occurrence } : { recordId: record.id },
           android: { channelId: CHANNEL_ID, smallIcon: 'ic_launcher', pressAction: { id: 'default' } },
         },
         {

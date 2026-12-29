@@ -182,6 +182,13 @@ As regras do Firestore continuam negando tudo isso ao cliente, exceto a leitura 
 - Sem hora, o item dura dias inteiros. Com hora e sem fim, é instantâneo (é o caso de tudo o que foi salvo antes do fim existir).
 - Um app antigo não envia esses quatro campos. O servidor então mantém o que tem, e o fim acompanha o início (`keepSchedule`). O app novo apaga um campo enviando `null`.
 
+## Repetição (29/12/2026)
+- O registro guarda `repeat` (regra RRULE: `FREQ`, `INTERVAL`, `BYDAY`, `BYMONTHDAY`, `UNTIL` ou `COUNT`), com `dueDate` como primeira data, `exdates` (datas tiradas) e `doneDates` (datas feitas). As datas são calculadas na hora por `shared/src/recurrence.ts`.
+- Como no Google Agenda, o mês que não tem o dia (29, 30, 31) é pulado. "Último dia do mês" é `BYMONTHDAY=-1`.
+- "Só este" cria um registro separado (`seriesId`) e põe a data em `exdates`. "Este e os seguintes" encerra a série na véspera e começa outra. "Todos" altera a própria série.
+- Item da família compartilhado por outra pessoa: "feito" vale por data; editar e excluir valem para a série toda, sem reagendar uma data só.
+- O servidor grava `lastDate` para continuar listando a série enquanto ela durar. Um app antigo não envia `repeat`, `exdates` e `doneDates`, e o servidor mantém o que tem.
+
 ## Papéis (aprovados pelo Robson em 28/12/2026)
 | Papel | Ver | Comentar | Marcar feito e reagendar | Criar e editar | Convidar e remover |
 |---|---|---|---|---|---|
