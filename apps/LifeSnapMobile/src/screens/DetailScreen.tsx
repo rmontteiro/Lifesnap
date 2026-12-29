@@ -1,3 +1,5 @@
+import { formatBarcode } from '@lifesnap/shared';
+import { CHECK_PAYEE, copyBarcode } from '../share/copyBarcode';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -217,6 +219,16 @@ export default function DetailScreen({ route, navigation }: any) {
             <Text style={[styles.actionText, styles.onPrimary]}>Entrar na reunião</Text>
           </Pressable>
         ) : null}
+        {record.barcode && !stored.repeat && !fromFamily ? (
+          <View style={styles.codeCard}>
+            <Text style={styles.rowLabel}>Código de barras do boleto</Text>
+            <Text style={styles.code} selectable>{formatBarcode(record.barcode)}</Text>
+            <Text style={styles.notesHint}>{`Dígitos conferidos. ${CHECK_PAYEE}`}</Text>
+            <Pressable style={styles.join} onPress={() => copyBarcode(record.barcode!)} accessibilityRole="button">
+              <Text style={[styles.actionText, styles.onPrimary]}>Copiar para pagar no banco</Text>
+            </Pressable>
+          </View>
+        ) : null}
         {rows.filter(([, v]) => v).map(([k, v]) => (
           <View key={k} style={styles.row}>
             <Text style={styles.rowLabel}>{k}</Text>
@@ -314,6 +326,8 @@ function Action({ label, onPress, primary, danger, disabled }: { label: string; 
 }
 
 const styles = StyleSheet.create({
+  codeCard: { backgroundColor: colors.surface, borderRadius: 14, padding: 14, marginBottom: 12, gap: 6 },
+  code: { color: colors.text, fontSize: 16, fontWeight: '700', lineHeight: 24 },
   safe: { flex: 1, backgroundColor: colors.background },
   missing: { color: colors.textMuted, margin: 24 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 8 },

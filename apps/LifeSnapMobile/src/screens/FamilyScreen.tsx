@@ -66,6 +66,14 @@ function FamilyScreenContent({ navigation }: { navigation?: any }) {
     setSheet(null);
     return run('Não foi possível convidar', async () => setNewInvite(await api.createFamilyInvite(role)));
   };
+  /** One tap: a new invite as "Editor" goes straight to WhatsApp or any other app. */
+  const onQuickInvite = () =>
+    run('Não foi possível convidar', async () => {
+      const invite = await api.createFamilyInvite('editor');
+      setNewInvite(invite);
+      // Closing the share menu is not an error: the code stays on screen.
+      Share.share({ message: inviteMessage(invite.code, invite.expiresAt) }).catch(() => undefined);
+    });
   const onRole = (m: DemoMember, role: FamilyRole) => {
     setSheet(null);
     if (role === m.role) return undefined;
@@ -158,8 +166,9 @@ function FamilyScreenContent({ navigation }: { navigation?: any }) {
             <Text style={styles.cardTitle}>Quero convidar</Text>
             {state?.canCreate ? (
               <>
-                <Text style={styles.cardMeta}>Crie um código e envie a quem você quer na família.</Text>
-                {button('Criar convite', () => setSheet('invite'))}
+                <Text style={styles.cardMeta}>Quem entrar poderá ver e editar o que for compartilhado.</Text>
+                {button('Convidar pelo WhatsApp', onQuickInvite)}
+                <TextAction label="Escolher o que a pessoa poderá fazer" onPress={() => setSheet('invite')} disabled={busy} />
               </>
             ) : (
               <>
@@ -241,7 +250,10 @@ function FamilyScreenContent({ navigation }: { navigation?: any }) {
               ) : full ? (
                 <Text style={styles.note}>{'Todas as vagas do plano estão usadas, contando os convites em aberto.'}</Text>
               ) : (
-                button('Convidar outra pessoa', () => setSheet('invite'))
+                <View>
+                  {button('Chamar mais alguém pelo WhatsApp', onQuickInvite)}
+                  <TextAction label="Escolher o que a pessoa poderá fazer" onPress={() => setSheet('invite')} disabled={busy} />
+                </View>
               )}
             </>
           ) : null}

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LOCATION_PARTS, buildConfirmedEvent, canConfirm, countBefore, highUncertaintyFields, type Category, type ExtractionV1, type LocationPart } from '@lifesnap/shared';
+import { LOCATION_PARTS, barcodeAmountMinor, buildConfirmedEvent, canConfirm, countBefore, formatBarcode, highUncertaintyFields, validBarcode, type Category, type ExtraDate, type ExtractionV1, type LocationPart } from '@lifesnap/shared';
 import { endSeriesBefore, getLocalRecord, saveConfirmedRecord, singleDateId, skipOccurrence, type LocalRecord } from '../records/localRecords';
 import { familyProblem } from '../family/familyMessages';
 import { eventFromRecord, getAnyRecord, isShared, readFamilyState, sharesAvailability, type FamilyState } from '../family/familyStore';
@@ -14,7 +14,7 @@ import { AiConsent } from '../privacy/AiConsent';
 import { giveAiConsent, hasAiConsent } from '../privacy/consent';
 import { api, type DemoMember, type RecordForAnalysis } from '../api';
 import { aiUnavailable, manualExtraction, reviewMembers, type AiUnavailable } from '../review/reviewStart';
-import { amountInput, isDateIso, isTime, parseAmount, shortDateLabel } from '../agenda/agendaLogic';
+import { amountInput, isDateIso, isTime, formatAmount, parseAmount, shortDateLabel } from '../agenda/agendaLogic';
 import { DEFAULT_MINUTES, addMinutes, endOf, endProblem, isBusy, kindOf, occurrenceOf, ruleFrom, scheduleLabel, seriesConflicts, type ScheduleFields } from '../agenda/schedule';
 import { movedRule } from '../agenda/repeatLabels';
 import { alertsOf, type ReminderAlert, type ReminderOption } from '../reminders/reminderLogic';
@@ -25,6 +25,8 @@ import { boldSelection, listLine } from '../ui/formatting';
 import { createMeetRoom } from '../meet/createMeetRoom';
 import { FindTime, type Picked } from '../ui/FindTime';
 import { OriginalRecord } from '../ui/OriginalRecord';
+import { DateField, TimeField } from '../ui/DateTimeFields';
+import { CHECK_PAYEE } from '../share/copyBarcode';
 import { ScheduleEditor, type Doubtful } from '../ui/ScheduleFields';
 import { EVENT_COLORS, categoryColor, colors, memberColor } from '../ui/theme';
 import { listAllRecords } from '../family/familyStore';
@@ -62,7 +64,24 @@ const AREA_PARTS = LOCATION_PARTS.filter((p) => p !== 'address');
 /** Fields that live under "Mais detalhes"; the sheet opens by itself when the AI doubts one of them. */
 const DETAIL_FIELDS = ['category', 'amountMinor', 'currency', 'assigneeHint', 'action'];
 
-type FieldKey = Exclude<keyof ExtractionV1, 'schemaVersion' | 'location' | 'additionalInfo' | 'end' | 'repeat'>;
+type FieldKey = Exclude<keyof ExtractionV1, 'schemaVersion' | 'location' | 'additionalInfo' | 'end' | 'repeat' | 'moreDates' | 'barcode'>;
+
+type OtherDate = ExtraDate & { keep: boolean };
+
+/** One of the other dates as a confirmed record; the person saw it on the screen. */
+function extractionFromOther(d: OtherDate): ExtractionV1 {
+  const f = <T,>(value: T | null) => (value === null ? { value: null, uncertainty: 'missing' as const } : { value, uncertainty: 'low' as const });
+  return {
+    schemaVersion: 1,
+    category: f(d.category),
+    title: f(d.title.trim()),
+    dueDate: f(d.dueDate),
+    amountMinor: f(d.amountMinor),
+    currency: f(d.amountMinor === null ? null : 'BRL'),
+    assigneeHint: f<string>(null),
+    action: f<string>(null),
+  };
+}
 
 function extractionFromRecord(r: LocalRecord): ExtractionV1 {
   const f = <T,>(value: T | null | undefined) => (value === null || value === undefined || value === ''
@@ -112,6 +131,9 @@ export default function ReviewScreen({ route, navigation }: any) {
   const [busy, setBusy] = useState<boolean | null>(null);
   const [color, setColor] = useState<string | null>(null);
   const [link, setLink] = useState('');
+  /** The other dates of the same paper; the ones kept are saved together with the main one. */
+  const [others, setOthers] = useState<OtherDate[]>([]);
+  const [barcode, setBarcode] = useState('');
   const [emailAlerts, setEmailAlerts] = useState(false);
   /** Free text. The AI may suggest the meeting link, password or room; what the person typed is never replaced. */
   const [additionalInfo, setAdditionalInfo] = useState('');
@@ -227,6 +249,8 @@ export default function ReviewScreen({ route, navigation }: any) {
       setColor(saved?.color ?? null);
       setLink(saved?.link ?? '');
       setEmailAlerts(!!saved?.emailAlerts);
+      setOthers((result.moreDates ?? []).map((d) => ({ ...d, keep: true })));
+      setBarcode(saved?.barcode ?? result.barcode ?? '');
       setParticipants(saved?.participants ?? []);
       setOnlyMe(saved?.visibility === 'private');
       if (saved) setAdditionalInfo(saved.additionalInfo ?? '');
@@ -413,16 +437,31 @@ export default function ReviewScreen({ route, navigation }: any) {
     );
   };
 
+  const kept = others.filter((d) => d.keep);
+  const untitled = kept.some((d) => !d.title.trim());
+  const setOther = (index: number, change: Partial<OtherDate>) => {
+    setEdited(true);
+    setOthers((list) => list.map((d, i) => (i === index ? { ...d, ...change } : d)));
+  };
+  /** A code belongs to one bill of one month. */
+  const showBarcode = !extraction?.repeat && existing?.source !== 'family' && (!!barcode || extraction?.category.value === 'bill');
+  const wrongCode = showBarcode && !!barcode.trim() && !validBarcode(barcode);
+  const codeAmount = showBarcode ? barcodeAmountMinor(barcode) : null;
+
   const missingRequired = !extraction?.title.value || !extraction?.dueDate.value;
   const wrongEnd = missingRequired ? null : endProblem(schedule);
-  const confirmable = !!extraction && canConfirm(extraction, uncertainFields) && uncertainFields.length === 0 && !wrongEnd;
+  const confirmable = !!extraction && canConfirm(extraction, uncertainFields) && uncertainFields.length === 0 && !wrongEnd && !untitled && !wrongCode;
   const saveHint = missingRequired
     ? 'Preencha título e data para salvar.'
     : wrongEnd
       ? wrongEnd
     : uncertainFields.length > 0
       ? `Confira os campos em amarelo: ${uncertainFields.map((f) => FIELD_LABELS[f] ?? f).join(', ')}.`
-      : null;
+      : untitled
+        ? 'Dê um nome a cada data marcada ou desmarque-a.'
+        : wrongCode
+          ? 'O código de barras não confere. Corrija ou apague.'
+          : null;
 
   /** End as it is stored: nothing for an instant or a single whole day. */
   const storedEnd = () => {
@@ -545,18 +584,40 @@ export default function ReviewScreen({ route, navigation }: any) {
           busy,
           color,
           link,
+          barcode: showBarcode ? barcode.trim() : null,
           additionalInfo,
           emailAlerts,
           attachments: split?.attachments,
           done: split ? !!split.doneDates?.includes(date!) && scope === 'one' : existing?.done ?? false,
           family: family?.info ? (shared ? { fid: family.info.fid, uid: family.uid } : null) : split?.family,
         });
+        for (const [index, other] of kept.entries()) {
+          const time = isTime(other.dueTime) ? other.dueTime : null;
+          const later = time ? addMinutes(other.dueDate, time, DEFAULT_MINUTES) : null;
+          await saveConfirmedRecord({
+            id: `${did}-d${index + 1}`,
+            source: record ? record.kind : 'manual',
+            extraction: extractionFromOther(other),
+            reviewedUncertainFields: [],
+            assigneeUid: assigneeUid ?? uid,
+            confirmedBy: uid,
+            dueTime: time,
+            endDate: later && later.date > other.dueDate ? later.date : null,
+            endTime: later?.time ?? null,
+            visibility: onlyMe ? 'private' : undefined,
+            family: family?.info && shared ? { fid: family.info.fid, uid: family.uid } : null,
+          });
+        }
         if (split) await (scope === 'one' ? skipOccurrence(split.id, date!) : endSeriesBefore(split.id, date!));
         recordsChanged();
       } else {
         await api.confirmDemo(did, [], assigneeUid ?? currentUid());
       }
-      setSavedFlash(`${editId ? 'Alterado' : 'Salvo'} · ${shortDateLabel(date, new Date())}${dueTime ? ` às ${dueTime}` : ''}`);
+      setSavedFlash(
+        kept.length > 0
+          ? `${kept.length + 1} datas salvas`
+          : `${editId ? 'Alterado' : 'Salvo'} · ${shortDateLabel(date, new Date())}${dueTime ? ` às ${dueTime}` : ''}`,
+      );
     } catch (e: any) {
       Alert.alert('Não foi possível salvar', e?.message ?? 'Tente novamente.');
     } finally {
@@ -641,6 +702,64 @@ export default function ReviewScreen({ route, navigation }: any) {
         <Pressable style={styles.findBtn} onPress={() => setFinding(true)} accessibilityRole="button">
           <Text style={styles.moreText}>Encontrar um horário</Text>
         </Pressable>
+
+        {others.length > 0 ? (
+          <View>
+            <Text style={styles.label}>Outras datas neste papel</Text>
+            {others.map((d, i) => (
+              <View key={i} style={[styles.otherCard, d.uncertainty === 'high' && d.keep && styles.doubtBox]}>
+                <View style={styles.otherHead}>
+                  <Switch value={d.keep} onValueChange={(keep) => setOther(i, { keep })} accessibilityLabel={`Salvar ${d.title}`} />
+                  <TextInput
+                    style={[styles.otherTitle, !d.keep && styles.otherOff]}
+                    value={d.title}
+                    onChangeText={(title) => setOther(i, { title })}
+                    editable={d.keep}
+                    multiline
+                    accessibilityLabel={`Nome da data ${i + 2}`}
+                  />
+                </View>
+                {d.keep ? (
+                  <View style={styles.otherWhen}>
+                    <View style={{ flex: 3 }}>
+                      <DateField label={`Data ${i + 2}`} value={d.dueDate} onChange={(dueDate) => setOther(i, { dueDate, uncertainty: 'low' })} />
+                    </View>
+                    <View style={{ flex: 2 }}>
+                      <TimeField label={`Hora da data ${i + 2}`} value={d.dueTime} onChange={(dueTime) => setOther(i, { dueTime, uncertainty: 'low' })} />
+                    </View>
+                  </View>
+                ) : null}
+                {d.amountMinor !== null ? <Text style={styles.note}>{formatAmount(d.amountMinor, 'BRL')}</Text> : null}
+                {d.uncertainty === 'high' && d.keep ? <Text style={styles.note}>A IA ficou em dúvida: compare com o papel.</Text> : null}
+              </View>
+            ))}
+          </View>
+        ) : null}
+
+        {showBarcode ? (
+          <View>
+            <Text style={styles.label}>Código de barras do boleto (opcional)</Text>
+            <TextInput
+              style={[styles.input, wrongCode && styles.doubt]}
+              value={validBarcode(barcode) ? formatBarcode(barcode) : barcode}
+              onChangeText={(text) => {
+                setEdited(true);
+                setBarcode(text);
+              }}
+              placeholder="47 ou 48 números"
+              placeholderTextColor={colors.placeholder}
+              keyboardType="numbers-and-punctuation"
+              multiline
+              accessibilityLabel="Código de barras do boleto"
+            />
+            {validBarcode(barcode) ? <Text style={styles.note}>{`Dígitos conferidos. ${CHECK_PAYEE}`}</Text> : null}
+            {wrongCode ? <Text style={styles.note}>Os dígitos não conferem. Compare com o boleto.</Text> : null}
+            {codeAmount !== null && codeAmount !== extraction.amountMinor.value ? (
+              <Text style={[styles.note, { color: colors.doubtText }]}>{`O valor dentro do código é ${formatAmount(codeAmount, 'BRL')}. Confira o valor.`}</Text>
+            ) : null}
+          </View>
+        ) : null}
+
         {finding ? (
           <FindTime family={family?.info ? family : null} excludeId={existing?.id} onUse={onPicked} onClose={() => setFinding(false)} />
         ) : null}
@@ -946,7 +1065,7 @@ export default function ReviewScreen({ route, navigation }: any) {
           accessibilityRole="button"
           testID="save"
         >
-          <Text style={styles.saveText}>{saving ? 'Salvando…' : 'Salvar'}</Text>
+          <Text style={styles.saveText}>{saving ? 'Salvando…' : kept.length > 0 ? `Salvar as ${kept.length + 1} datas` : 'Salvar'}</Text>
         </Pressable>
       </View>
     </SafeAreaView>
@@ -962,6 +1081,11 @@ function CheckButton({ onPress }: { onPress: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  otherCard: { backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8, gap: 8 },
+  otherHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  otherTitle: { flex: 1, color: colors.text, fontSize: 16, fontWeight: '700', paddingVertical: 4 },
+  otherOff: { color: colors.textMuted, fontWeight: '400' },
+  otherWhen: { flexDirection: 'row', gap: 8 },
   safe: { flex: 1, backgroundColor: colors.background },
   loadingText: { color: colors.textMuted, textAlign: 'center', marginTop: 12 },
   h1: { color: colors.text, fontSize: 20, fontWeight: '800', marginBottom: 8 },

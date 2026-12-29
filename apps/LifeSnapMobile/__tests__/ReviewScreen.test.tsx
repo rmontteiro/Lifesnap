@@ -382,3 +382,27 @@ describe('account without a plan', () => {
     alert.mockRestore();
   });
 });
+
+test('a paper with several dates saves the kept ones together', async () => {
+  const field = (value: any) => (value === null ? { value: null, uncertainty: 'missing' } : { value, uncertainty: 'low' });
+  const extra = (title: string, dueDate: string) => ({ title, dueDate, dueTime: null, amountMinor: null, category: 'school', uncertainty: 'low' });
+  (api.analyzeRecord as jest.Mock).mockResolvedValueOnce({
+    extraction: {
+      schemaVersion: 1, category: field('school'), title: field('Reunião de pais'), dueDate: field('2027-01-27'),
+      amountMinor: field(null), currency: field(null), assigneeHint: field(null), action: field(null),
+      moreDates: [extra('Entregar o material', '2027-02-01'), extra('Passeio', '2027-03-01')],
+    },
+  });
+  const route = { params: { did: 'rec-7', record: { kind: 'text', text: 'Bilhete' } } };
+  const navigation = { navigate: jest.fn() };
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { r = ReactTestRenderer.create(<ReviewScreen route={route} navigation={navigation} />); });
+  expect(texts(r)).toContain('Salvar as 3 datas');
+  await act(async () => { toggle(r, 'Salvar Passeio').props.onValueChange(false); });
+  expect(texts(r)).toContain('Salvar as 2 datas');
+  await act(async () => { await saveButton(r).props.onPress(); });
+  const saved = (saveConfirmedRecord as jest.Mock).mock.calls.map(c => [c[0].id, c[0].extraction.title.value, c[0].extraction.dueDate.value]);
+  expect(saved).toEqual([['rec-7', 'Reunião de pais', '2027-01-27'], ['rec-7-d1', 'Entregar o material', '2027-02-01']]);
+  expect(navigation.navigate).toHaveBeenCalledWith('Main', { flash: '2 datas salvas' }, { pop: true });
+  await act(async () => { r.unmount(); });
+});

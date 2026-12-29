@@ -1,4 +1,5 @@
 import notifee, { EventType, type Event } from 'react-native-notify-kit';
+import { runReminderAction } from './reminderActions';
 import { rescheduleReminders } from './reminders';
 
 /**
@@ -32,20 +33,30 @@ export function setRecordOpener(fn: Opener): () => void {
   };
 }
 
-export function onReminderEvent({ type, detail }: Event): void {
-  if (type === EventType.PRESS) open(detail.notification?.data?.recordId, detail.notification?.data?.date);
+export async function onReminderEvent({ type, detail }: Event): Promise<void> {
+  const data = detail.notification?.data;
+  if (type === EventType.PRESS) open(data?.recordId, data?.date);
+  if (type !== EventType.ACTION_PRESS) return;
+  const action = detail.pressAction?.id ?? '';
+  // "Copiar código" brings the app to the front, on the record it belongs to.
+  if (action === 'copy') open(data?.recordId, data?.date);
+  await runReminderAction(action, detail.notification);
 }
 
 /** Must run at the entry point (index.js), before the app is rendered. */
 export function registerReminderEvents(): void {
   notifee.onBackgroundEvent(async event => {
-    onReminderEvent(event);
+    await onReminderEvent(event);
     // A series has more dates than can wait at once: each one that rings makes room for the next.
     if (event.type === EventType.DELIVERED) await rescheduleReminders();
   });
   notifee.onForegroundEvent(onReminderEvent);
   notifee
     .getInitialNotification()
-    .then(initial => open(initial?.notification?.data?.recordId, initial?.notification?.data?.date))
+    .then(async initial => {
+      open(initial?.notification?.data?.recordId, initial?.notification?.data?.date);
+      // Opened by "Copiar código" with the app closed.
+      if (initial?.pressAction?.id === 'copy') await runReminderAction('copy', initial.notification);
+    })
     .catch(() => undefined);
 }
