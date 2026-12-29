@@ -441,3 +441,86 @@ test('invited members answer; answers last until the time changes', async () => 
   await call('updateFamilyEvent', boss, { eventId, changes: { dueTime: '16:00' } });
   assert.deepEqual((await read()).responses, {});
 });
+
+const HOURS = 36e5;
+const viewerSetup = async () => {
+  const { boss, member, fid } = await pair();
+  const guest = newUid();
+  const day = new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10);
+  const at = time => Date.parse(`${day}T${time}:00-03:00`);
+  const item = (title, assigneeUid, extra = {}) => ({ ...event, title, dueDate: day, dueTime: '10:00', endTime: '11:00', endDate: null, assigneeUid, amountMinor: 999, currency: 'BRL', action: 'segredo', ...extra });
+  await call('saveFamilyEvent', boss, { recordId: 'a', event: item('Dentista', boss, { location: { city: 'Vitória' } }) });
+  await call('saveFamilyEvent', member, { recordId: 'b', event: item('Reunião', member) });
+  await call('saveFamilyEvent', boss, { recordId: 'c', event: item('Fora da janela', boss, { dueTime: '20:00', endTime: '21:00' }) });
+  await call('setFamilyAvailability', boss, { blocks: [{ from: at('10:00'), to: at('11:00') }, { from: at('14:00'), to: at('15:00') }] });
+  const period = { from: at('08:00'), to: at('18:00') };
+  return { boss, member, fid, guest, at, period };
+};
+const invited = async (boss, guest, data) => {
+  const { code, viewerId } = await call('createViewerCode', boss, data);
+  const { viewingId } = await call('acceptViewerCode', guest, { code });
+  return { code, viewerId, viewingId };
+};
+
+test('a viewer sees only the authorized members, the period and the level of the invite', async () => {
+  const { boss, member, guest, at, period } = await viewerSetup();
+  const { viewingId } = await invited(boss, guest, { members: [boss, member], level: 'details', period });
+  const seen = await call('getViewedAgenda', guest, { viewingId });
+  assert.deepEqual(seen.members.map(m => m.authorized), [true, false], 'who did not authorize shows nothing');
+  assert.deepEqual(seen.items.map(i => [i.title, i.from, i.to, i.location]),
+    [['Dentista', at('10:00'), at('11:00'), 'Vitória'], [undefined, at('14:00'), at('15:00'), undefined]]);
+  assert.doesNotMatch(JSON.stringify(seen), /999|segredo|Reunião|Fora da janela/);
+
+  await call('setExternalViewConsent', member, { enabled: true });
+  assert.ok((await call('getViewedAgenda', guest, { viewingId })).items.some(i => i.title === 'Reunião'));
+
+  const other = newUid();
+  const busy = await invited(boss, other, { members: [boss], level: 'busy', period });
+  const only = await call('getViewedAgenda', other, { viewingId: busy.viewingId });
+  assert.deepEqual(only.items.map(i => [i.from, i.to, i.title]), [[at('10:00'), at('11:00'), undefined], [at('14:00'), at('15:00'), undefined]]);
+  await assert.rejects(call('getViewedAgenda', other, { viewingId }), reason('viewer-not-found'));
+});
+
+test('the code is used once, stored as a hash, and the access ends by date, by the family or by the viewer', async () => {
+  const { boss, fid, guest, period } = await viewerSetup();
+  const data = { members: [boss], level: 'busy', period: { from: null, to: null } };
+  const { code, viewerId, viewingId } = await invited(boss, guest, data);
+  assert.doesNotMatch(JSON.stringify((await db.doc(`families/${fid}/viewers/${viewerId}`).get()).data()), new RegExp(code));
+  await assert.rejects(call('acceptViewerCode', newUid(), { code }), reason('invite-used'));
+  assert.equal((await call('getViewing', guest)).viewing.length, 1);
+  assert.equal((await call('getMyFamily', guest)).family, null, 'a viewer does not join the family');
+  assert.equal((await call('getViewers', boss)).viewers[0].status, 'active');
+
+  await call('updateViewer', boss, { viewerId, period });
+  await db.doc(`families/${fid}/viewers/${viewerId}`).update({ to: Date.now() - 1 });
+  assert.deepEqual((await call('getViewing', guest)).viewing, []);
+  await assert.rejects(call('getViewedAgenda', guest, { viewingId }), reason('viewer-not-found'));
+
+  const second = await invited(boss, guest, data);
+  await call('updateViewer', boss, { viewerId: second.viewerId, end: true });
+  await assert.rejects(call('getViewedAgenda', guest, { viewingId: second.viewingId }), reason('viewer-not-found'));
+
+  const third = await invited(boss, guest, data);
+  await call('stopViewing', guest, { viewingId: third.viewingId });
+  assert.equal((await db.doc(`families/${fid}/viewers/${third.viewerId}`).get()).exists, false);
+
+  const fourth = await invited(boss, guest, data);
+  await call('leaveFamily', boss, { confirm: true });
+  await assert.rejects(call('getViewedAgenda', guest, { viewingId: fourth.viewingId }), reason('viewer-not-found'));
+  assert.equal((await db.collection(`users/${guest}/viewing`).doc(fourth.viewingId).get()).exists, false);
+});
+
+test('only the owner and administrators invite viewers, and each member authorizes only themselves', async () => {
+  const { boss, member, period } = await viewerSetup();
+  const data = { members: [boss], level: 'busy', period };
+  await assert.rejects(call('createViewerCode', member, data), reason('role-not-allowed'));
+  await assert.rejects(call('getViewers', member), reason('role-not-allowed'));
+  for (const bad of [{ members: [] }, { level: 'all' }, { period: { from: 1, to: 2 } }]) {
+    await assert.rejects(call('createViewerCode', boss, { ...data, ...bad }), reason('viewer-invalid'));
+  }
+  const { code } = await call('createViewerCode', boss, data);
+  await assert.rejects(call('acceptViewerCode', member, { code }), reason('already-in-family'));
+  for (const name of ['createViewerCode', 'acceptViewerCode', 'getViewing', 'getViewedAgenda', 'setExternalViewConsent']) {
+    await assert.rejects(call(name, null), { code: 'unauthenticated' }, name);
+  }
+});

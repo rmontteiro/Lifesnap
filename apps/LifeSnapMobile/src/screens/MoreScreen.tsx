@@ -52,6 +52,9 @@ export default function MoreScreen({ navigation }: { navigation: any }) {
         </>
       ) : null}
 
+      <Text style={styles.section}>De outras famílias</Text>
+      <Item title="Agendas que acompanho" sub="Ver a agenda para a qual convidaram você" onPress={() => navigation.navigate('Viewing')} />
+
       <Text style={styles.section}>Conta</Text>
       <Item title="Assinatura" sub="Planos da leitura por IA" onPress={() => navigation.navigate('Subscription')} />
       <Item title="Cópia no Google Drive" sub="Guarde seus registros na sua conta" onPress={() => navigation.navigate('Backup')} />

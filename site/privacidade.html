@@ -78,13 +78,19 @@
 <tr>
 <td>Horários ocupados na família: só o início e o fim dos compromissos dos próximos 6 meses, sem título nem outro conteúdo</td>
 <td>Enquanto “Mostrar quando estou ocupado” estiver ligado, na tela Família</td>
-<td>Encontrar um horário em que as pessoas escolhidas estejam livres</td>
+<td>Encontrar um horário em que as pessoas escolhidas estejam livres e, se o membro autorizar, mostrar “Ocupado” a um visualizador externo</td>
 <td>Não</td>
 </tr>
 <tr>
 <td>Convidados de um compromisso compartilhado e a resposta de cada um (Sim, Não ou Talvez)</td>
 <td>Quando você convida alguém da família ou responde</td>
 <td>Mostrar quem vai aos membros da família</td>
+<td>Sim</td>
+</tr>
+<tr>
+<td>Acesso de visualizadores externos: o nome de quem você convida, de quais membros ele vê a agenda, o nível de detalhe e o período</td>
+<td>Quando o responsável ou um administrador cria o convite e a pessoa o aceita</td>
+<td>Mostrar a ela, só para leitura, o que o convite permite</td>
 <td>Sim</td>
 </tr>
 <tr>
@@ -98,6 +104,7 @@
 <p>Também mantemos totais mensais de uso da IA por tipo de registro, sem identificar pessoas e sem conteúdo.</p>
 <p>Os membros ativos da família veem o seu nome e os compromissos compartilhados, com comentários e histórico. Conforme o papel que o responsável ou um administrador der a cada um, podem também comentar, editar os compromissos, convidar e remover pessoas. Seu e-mail não aparece para eles. O compartilhamento vem desligado em cada registro. Do convite, guardamos só um código derivado (hash), que vale por 48 horas.</p>
 <p>“Mostrar quando estou ocupado” vem desligado. Os compromissos marcados como “Só eu” ficam de fora. Os outros membros não recebem a lista dos seus horários, mas os resultados de uma busca mostram quando você está livre ou ocupado. Ao desligar, sair da família ou ser removido, os horários são apagados do servidor. Se você escrever uma preferência em “Encontrar um horário”, essa frase e os horários livres encontrados são enviados à API Gemini para ordená-los.</p>
+<p><strong>Visualizadores externos.</strong> O responsável ou um administrador pode convidar pessoas de fora da família para ver a agenda, só para leitura. A agenda de um membro só aparece se ele ligar “Permitir que pessoas de fora vejam minha agenda”. Conforme o convite, a pessoa vê só os horários ocupados, ou também o título e o local dos compromissos compartilhados. Ela nunca vê valores, ações, links, observações, informações complementares ou comentários, nem os compromissos “Só eu”. O acesso pode valer até ser encerrado ou só num período. Encerrar, retirar a autorização ou sair da família vale na visita seguinte; o que a pessoa já viu ou fotografou não pode ser recolhido. Se a agenda for de uma criança, o responsável por ela decide se autoriza.</p>
 <p>Registros preenchidos à mão não são enviados ao servidor, a menos que você os compartilhe com a família. O texto do campo “Informações complementares” não é enviado; a IA pode sugerir esse texto, como o link de uma reunião, ao ler um registro que você enviou. Observações também não, a menos que você peça ajuda da IA para escrevê-las. Nesse caso, seguem o texto ou o áudio da observação e o título, a data e o horário do compromisso, com as mesmas regras do conteúdo de um registro.</p>
 <h2>4. Como funciona a leitura por IA</h2>
 <p>Antes do primeiro envio, o aplicativo pede sua autorização. Depois disso, ao registrar por foto, áudio, arquivo ou texto, o conteúdo segue por conexão criptografada até o nosso servidor, no Google Cloud. O servidor o repassa à API Gemini, do Google, que devolve uma sugestão de título, categoria, data, horário, local, valor, responsável, ação e dados para participar do compromisso, como link e senha de uma reunião.</p>

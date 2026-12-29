@@ -18,6 +18,8 @@ export interface DemoMember {
   displayName: string | null;
   /** When this member last sent their busy times; null or absent = has not authorized it. */
   availabilityAt?: number | null;
+  /** This member accepts being seen by viewers from outside the family. */
+  externalOk?: boolean;
 }
 
 export interface FamilyInvite {
@@ -63,6 +65,31 @@ export interface FamilyEventInput {
 }
 
 export type ParticipantResponse = 'yes' | 'no' | 'maybe';
+
+export type ViewLevel = 'details' | 'busy';
+/** Both null = for an undetermined time. */
+export interface ViewPeriod { from: number | null; to: number | null }
+/** An access given to someone outside the family, as who manages sees it. */
+export interface Viewer extends ViewPeriod {
+  id: string;
+  status: 'pending' | 'active';
+  name: string | null;
+  members: string[];
+  level: ViewLevel;
+  inviteExpiresAt: number;
+}
+/** An agenda this person was invited to follow. */
+export interface Viewing extends ViewPeriod {
+  id: string;
+  familyOf: string | null;
+  level: ViewLevel;
+}
+export interface ViewedAgenda extends ViewPeriod {
+  familyOf: string | null;
+  level: ViewLevel;
+  members: Array<{ name: string | null; authorized: boolean }>;
+  items: Array<{ who: number[]; from: number; to: number; date?: string; endDate?: string; allDay?: boolean; title?: string; location?: string }>;
+}
 
 export interface FindTimeRequest {
   /** The other members chosen; who searches always takes part. */
@@ -197,6 +224,17 @@ export const api = {
   // Free times for the chosen people; a written preference has the AI put them in order.
   findFamilyTime: async (request: FindTimeRequest) =>
     call<FreeTimeResult & { updatedAt: Record<string, number | null>; ranked: boolean; reason?: string; slots: Array<{ from: number; to: number; why?: string }> }>('findFamilyTime', await withFamily(request)),
+  // Viewers from outside the family: who manages invites and ends; each member authorizes only themselves.
+  setExternalViewConsent: (enabled: boolean) => call<{ enabled: boolean }>('setExternalViewConsent', { enabled }),
+  createViewerCode: (members: string[], level: ViewLevel, period: ViewPeriod) =>
+    call<{ viewerId: string; code: string; expiresAt: number }>('createViewerCode', { members, level, period }),
+  getViewers: () => call<{ viewers: Viewer[] }>('getViewers', {}),
+  updateViewer: (viewerId: string, change: { period?: ViewPeriod; end?: boolean }) =>
+    call<{ saved: boolean }>('updateViewer', { viewerId, ...change }),
+  acceptViewerCode: (code: string) => call<{ viewingId: string }>('acceptViewerCode', { code }),
+  getViewing: () => call<{ viewing: Viewing[] }>('getViewing', {}),
+  getViewedAgenda: (viewingId: string) => call<ViewedAgenda>('getViewedAgenda', { viewingId }),
+  stopViewing: (viewingId: string) => call<{ stopped: boolean }>('stopViewing', { viewingId }),
   addFamilyComment: (eventId: string, text: string) => call<{ commentId: string }>('addFamilyComment', { eventId, text }),
   deleteFamilyComment: (eventId: string, commentId: string) =>
     call<{ deleted: boolean }>('deleteFamilyComment', { eventId, commentId }),

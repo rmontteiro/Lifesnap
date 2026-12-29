@@ -13,6 +13,7 @@ import { GoogleAuth } from 'google-auth-library';
 import { ANDROID_PUBLISHER_SCOPE, CreditPurchaseError, PlayApiError, ReviewerCodeError, creditsDocPath, verifyAndGrantCredits, createPlayApi, isEntitlementActive, redeemReviewerCode, refreshFromNotification, subscriptionDocPath, verifyAndStore, type PlayApi } from './billing';
 import { deleteAccountData } from './account';
 import { FamilyError, acceptInvite, addComment, createInvite, deleteComment, deleteEvent, leaveFamily as leaveFamilyOf, readFamily, removeMember, respondEvent, revokeInvite, saveEvent, setMemberRole, updateEvent, type FamilyFailure } from './family';
+import { acceptViewerInvite, changeViewer, createViewerInvite, leaveViewing, listViewers, listViewing, readViewing, setExternalConsent } from './viewers';
 import { findTime, parseSearch, setAvailability } from './findTime';
 import { MAX_PREFERENCE_CHARS, rankSlotsWithGemini, validZone } from './slotRanking';
 import { InvalidRecordError, parseRecordInput, quotaDay } from './analyze';
@@ -362,7 +363,9 @@ const familyErrors: Record<FamilyFailure, [ConstructorParameters<typeof HttpsErr
   'too-many-comments': ['resource-exhausted', 'This item has too many comments.'],
   'availability-invalid': ['invalid-argument', 'Invalid busy times.'],
   'search-invalid': ['invalid-argument', 'Invalid search.'],
-  'not-participant': ['permission-denied', 'Only who was invited can answer.']
+  'not-participant': ['permission-denied', 'Only who was invited can answer.'],
+  'viewer-invalid': ['invalid-argument', 'Invalid viewer access.'],
+  'viewer-not-found': ['not-found', 'This access has ended.']
 };
 
 const asHttps = (error: unknown): never => {
@@ -461,6 +464,32 @@ export const findFamilyTime = onCall({ secrets: [geminiApiKey], maxInstances: 10
     logger.warn('findFamilyTime: preference not applied', error);
     return { ...found, ranked: false, reason: error instanceof HttpsError ? (error.details as { reason?: string } | undefined)?.reason ?? 'ai-unavailable' : 'ai-unavailable' };
   }
+});
+
+// Viewers from outside the family (see viewers.ts).
+export const setExternalViewConsent = familyCall((uid, data) => setExternalConsent({ db, uid, enabled: data.enabled }));
+
+/** Returns the code once: the server keeps only its hash. */
+export const createViewerCode = familyCall((uid, data) => createViewerInvite({
+  db, uid, members: data.members, level: data.level, period: data.period, day: quotaDay(Date.now()), billingEnforced: billingEnforced()
+}));
+
+export const acceptViewerCode = familyCall((uid, data, displayName) =>
+  acceptViewerInvite({ db, uid, displayName, code: data.code, day: quotaDay(Date.now()) }));
+
+export const getViewers = familyCall(uid => listViewers({ db, uid, billingEnforced: billingEnforced() }));
+
+export const updateViewer = familyCall((uid, data) =>
+  changeViewer({ db, uid, viewerId: data.viewerId, period: data.period, end: data.end, billingEnforced: billingEnforced() }));
+
+export const getViewing = familyCall(uid => listViewing({ db, uid, billingEnforced: billingEnforced() }));
+
+export const getViewedAgenda = familyCall((uid, data) => readViewing({ db, uid, viewingId: data.viewingId, billingEnforced: billingEnforced() }));
+
+export const stopViewing = familyCall(async (uid, data) => {
+  if (typeof data.viewingId !== 'string') throw new HttpsError('invalid-argument', 'Invalid id.');
+  await leaveViewing({ db, uid, viewingId: data.viewingId });
+  return { stopped: true };
 });
 
 /** Google Play real-time developer notifications (renewals, cancellations, refunds). */

@@ -104,6 +104,9 @@ export default function FamilyScreen({ navigation }: { navigation?: any }) {
   const onAvailability = (on: boolean) =>
     run('Não foi possível alterar', async () => { await api.setFamilyAvailability(on ? await myBusyBlocks(state) : null); });
 
+  const externalOk = !!state?.info?.members.find((m) => m.uid === state.uid)?.externalOk;
+  const onExternal = (on: boolean) => run('Não foi possível alterar', async () => { await api.setExternalViewConsent(on); });
+
   if (loading && !state) return <ActivityIndicator style={{ marginTop: 48 }} color={colors.primary} />;
 
   const button = (label: string, onPress: () => void, disabled = false) => (
@@ -182,6 +185,16 @@ export default function FamilyScreen({ navigation }: { navigation?: any }) {
             </View>
             <Switch value={availability} onValueChange={onAvailability} disabled={busy} accessibilityLabel="Mostrar quando estou ocupado" />
           </View>
+          <View style={[styles.card, styles.row]}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cardTitle}>Permitir que pessoas de fora vejam minha agenda</Text>
+              <Text style={styles.cardMeta}>
+                Só quem o responsável ou um administrador convidar, no período e no nível do convite. Nunca valores, links, observações ou comentários. O que não é compartilhado só aparece, como “Ocupado”, se o item acima estiver ligado.
+              </Text>
+            </View>
+            <Switch value={externalOk} onValueChange={onExternal} disabled={busy} accessibilityLabel="Permitir que pessoas de fora vejam minha agenda" />
+          </View>
+          {manages ? button('Visualizadores externos', () => navigation?.navigate?.('Viewers')) : null}
           <Text style={styles.section}>
             {manages && family.maxMembers >= 2
               ? `Membros · ${family.members.length + family.invites.length} de ${family.maxMembers} vagas usadas`
