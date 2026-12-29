@@ -1,5 +1,6 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import { leaveFamily } from './family';
+import { leaveViewing } from './viewers';
 
 /**
  * Deletes everything the server keeps about one account (Google Play "account deletion" and LGPD art. 18).
@@ -10,6 +11,7 @@ import { leaveFamily } from './family';
  *   redeemed again by another account (fraud prevention, stated in the privacy policy).
  * - The login goes last: if something fails before it, the person can still sign in and try again.
  *
+ * - viewing: the accesses to other families end, and the person's name leaves them.
  * - family: the person leaves it and what they shared is erased; if they own it, the whole family is.
  *
  * Other records live on the phone and in the person's own Drive, so there is nothing of them to erase here.
@@ -21,6 +23,7 @@ export async function deleteAccountData(args: {
 }): Promise<void> {
   const { db, uid, deleteLogin } = args;
   await leaveFamily({ db, uid });
+  await leaveViewing({ db, uid });
   const [subscriptionTokens, creditTokens] = await Promise.all([
     db.collection('playPurchaseTokens').where('uid', '==', uid).get(),
     db.collection('playCreditTokens').where('uid', '==', uid).get()

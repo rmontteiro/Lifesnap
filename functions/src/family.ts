@@ -4,6 +4,7 @@ import { formatRule, parseRule, seriesLast } from '@lifesnap/shared';
 import { FieldValue, type DocumentReference, type DocumentSnapshot, type Firestore, type Transaction } from 'firebase-admin/firestore';
 import { isEntitlementActive, subscriptionDocPath } from './billing';
 import { FAMILY_INCLUDED_MEMBERS } from './plans';
+import { viewerRefsOf } from './viewers';
 
 /**
  * Family: one-time invites, members and the items they share.
@@ -17,6 +18,7 @@ import { FAMILY_INCLUDED_MEMBERS } from './plans';
  *   families/{fid}/invites/{iid}         tokenHash, role, status, createdBy, expiresAt, consumedAt, consumedBy
  *   families/{fid}/events/{uid}-{id}     an item one member chose to share, its revision `rev`, comments, history and replies
  *   families/{fid}/availability/{uid}    a member's busy times (start and end only), while they authorize it
+ *   families/{fid}/viewers, external     viewers from outside and who accepts being seen (see viewers.ts)
  *   familyInviteCodes/{tokenHash}        fid, iid: finds the invite from the code typed
  *   users/{uid}/family/current           fid: a person is in one family at a time
  */
@@ -26,7 +28,8 @@ export type FamilyFailure =
   | 'invite-invalid' | 'invite-used' | 'invite-expired' | 'too-many-attempts'
   | 'member-not-found' | 'event-invalid' | 'event-not-found' | 'too-many-events'
   | 'comment-invalid' | 'too-many-comments'
-  | 'availability-invalid' | 'search-invalid' | 'not-participant';
+  | 'availability-invalid' | 'search-invalid' | 'not-participant'
+  | 'viewer-invalid' | 'viewer-not-found';
 
 export class FamilyError extends Error {
   constructor(readonly reason: FamilyFailure) {
@@ -274,6 +277,7 @@ async function revokeMember(db: Firestore, family: DocumentReference, uid: strin
   batch.set(family.collection('members').doc(uid), { status: 'revoked', role: 'viewer', revokedAt: FieldValue.serverTimestamp() });
   batch.delete(db.doc(familyPointerPath(uid)));
   batch.delete(family.collection('availability').doc(uid));
+  batch.delete(family.collection('external').doc(uid));
   await batch.commit();
   await deleteAll(db, (await family.collection('events').where('sharedBy', '==', uid).get()).docs.map(d => d.ref));
   for (const doc of (await family.collection('events').where('commentUids', 'array-contains', uid).get()).docs) {
@@ -343,7 +347,8 @@ export async function leaveFamily(args: { db: Firestore; uid: string }): Promise
     const [members, invites] = await Promise.all([activeMembers(family).get(), family.collection('invites').get()]);
     await deleteAll(db, [
       ...members.docs.filter(m => m.id !== uid).map(m => db.doc(familyPointerPath(m.id))),
-      ...invites.docs.map(i => db.doc(codePath(i.get('tokenHash'))))
+      ...invites.docs.map(i => db.doc(codePath(i.get('tokenHash')))),
+      ...await viewerRefsOf(db, family)
     ]);
     await db.recursiveDelete(family);
   }
@@ -673,8 +678,9 @@ export async function readFamily(args: { db: Firestore; uid: string; billingEnfo
   const { family, fid, role, ownerUid } = membership;
   const since = eventsSince(now);
   const shared = family.collection('events');
-  const [availability, members, invites, recent, running] = await Promise.all([
+  const [availability, external, members, invites, recent, running] = await Promise.all([
     family.collection('availability').get(),
+    family.collection('external').get(),
     activeMembers(family).get(),
     CAN[role].includes('manage') ? pendingInvites(family).get() : null,
     shared.where('dueDate', '>=', since).get(),
@@ -686,6 +692,7 @@ export async function readFamily(args: { db: Firestore; uid: string; billingEnfo
   const capacity = familyCapacity(sub, now, args.billingEnforced);
   /** When each member who authorized it last sent their busy times. */
   const availableAt = new Map(availability.docs.map(d => [d.id, d.get('updatedAt') as number]));
+  const seenOutside = new Set(external.docs.map(d => d.id));
   return {
     family: {
       fid,
@@ -694,7 +701,7 @@ export async function readFamily(args: { db: Firestore; uid: string; billingEnfo
       /** Members use the owner's allowance (same rule as quota.ts). */
       sharedAi: isEntitlementActive(sub, now) && sub?.plan === 'familia',
       members: members.docs
-        .map(m => ({ uid: m.id, role: roleOf(m.get('role')), displayName: (m.get('displayName') as string | null) ?? null, availabilityAt: availableAt.get(m.id) ?? null }))
+        .map(m => ({ uid: m.id, role: roleOf(m.get('role')), displayName: (m.get('displayName') as string | null) ?? null, availabilityAt: availableAt.get(m.id) ?? null, externalOk: seenOutside.has(m.id) }))
         .sort((a, b) => Number(b.role === 'owner') - Number(a.role === 'owner') || a.uid.localeCompare(b.uid)),
       invites: (invites?.docs ?? [])
         .filter(i => i.get('expiresAt') > now)

@@ -9,6 +9,8 @@ import BackupScreen from './src/screens/BackupScreen';
 import SubscriptionScreen from './src/screens/SubscriptionScreen';
 import CaptureScreen from './src/screens/CaptureScreen';
 import PrivacyScreen from './src/screens/PrivacyScreen';
+import ViewersScreen from './src/screens/ViewersScreen';
+import ViewingScreen from './src/screens/ViewingScreen';
 import SignInScreen from './src/screens/SignInScreen';
 import { useAuthUser } from './src/auth/useAuthUser';
 import { ActivityIndicator, Linking, Text, View } from 'react-native';
@@ -98,6 +100,8 @@ export default function App() {
         <Stack.Screen name="Backup" component={BackupScreen} options={{ title: 'Google Drive' }} />
         <Stack.Screen name="Subscription" component={SubscriptionScreen} options={{ title: 'Assinatura' }} />
         <Stack.Screen name="Privacy" component={PrivacyScreen} options={{ title: 'Privacidade' }} />
+        <Stack.Screen name="Viewers" component={ViewersScreen} options={{ title: 'Visualizadores externos' }} />
+        <Stack.Screen name="Viewing" component={ViewingScreen} options={{ title: 'Agendas que acompanho' }} />
       </Stack.Navigator>
     </NavigationContainer>
   );

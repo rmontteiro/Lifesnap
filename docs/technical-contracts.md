@@ -196,6 +196,13 @@ As regras do Firestore continuam negando tudo isso ao cliente, exceto a leitura 
 - `findFamilyTime` exige, para incluir outros, papel que edita e plano Família ativo. Quem busca sempre participa. Com preferência escrita, a IA recebe só os horários livres e a frase, e devolve a ordem (1 análise); se falhar, vem em ordem de data.
 - Convidados (`participants`) só existem em item compartilhado; cada um responde com `respondFamilyEvent`. Mudar data, hora ou repetição apaga as respostas.
 
+## Visualizadores externos (29/12/2026)
+- Não são membros: não ocupam vaga, podem acompanhar várias famílias e continuar na própria. Exigem plano Família ativo do responsável; se acabar, os acessos ficam pausados.
+- Só responsável e administradores convidam, mudam o período e encerram. Cada membro autoriza a si mesmo (`families/{fid}/external/{uid}`); quem convida incluindo a própria agenda já autoriza a sua.
+- Código de 12 caracteres, uso único, 48 h, guardado só como hash (`viewerCodes/{hash}`). Sem limite de acessos; até 50 convites por dia.
+- `getViewedAgenda` confere tudo a cada visita, pelo relógio do servidor. Com período, só o que cruza a janela (blocos cortados nela) e o acesso acaba no fim; sem prazo, de ontem a 180 dias.
+- "Detalhes": título, horário e local dos itens compartilhados; o resto dos blocos aparece como "Ocupado". "Só Ocupado": só horários. Nunca valores, ação, link, observações, anexos ou comentários. "Só eu" não chega ao servidor. O app do visualizador não guarda a agenda no celular.
+
 ## Papéis (aprovados pelo Robson em 28/12/2026)
 | Papel | Ver | Comentar | Marcar feito e reagendar | Criar e editar | Convidar e remover |
 |---|---|---|---|---|---|
@@ -223,6 +230,9 @@ As regras do Firestore continuam negando tudo isso ao cliente, exceto a leitura 
 | `setFamilyAvailability` | membro | autoriza (envia os horários ocupados) ou retira (`blocks: null`) |
 | `findFamilyTime` | quem está logado; com outros, editor ou acima | horários livres; preferência escrita usa 1 análise |
 | `respondFamilyEvent` | convidado | responde Sim, Não ou Talvez |
+| `setExternalViewConsent` | membro | autoriza ou não ser visto de fora |
+| `createViewerCode`, `getViewers`, `updateViewer` | responsável ou administrador | convida, lista, muda o período ou encerra |
+| `acceptViewerCode`, `getViewing`, `getViewedAgenda`, `stopViewing` | quem foi convidado | aceita, lista, lê e deixa de acompanhar |
 | `saveFamilyEvent` | editor ou acima | compartilha ou atualiza um registro **próprio** |
 | `updateFamilyEvent` | editor ou acima | altera qualquer compromisso compartilhado; campos não enviados ficam como estão |
 | `addFamilyComment` | comentador ou acima | comenta em um compromisso |

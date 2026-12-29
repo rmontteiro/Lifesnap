@@ -14,6 +14,8 @@ const MESSAGES: Record<string, string> = {
   'too-many-attempts': 'Muitas tentativas com código errado. Tente de novo amanhã.',
   'member-not-found': 'Esta pessoa não está mais na família.',
   'event-not-found': 'Este compromisso não está mais na família.',
+  'viewer-invalid': 'Confira quem será visto e o período.',
+  'viewer-not-found': 'Este acesso terminou.',
   'not-participant': 'Você não está entre os convidados deste compromisso.',
   'search-invalid': 'Confira o período e a duração da busca.',
   'availability-invalid': 'Não foi possível enviar seus horários ocupados.',
@@ -30,6 +32,14 @@ export function familyProblem(error: unknown): string {
 export function inviteMessage(code: string, expiresAt: number): string {
   return `Entre na nossa família no LifeSnap para vermos os mesmos compromissos.\n\n1. Abra o LifeSnap e entre com sua conta Google.\n2. Toque em Família e digite o código: ${code}\n\nO código vale para uma pessoa, até ${expiryLabel(expiresAt)}.`;
 }
+
+export function viewerMessage(code: string, expiresAt: number): string {
+  return `Convidei você para ver parte da agenda da minha família no LifeSnap (só leitura).\n\n1. Instale o LifeSnap e entre com sua conta Google.\n2. Toque em Mais › Agendas que acompanho e digite o código: ${code}\n\nO código vale para uma pessoa, até ${expiryLabel(expiresAt)}.`;
+}
+
+/** "Sem prazo" or "de 30/12 às 08:00 até 02/01 às 18:00". */
+export const periodLabel = (from: number | null, to: number | null) =>
+  from === null || to === null ? 'Sem prazo definido' : `De ${expiryLabel(from)} até ${expiryLabel(to)}`;
 
 /** "30/12 às 18:05". */
 export function expiryLabel(expiresAt: number): string {
