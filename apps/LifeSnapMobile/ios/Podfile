@@ -17,6 +17,11 @@ end
 target 'LifeSnapMobile' do
   config = use_native_modules!
 
+  # AppCheckCore (brought in by Google Sign-In) is Swift and needs module maps for
+  # these two when pods are static libraries.
+  pod 'GoogleUtilities', :modular_headers => true
+  pod 'RecaptchaInterop', :modular_headers => true
+
   use_react_native!(
     :path => config[:reactNativePath],
     # An absolute path to your application root.
