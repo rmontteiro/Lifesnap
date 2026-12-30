@@ -1,5 +1,9 @@
 // Portuguese (the source text) → [English, Spanish]. Every t('…') in the app needs a line here.
 export const STRINGS: Record<string, readonly [en: string, es: string]> = {
+  'conta atrasada': ['overdue bill', 'cuenta atrasada'],
+  'contas atrasadas': ['overdue bills', 'cuentas atrasadas'],
+  '{0} às {1} e {2}.': ['{0} at {1} and {2}.', '{0} a las {1} y {2}.'],
+  '{0} às {1}.': ['{0} at {1}.', '{0} a las {1}.'],
   'Não há horário com todos livres nesse período.': ['There\'s no time with everyone free in that period.', 'No hay ningún horario en ese período en que todos estén libres.'],
   'Não há horário com você livre nesse período.': ['There\'s no time when you\'re free in that period.', 'No hay ningún horario en ese período en que estés libre.'],
   'Os planos ainda não estão à venda no iPhone.': ['Plans aren\'t on sale on iPhone yet.', 'Los planes aún no están a la venta en iPhone.'],

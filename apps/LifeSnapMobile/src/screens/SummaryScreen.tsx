@@ -10,6 +10,7 @@ import { setOccurrenceDone, setRecordDone, type LocalRecord } from '../records/l
 import { buildSummary, type Summary } from '../summary/summaryLogic';
 import { recordsChanged } from '../sync/recordsChanged';
 import { categoryColor, colors } from '../ui/theme';
+import { RecordCard } from '../ui/RecordCard';
 import { t, dateLocale } from '../i18n';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -18,6 +19,14 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export function headline(summary: Summary): string {
   const late = summary.overdue.length;
   const today = summary.today.length;
+  // Name the next thing with a time, so the title says how the day is.
+  const timed = summary.today.find((e) => e?.time);
+  if (timed && late) {
+    const bills = summary.overdue.every((e) => e?.category === 'bill');
+    const behind = bills ? plural(late, t('conta atrasada'), t('contas atrasadas')) : plural(late, t('item atrasado'), t('itens atrasados'));
+    return t('{0} às {1} e {2}.', timed.title, timed.time!, behind);
+  }
+  if (timed && today === 1) return t('{0} às {1}.', timed.title, timed.time!);
   if (late && today) return t('{0} e {1} hoje.', plural(late, 'atraso', 'atrasos'), plural(today, 'compromisso', 'compromissos'));
   if (late) return t('{0}. Nada mais para hoje.', plural(late, t('item atrasado'), t('itens atrasados')));
   if (today) return t('Você tem {0} hoje.', plural(today, 'compromisso', 'compromissos'));
@@ -60,19 +69,16 @@ export default function SummaryScreen({ navigation, reloadKey }: { navigation?: 
   const codeOf = (ev: AgendaEvent) => (ev.occurrence ? undefined : data?.records.find((r) => r.id === ev.id)?.barcode);
 
   const line = (ev: AgendaEvent, withDay = false, late = false) => (
-    <View key={ev.id} style={[styles.card, late && styles.lateCard]}>
-      <Pressable style={styles.cardMain} onPress={() => open(ev)} accessibilityRole="button">
-        <View style={[styles.bar, { backgroundColor: categoryColor(ev.category) }]} />
-        <View style={{ flex: 1 }}>
-          <Text style={styles.cardTitle}>{ev.title}</Text>
-          <Text style={styles.cardSub}>
-            {[withDay ? dayLabel(ev.date, today) : null, ev.time, ev.action].filter(Boolean).join(' · ')}
-          </Text>
-        </View>
-        {ev.amountMinor !== null && ev.amountMinor !== undefined ? (
-          <Text style={styles.amount}>{formatAmount(ev.amountMinor, ev.currency)}</Text>
-        ) : null}
-      </Pressable>
+    <RecordCard
+      key={ev.id}
+      category={ev.category}
+      tint={categoryColor(ev.category)}
+      title={ev.title}
+      sub={[withDay ? dayLabel(ev.date, today) : null, ev.time, ev.action].filter(Boolean).join(' · ')}
+      amount={formatAmount(ev.amountMinor, ev.currency)}
+      late={late}
+      onPress={() => open(ev)}
+    >
       {late && canPay(ev) ? (
         <View style={styles.payRow}>
           {codeOf(ev) ? (
@@ -85,7 +91,7 @@ export default function SummaryScreen({ navigation, reloadKey }: { navigation?: 
           </Pressable>
         </View>
       ) : null}
-    </View>
+    </RecordCard>
   );
 
   const photograph = async () => {
@@ -160,13 +166,6 @@ const styles = StyleSheet.create({
   section: { color: colors.text, fontSize: 16, fontWeight: '700', marginTop: 22, marginBottom: 4 },
   warn: { color: colors.warn },
   empty: { color: colors.textMuted, marginTop: 6 },
-  card: { backgroundColor: colors.surface, borderRadius: 14, padding: 12, marginTop: 8 },
-  lateCard: { backgroundColor: colors.warnSoft },
-  cardMain: { flexDirection: 'row', gap: 10, minHeight: 36 },
-  bar: { width: 4, borderRadius: 2 },
-  cardTitle: { color: colors.text, fontWeight: '700', fontSize: 16 },
-  cardSub: { color: colors.textMuted, fontSize: 13, marginTop: 2 },
-  amount: { color: colors.text, fontWeight: '700' },
   payRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
   pay: { flex: 1, backgroundColor: colors.primary, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   paySecond: { backgroundColor: colors.surface },

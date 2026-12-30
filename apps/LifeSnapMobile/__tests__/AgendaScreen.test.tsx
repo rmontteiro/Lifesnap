@@ -22,7 +22,8 @@ test('shows today, overdue and undated records saved on the phone', async () => 
   const t = texts(r);
   expect(t).toContain('Hoje');
   expect(t).toContain('Conta de luz');
-  expect(t).toContain('Pagar · Conta · R$ 120,50');
+  expect(t).toContain('Pagar · Conta');
+  expect(t).toContain('R$ 120,50');
   expect(t).toContain('Atrasados (1)');
   expect(t).toContain('Vacina');
   expect(t).toContain('Sem data');

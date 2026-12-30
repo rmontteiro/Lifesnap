@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { RecordForAnalysis } from '../api';
 import { shortDateLabel } from '../agenda/agendaLogic';
 import { CaptureError } from '../capture/recordPayload';
@@ -11,12 +11,12 @@ import { t } from '../i18n';
 export type EntryKind = 'photo' | 'gallery' | 'file' | 'audio' | 'text' | 'manual';
 
 export const ENTRY_OPTIONS: Array<{ kind: EntryKind; icon: string; label: string; hint: string }> = [
-  { kind: 'photo', icon: '📷', label: t('Foto'), hint: t('Conta, receita, bilhete') },
-  { kind: 'audio', icon: '🎙️', label: t('Áudio'), hint: t('Fale o recado, até 5 min') },
-  { kind: 'text', icon: '⌨️', label: t('Texto'), hint: t('Cole ou escreva') },
-  { kind: 'gallery', icon: '🖼️', label: t('Galeria'), hint: t('Foto ou print salvo') },
-  { kind: 'file', icon: '📄', label: t('Arquivo'), hint: t('PDF até 10 páginas') },
-  { kind: 'manual', icon: '✏️', label: t('Manual'), hint: t('Preencher sem IA') },
+  { kind: 'photo', icon: 'ic_ls_camera', label: t('Foto'), hint: t('Conta, receita, bilhete') },
+  { kind: 'audio', icon: 'ic_ls_mic', label: t('Áudio'), hint: t('Fale o recado, até 5 min') },
+  { kind: 'text', icon: 'ic_ls_text', label: t('Texto'), hint: t('Cole ou escreva') },
+  { kind: 'gallery', icon: 'ic_ls_gallery', label: t('Galeria'), hint: t('Foto ou print salvo') },
+  { kind: 'file', icon: 'ic_ls_file', label: t('Arquivo'), hint: t('PDF até 10 páginas') },
+  { kind: 'manual', icon: 'ic_ls_edit', label: t('Manual'), hint: t('Preencher sem IA') },
 ];
 
 /**
@@ -63,23 +63,37 @@ export function AddSheet(props: { visible: boolean; presetDate?: string | null; 
   };
 
   const title = presetDate ? t('Novo registro · {0}', shortDateLabel(presetDate, new Date())) : t('Novo registro');
+  const option = (kind: EntryKind, shape: 'hero' | 'tile' | 'row') => {
+    const o = ENTRY_OPTIONS.find((x) => x.kind === kind)!;
+    const hero = shape === 'hero';
+    return (
+      <Pressable
+        style={[styles[shape], busy && styles.disabled]}
+        disabled={busy}
+        onPress={() => choose(o.kind)}
+        accessibilityRole="button"
+        accessibilityLabel={`${o.label}: ${o.hint}`}
+      >
+        <Image source={{ uri: o.icon }} style={[styles.icon, hero && styles.onPrimaryIcon]} />
+        <View style={shape === 'tile' ? styles.tileText : styles.rowText}>
+          <Text style={[styles.label, hero && styles.onPrimary]}>{o.label}</Text>
+          <Text style={[styles.hint, hero && styles.onPrimary]}>{o.hint}</Text>
+        </View>
+      </Pressable>
+    );
+  };
+
   return (
     <Sheet visible={props.visible} title={title} onClose={props.onClose}>
-      <View style={styles.grid}>
-        {ENTRY_OPTIONS.map(o => (
-          <Pressable
-            key={o.kind}
-            style={[styles.option, busy && styles.disabled]}
-            disabled={busy}
-            onPress={() => choose(o.kind)}
-            accessibilityRole="button"
-            accessibilityLabel={`${o.label}: ${o.hint}`}
-          >
-            <Text style={styles.icon}>{o.icon}</Text>
-            <Text style={styles.label}>{o.label}</Text>
-            <Text style={styles.hint}>{o.hint}</Text>
-          </Pressable>
-        ))}
+      {option('photo', 'hero')}
+      <View style={styles.tiles}>
+        {option('audio', 'tile')}
+        {option('text', 'tile')}
+      </View>
+      <View style={styles.list}>
+        {option('gallery', 'row')}
+        {option('file', 'row')}
+        {option('manual', 'row')}
       </View>
       {busy ? <ActivityIndicator color={colors.primary} style={{ marginTop: 12 }} /> : null}
       <Text style={styles.note}>{t('A IA lê foto, áudio, texto e arquivo e sugere os campos. Você confere antes de salvar.')}</Text>
@@ -88,11 +102,18 @@ export function AddSheet(props: { visible: boolean; presetDate?: string | null; 
 }
 
 const styles = StyleSheet.create({
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  option: { width: '31%', backgroundColor: colors.surfaceRaised, borderRadius: 16, paddingVertical: 14, paddingHorizontal: 6, alignItems: 'center' },
+  hero: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.primary, borderRadius: 16, padding: 16, minHeight: 72 },
+  tiles: { flexDirection: 'row', gap: 10, marginTop: 10 },
+  tile: { flex: 1, backgroundColor: colors.surfaceRaised, borderRadius: 16, padding: 14 },
+  list: { marginTop: 10, backgroundColor: colors.surfaceRaised, borderRadius: 16, paddingHorizontal: 14 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 56, paddingVertical: 8 },
+  tileText: { marginTop: 10 },
+  rowText: { flex: 1 },
   disabled: { opacity: 0.5 },
-  icon: { fontSize: 28 },
-  label: { color: colors.text, fontSize: 15, fontWeight: '700', marginTop: 6 },
-  hint: { color: colors.textMuted, fontSize: 11, textAlign: 'center', marginTop: 2 },
+  icon: { width: 24, height: 24, tintColor: colors.link },
+  onPrimaryIcon: { tintColor: colors.onPrimary },
+  onPrimary: { color: colors.onPrimary },
+  label: { color: colors.text, fontSize: 16, fontWeight: '700' },
+  hint: { color: colors.textMuted, fontSize: 13, marginTop: 2 },
   note: { color: colors.textMuted, fontSize: 12, marginTop: 14, lineHeight: 17 },
 });

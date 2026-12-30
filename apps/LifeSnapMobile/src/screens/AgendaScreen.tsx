@@ -24,6 +24,7 @@ import type { LocalRecord } from '../records/localRecords';
 import { listAllRecords, onFamilyChanged } from '../family/familyStore';
 import { MonthGrid } from '../ui/MonthGrid';
 import { colors, eventColor, memberColor } from '../ui/theme';
+import { RecordCard } from '../ui/RecordCard';
 import { t } from '../i18n';
 
 type View_ = 'schedule' | 'week' | 'month';
@@ -221,7 +222,7 @@ export default function AgendaScreen({
 }
 
 function describe(ev: AgendaEvent): string {
-  return [ev.action, categoryLabel(ev.category), formatAmount(ev.amountMinor, ev.currency), ev.assigneeHint]
+  return [ev.action, categoryLabel(ev.category), ev.assigneeHint]
     .filter(Boolean)
     .join(' · ');
 }
@@ -271,16 +272,19 @@ function EventCard({ ev, prefix, day, showMember, onPress }: { ev: AgendaEvent; 
   const place = locationLabel(ev.location);
   const title = prefix ? `${prefix} · ${ev.title}` : ev.title;
   return (
-    <Pressable style={[styles.card, ev.done && styles.cardDone]} onPress={onPress} accessibilityRole="button">
-      <View style={[styles.colorBar, { backgroundColor: eventColor(ev) }]} />
-      <View style={{ flex: 1 }}>
-        <Text style={[styles.cardTitle, ev.done && styles.doneText]}>{title}</Text>
-        {time || details ? <Text style={styles.cardSub}>{[time, details].filter(Boolean).join(' · ')}</Text> : null}
-        {place ? <Text style={styles.cardSub} numberOfLines={1}>{`📍 ${place}`}</Text> : null}
-      </View>
-      {ev.done ? <Text style={styles.check}>✓</Text> : null}
-      {showMember && ev.assigneeUid ? <View style={[styles.memberDot, { backgroundColor: memberColor(ev.assigneeUid) }]} /> : null}
-    </Pressable>
+    <View style={styles.cardWrap}>
+      <RecordCard
+        category={ev.category}
+        tint={eventColor(ev)}
+        title={title}
+        sub={[time, details].filter(Boolean).join(' · ')}
+        place={place}
+        amount={formatAmount(ev.amountMinor, ev.currency)}
+        done={!!ev.done}
+        memberColor={showMember && ev.assigneeUid ? memberColor(ev.assigneeUid) : null}
+        onPress={onPress}
+      />
+    </View>
   );
 }
 
@@ -309,14 +313,7 @@ const styles = StyleSheet.create({
   dayAddText: { color: colors.textSoft, fontSize: 20, lineHeight: 22 },
   emptyDay: { marginHorizontal: 16, marginTop: 8, borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border, padding: 12 },
   emptyDayText: { color: colors.textMuted },
-  card: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, marginHorizontal: 16, marginTop: 8, borderRadius: 12, padding: 12, gap: 10 },
-  cardDone: { opacity: 0.55 },
-  colorBar: { width: 4, alignSelf: 'stretch', borderRadius: 2 },
-  cardTitle: { color: colors.text, fontWeight: '600' },
-  doneText: { textDecorationLine: 'line-through' },
-  cardSub: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
-  check: { color: colors.success, fontSize: 16, fontWeight: '800' },
-  memberDot: { width: 10, height: 10, borderRadius: 5 },
+  cardWrap: { marginHorizontal: 16 },
   monthBox: { marginHorizontal: 8, marginTop: 12, backgroundColor: colors.surface, borderRadius: 16, paddingVertical: 8 },
   empty: { color: colors.textMuted, marginHorizontal: 16, marginTop: 24, lineHeight: 20 },
 });
