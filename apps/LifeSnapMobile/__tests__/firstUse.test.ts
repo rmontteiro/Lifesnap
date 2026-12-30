@@ -1,18 +1,16 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { signInAnonymously } from 'firebase/auth';
 import { NativeModules } from 'react-native';
 import { currentUid, ensureAiUser, hasGoogleAccount, LOCAL_UID } from '../src/auth/session';
 import { MAX_TEXT_CHARS } from '../src/capture/recordPayload';
-import { giveAiConsent, hasAiConsent } from '../src/privacy/consent';
 import { aiUnavailable } from '../src/review/reviewStart';
 import { headline } from '../src/screens/SummaryScreen';
 import { AccountNeededError } from '../src/serverErrors';
-import { deviceHash, sharedRecord, takeShared } from '../src/share/incoming';
+import { deviceHash, sharedRecord, sharedWaiting, takeShared } from '../src/share/incoming';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('../src/api', () => ({ api: {} }));
-jest.mock('firebase/auth', () => ({ signInAnonymously: jest.fn() }));
+jest.mock('firebase/auth', () => ({}));
 const mockAuth: { currentUser: any; authStateReady: () => Promise<void> } = { currentUser: null, authStateReady: async () => undefined };
 jest.mock('../src/firebase', () => ({ getFirebaseAuth: () => mockAuth, usingEmulators: () => false }));
 
@@ -30,17 +28,12 @@ test('without an account the phone stands for the person, and there is no Google
   expect(hasGoogleAccount()).toBe(true);
 });
 
-test('the anonymous account is created only for the AI and keeps the consent given before', async () => {
-  await giveAiConsent(currentUid());
-  (signInAnonymously as jest.Mock).mockResolvedValueOnce({ user: { uid: 'anon-1' } });
-  await expect(ensureAiUser()).resolves.toBe('anon-1');
-  await expect(hasAiConsent('anon-1')).resolves.toBe(true);
-  await expect(hasAiConsent(LOCAL_UID)).resolves.toBe(false);
-});
-
-test('with anonymous sign-in turned off, the app asks for the Google account', async () => {
-  (signInAnonymously as jest.Mock).mockRejectedValueOnce({ code: 'auth/admin-restricted-operation' });
+test('the server is only used with the Google account', async () => {
   await expect(ensureAiUser()).rejects.toBeInstanceOf(AccountNeededError);
+  mockAuth.currentUser = { uid: 'anon', isAnonymous: true };
+  await expect(ensureAiUser()).rejects.toBeInstanceOf(AccountNeededError);
+  mockAuth.currentUser = { uid: 'g', isAnonymous: false };
+  await expect(ensureAiUser()).resolves.toBe('g');
   expect(aiUnavailable(new AccountNeededError())).toMatchObject({ reason: 'account', signIn: true });
 });
 
@@ -64,6 +57,21 @@ test('what another app shares becomes a record', async () => {
   await expect(takeShared()).resolves.toBeNull();
   await expect(takeShared()).resolves.toEqual({ record: { kind: 'text', text: 'Dentista amanhã' }, others: 2 });
   await expect(deviceHash()).resolves.toBe('abc');
+});
+
+test('a share that was only looked at is still there to be opened, once', async () => {
+  NativeModules.LifeSnapShare = {
+    take: jest.fn().mockResolvedValue(null).mockResolvedValueOnce({ text: 'Dentista amanhã', others: 0 }),
+  };
+  await expect(sharedWaiting()).resolves.toBe(true);
+  await expect(sharedWaiting()).resolves.toBe(true);
+  await expect(takeShared()).resolves.toMatchObject({ record: { text: 'Dentista amanhã' } });
+  await expect(sharedWaiting()).resolves.toBe(false);
+  await expect(takeShared()).resolves.toBeNull();
+
+  (NativeModules.LifeSnapShare.take as jest.Mock).mockRejectedValueOnce(new Error('Arquivo grande demais'));
+  await expect(sharedWaiting()).resolves.toBe(true);
+  await expect(takeShared()).rejects.toThrow('Arquivo grande demais');
 });
 
 test('"Hoje" opens with the day in one sentence', () => {

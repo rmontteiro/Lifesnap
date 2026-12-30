@@ -6,7 +6,7 @@ export function isSubscriptionRequired(error: unknown): boolean {
     e.details?.reason === 'subscription-required';
 }
 
-/** The AI needs an account and one could not be created without signing in with Google. */
+/** The AI needs the Google account. */
 export class AccountNeededError extends Error {
   constructor() {
     super(t('Entre com sua conta Google para usar a IA.'));

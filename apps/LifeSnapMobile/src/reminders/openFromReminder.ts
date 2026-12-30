@@ -10,6 +10,14 @@ type Opener = (recordId: string, date?: string) => void;
 
 let opener: Opener | null = null;
 let waiting: { id: string; date?: string } | null = null;
+/** Resolves when it is known whether a reminder opened the app. */
+let initial: Promise<unknown> = Promise.resolve();
+
+/** Whether a tapped reminder waits for the navigation. */
+export async function reminderWaiting(): Promise<boolean> {
+  await initial;
+  return waiting !== null;
+}
 
 function open(recordId: unknown, date?: unknown): void {
   if (typeof recordId !== 'string' || !recordId) return;
@@ -51,7 +59,7 @@ export function registerReminderEvents(): void {
     if (event.type === EventType.DELIVERED) await rescheduleReminders();
   });
   notifee.onForegroundEvent(onReminderEvent);
-  notifee
+  initial = notifee
     .getInitialNotification()
     .then(async initial => {
       open(initial?.notification?.data?.recordId, initial?.notification?.data?.date);

@@ -19,7 +19,7 @@ prova que ele compila para o simulador.
 2. Definir a variável `GOOGLE_IOS_CLIENT_ID` no build com o `CLIENT_ID` desse app.
 3. Acrescentar em `Info.plist` um `CFBundleURLTypes` com o `REVERSED_CLIENT_ID`.
 
-Sem isso o app abre e funciona sem conta; o botão do Google mostra um erro.
+Sem isso o app não passa da tela de entrada: o login é obrigatório e o botão do Google mostra um erro.
 
 ## Antes de ir para a App Store
 

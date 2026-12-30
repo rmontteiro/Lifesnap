@@ -19,8 +19,31 @@ export function sharedRecord(item: SharedItem): RecordForAnalysis {
   return textRecord((item.text ?? '').slice(0, MAX_TEXT_CHARS));
 }
 
+type Shared = { record: RecordForAnalysis; others: number } | null;
+
+/** The native side hands each share over only once, so one that was looked at waits here to be opened. */
+let held: Promise<Shared> | null = null;
+
+/** Whether another app shared something (even unreadable) that was not opened yet. */
+export async function sharedWaiting(): Promise<boolean> {
+  held ??= readShared();
+  try {
+    if (await held) return true;
+  } catch {
+    return true;
+  }
+  held = null;
+  return false;
+}
+
 /** The record another app just shared, or null when there is none. */
-export async function takeShared(): Promise<{ record: RecordForAnalysis; others: number } | null> {
+export function takeShared(): Promise<Shared> {
+  const shared = held ?? readShared();
+  held = null;
+  return shared;
+}
+
+async function readShared(): Promise<Shared> {
   let item: SharedItem | null;
   try {
     item = (await NativeModules.LifeSnapShare?.take()) ?? null;

@@ -1,9 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { api, type DemoDocument } from '../api';
 import { getFirebaseAuth } from '../firebase';
-import { signOutGoogle } from '../auth/googleAccount';
-import { forgetFamily } from '../family/familySync';
+import { confirmSignOut } from '../auth/confirmSignOut';
 import { useGoogleAccount } from '../auth/session';
 import { hidesReminderContent, setHideReminderContent } from '../reminders/reminderPrivacy';
 import { rescheduleReminders } from '../reminders/reminders';
@@ -37,12 +36,6 @@ export default function MoreScreen({ navigation }: { navigation: any }) {
   const user = getFirebaseAuth().currentUser;
   const signedIn = useGoogleAccount();
   const account = signedIn ? user?.email ?? (user?.isAnonymous ? t('Sessão de teste') : t('Conta Google')) : t('Sem conta: tudo fica neste celular');
-
-  const onSignOut = () =>
-    Alert.alert(t('Sair da conta'), t('Seus registros continuam guardados neste celular.'), [
-      { text: t('Cancelar'), style: 'cancel' },
-      { text: t('Sair'), onPress: () => signOutGoogle(getFirebaseAuth()).then(forgetFamily).catch(() => undefined) },
-    ]);
 
   return (
     <ScrollView style={styles.safe} contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
@@ -83,7 +76,7 @@ export default function MoreScreen({ navigation }: { navigation: any }) {
       <Item title={t('Cópia no Google Drive')} sub={t('Guarde seus registros na sua conta')} onPress={() => navigation.navigate(t('Backup'))} />
       <Item title={t('Privacidade e conta')} sub={t('Política, consentimento da IA e excluir conta')} onPress={() => navigation.navigate('Privacy')} />
       {signedIn ? (
-        <Item title={t('Sair')} sub={t('Os registros ficam no celular')} onPress={onSignOut} />
+        <Item title={t('Sair')} sub={t('Os registros ficam no celular')} onPress={confirmSignOut} />
       ) : (
         <Item title={t('Entrar com o Google')} sub={t('Para assinar, usar a família e o backup')} onPress={() => navigation.navigate('SignIn')} />
       )}

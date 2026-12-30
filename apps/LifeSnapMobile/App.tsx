@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { NavigationContainer, DefaultTheme, StackActions, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import MainScreen from './src/screens/MainScreen';
@@ -14,13 +14,16 @@ import PrivacyScreen from './src/screens/PrivacyScreen';
 import ViewersScreen from './src/screens/ViewersScreen';
 import ViewingScreen from './src/screens/ViewingScreen';
 import SignInScreen from './src/screens/SignInScreen';
-import WelcomeScreen from './src/screens/WelcomeScreen';
+import EntryScreen from './src/screens/EntryScreen';
 import ExampleScreen from './src/screens/ExampleScreen';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuthUser } from './src/auth/useAuthUser';
 import { ActivityIndicator, Alert, AppState, Linking, StatusBar, Text, View } from 'react-native';
 import { takeShared } from './src/share/incoming';
 import { NAVIGATION_COLORS, colors } from './src/ui/theme';
-import { hasBeenWelcomed, markWelcomed } from './src/welcome';
+import { markEntrySeen, openedForSomething, readEntry, type EntryState } from './src/entry/entry';
+import { usingEmulators } from './src/firebase';
+import { syncFamily } from './src/family/familySync';
 import { rescheduleReminders } from './src/reminders/reminders';
 import { setRecordOpener } from './src/reminders/openFromReminder';
 import { refreshWidget } from './src/widget/widgetTask';
@@ -51,14 +54,9 @@ async function openShared() {
   try {
     const shared = await takeShared();
     if (!shared) return;
-    await markWelcomed();
     const params = { did: `rec-${Date.now()}`, record: shared.record };
-    if (navigationRef.getCurrentRoute()?.name === 'Welcome') {
-      navigationRef.reset({ index: 1, routes: [{ name: 'Main' }, { name: 'Review', params }] });
-    } else {
-      // On top of whatever is open, so a form half filled is still there afterwards.
-      navigationRef.dispatch(StackActions.push('Review', params));
-    }
+    // On top of whatever is open, so a form half filled is still there afterwards.
+    navigationRef.dispatch(StackActions.push('Review', params));
     if (shared.others > 0) {
       Alert.alert(t('Um de cada vez'), t('O LifeSnap lê um arquivo por vez. Só o primeiro foi aberto; compartilhe os outros em seguida.'));
     }
@@ -69,24 +67,72 @@ async function openShared() {
 
 export default function App() {
   const { loading, user, error } = useAuthUser();
-  const [welcomed, setWelcomed] = useState<boolean | null>(null);
+  const [entry, setEntry] = useState<EntryState | null>(null);
+  /** The news after an update were seen, or give way to what the app was opened for. */
+  const [passed, setPassed] = useState(false);
   const [navReady, setNavReady] = useState(false);
+  const linkRef = useRef<string | null>(null);
+  const signedInHere = useRef(false);
   const theme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, ...NAVIGATION_COLORS } };
 
+  const signedIn = !!user && (!user.isAnonymous || usingEmulators());
+  const ready = !loading && entry !== null;
+  const atEntry = ready && (!signedIn || (!entry.seen && !passed));
+
   useEffect(() => {
-    hasBeenWelcomed().then(setWelcomed);
+    // Keep reminders and the widget in step with the records (e.g. after a Drive restore, a reboot or an update).
+    cleanupAttachments().catch(() => undefined);
+    rescheduleReminders().catch(() => undefined);
+    refreshWidget().catch(() => undefined);
+    Linking.getInitialURL().then((url) => { linkRef.current = url ?? null; }).catch(() => undefined);
+    Promise.all([readEntry(), openedForSomething()]).then(([state, opened]) => {
+      setPassed(opened);
+      setEntry(state);
+    });
   }, []);
+
+  const finishEntry = useCallback(() => {
+    markEntrySeen();
+    setEntry({ seen: true, usedBefore: true });
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    if (!signedIn) {
+      signedInHere.current = true;
+      setPassed(true);
+    } else if (signedInHere.current) {
+      // Signing in was the entry screen of this version.
+      signedInHere.current = false;
+      finishEntry();
+      syncFamily().catch(() => undefined);
+    }
+  }, [ready, signedIn, finishEntry]);
+
+  // Something to open that arrives while the entry screen is up: it waits for the sign-in, not for the news.
+  useEffect(() => {
+    if (!atEntry) return undefined;
+    setNavReady(false);
+    const links = Linking.addEventListener('url', ({ url }) => {
+      linkRef.current = url;
+      setPassed(true);
+    });
+    const state = AppState.addEventListener('change', (next) => {
+      if (next === 'active') openedForSomething().then((opened) => opened && setPassed(true));
+    });
+    return () => {
+      links.remove();
+      state?.remove?.();
+    };
+  }, [atEntry]);
 
   useEffect(() => (navReady ? setRecordOpener(openRecord) : undefined), [navReady]);
 
   useEffect(() => {
     if (!navReady) return undefined;
-    // Keep reminders and the widget in step with the records (e.g. after a Drive restore or a reboot).
-    cleanupAttachments().catch(() => undefined);
     syncEmailAlerts();
-    rescheduleReminders().catch(() => undefined);
-    refreshWidget().catch(() => undefined);
-    Linking.getInitialURL().then(handleUrl).catch(() => undefined);
+    handleUrl(linkRef.current);
+    linkRef.current = null;
     openShared();
     markUsage('open');
     const links = Linking.addEventListener('url', ({ url }) => handleUrl(url));
@@ -112,11 +158,18 @@ export default function App() {
       </View>
     );
   }
-  if (loading || welcomed === null) {
+  if (!ready) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.background, justifyContent: 'center' }}>
         <ActivityIndicator color={colors.primary} />
       </View>
+    );
+  }
+  if (atEntry) {
+    return (
+      <SafeAreaProvider>
+        <EntryScreen user={signedIn ? user : null} updated={!entry.seen && (signedIn || entry.usedBefore)} onContinue={finishEntry} />
+      </SafeAreaProvider>
     );
   }
   return (
@@ -127,14 +180,13 @@ export default function App() {
     >
       <StatusBar barStyle="dark-content" />
       <Stack.Navigator
-        initialRouteName={user || welcomed ? 'Main' : 'Welcome'}
+        initialRouteName="Main"
         screenOptions={{
           headerStyle: { backgroundColor: NAVIGATION_COLORS.background },
           headerTintColor: NAVIGATION_COLORS.text,
           contentStyle: { backgroundColor: colors.background },
         }}
       >
-        <Stack.Screen name="Welcome" component={WelcomeScreen} options={{ headerShown: false }} />
         <Stack.Screen name="Example" component={ExampleScreen} options={{ title: t('Exemplo') }} />
         <Stack.Screen name="SignIn" component={SignInScreen} options={{ title: '' }} />
         <Stack.Screen name="Main" component={MainScreen} options={{ headerShown: false }} />

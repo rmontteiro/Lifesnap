@@ -30,14 +30,6 @@ export async function giveAiConsent(uid: string, now = new Date()): Promise<AiCo
   return consent;
 }
 
-/** Carries the consent given before there was an account over to the account created for it. */
-export async function adoptAiConsent(uid: string): Promise<void> {
-  const given = await AsyncStorage.getItem(key('local'));
-  if (!given) return;
-  await AsyncStorage.setItem(key(uid), given);
-  await AsyncStorage.removeItem(key('local'));
-}
-
 export async function withdrawAiConsent(uid: string): Promise<void> {
   await AsyncStorage.removeItem(key(uid));
 }

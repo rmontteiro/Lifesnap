@@ -55,6 +55,12 @@ RCT_EXPORT_METHOD(deviceHash:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromis
   resolve(hex);
 }
 
+// The build number, which goes up with every update.
+RCT_EXPORT_METHOD(version:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+{
+  resolve([NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleVersion"]);
+}
+
 RCT_EXPORT_METHOD(copy:(NSString *)text resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 {
   dispatch_async(dispatch_get_main_queue(), ^{

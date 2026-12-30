@@ -53,6 +53,13 @@ test('reports cancel, missing token and Play Services problems', async () => {
   expect(err.message).toContain('Google Play Services');
 });
 
+test('says when there is no internet, whoever noticed it', async () => {
+  g.signIn.mockRejectedValueOnce({ code: '7' });
+  await expect(signInWithGoogle({ currentUser: null } as any)).rejects.toMatchObject({ reason: 'offline' });
+  (signInWithCredential as jest.Mock).mockRejectedValueOnce({ code: 'auth/network-request-failed' });
+  await expect(signInWithGoogle({ currentUser: null } as any)).rejects.toMatchObject({ reason: 'offline' });
+});
+
 test('signs out of Google and Firebase', async () => {
   await signOutGoogle({} as any);
   expect(g.signOut).toHaveBeenCalled();

@@ -5,7 +5,6 @@ import { signInAnonymously } from 'firebase/auth';
 import { getFirebaseAuth, usingEmulators } from '../firebase';
 import { syncFamily } from '../family/familySync';
 import { colors } from '../ui/theme';
-import { markWelcomed } from '../welcome';
 import { openPrivacyPolicy } from '../privacy/links';
 import { GoogleSignInError, signInWithGoogle } from '../auth/googleAccount';
 import { t } from '../i18n';
@@ -15,13 +14,10 @@ export default function SignInScreen({ navigation }: any) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  /** Back to what asked for the account; from the first opening, into the app. */
+  /** Back to what asked for the account. */
   const done = async () => {
-    await markWelcomed();
     syncFamily().catch(() => undefined);
-    const routes = navigation.getState().routes;
-    if (routes[routes.length - 2]?.name === 'Welcome') navigation.reset({ index: 0, routes: [{ name: 'Main' }] });
-    else navigation.goBack();
+    navigation.goBack();
   };
 
   const onGoogle = async () => {
