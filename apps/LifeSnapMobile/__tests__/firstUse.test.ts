@@ -75,6 +75,6 @@ test('"Hoje" opens with the day in one sentence', () => {
   const dentist = { id: 'a', title: 'Dentista', date: '2027-01-05', time: '15:00' };
   const bill = { id: 'b', title: 'Luz', date: '2027-01-02', category: 'bill' };
   const named = { overdue: [bill], today: [dentist], nextDays: [], billsOpenMinor: 0, billsPaidMinor: 0, billsOpenCount: 0 };
-  expect(headline(named)).toBe('Dentista às 15:00 e 1 conta atrasada.');
-  expect(headline({ ...named, overdue: [] })).toBe('Dentista às 15:00.');
+  expect(headline(named)).toBe('Dentista às 15h e uma conta atrasada.');
+  expect(headline({ ...named, overdue: [] })).toBe('Dentista às 15h.');
 });

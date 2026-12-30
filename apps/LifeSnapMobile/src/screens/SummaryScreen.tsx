@@ -1,7 +1,7 @@
 import { UsageQuestion } from '../ui/UsageQuestion';
 import { copyBarcode } from '../share/copyBarcode';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View, Platform } from 'react-native';
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View, Platform } from 'react-native';
 import { addDays, dayLabel, formatAmount, toDateIso, type AgendaEvent } from '../agenda/agendaLogic';
 import { CaptureError } from '../capture/recordPayload';
 import { takePhoto } from '../capture/nativeCapture';
@@ -21,12 +21,14 @@ export function headline(summary: Summary): string {
   const today = summary.today.length;
   // Name the next thing with a time, so the title says how the day is.
   const timed = summary.today.find((e) => e?.time);
+  const clock = timed?.time && dateLocale().startsWith('pt') && timed.time.endsWith(':00') ? `${Number(timed.time.slice(0, 2))}h` : timed?.time;
   if (timed && late) {
     const bills = summary.overdue.every((e) => e?.category === 'bill');
-    const behind = bills ? plural(late, t('conta atrasada'), t('contas atrasadas')) : plural(late, t('item atrasado'), t('itens atrasados'));
-    return t('{0} às {1} e {2}.', timed.title, timed.time!, behind);
+    const behind =
+      late === 1 && bills ? t('uma conta atrasada') : bills ? plural(late, t('conta atrasada'), t('contas atrasadas')) : plural(late, t('item atrasado'), t('itens atrasados'));
+    return t('{0} às {1} e {2}.', timed.title, clock!, behind);
   }
-  if (timed && today === 1) return t('{0} às {1}.', timed.title, timed.time!);
+  if (timed && today === 1) return t('{0} às {1}.', timed.title, clock!);
   if (late && today) return t('{0} e {1} hoje.', plural(late, 'atraso', 'atrasos'), plural(today, 'compromisso', 'compromissos'));
   if (late) return t('{0}. Nada mais para hoje.', plural(late, t('item atrasado'), t('itens atrasados')));
   if (today) return t('Você tem {0} hoje.', plural(today, 'compromisso', 'compromissos'));
@@ -74,7 +76,12 @@ export default function SummaryScreen({ navigation, reloadKey }: { navigation?: 
       category={ev.category}
       tint={categoryColor(ev.category)}
       title={ev.title}
-      sub={[withDay ? dayLabel(ev.date, today) : null, ev.time, ev.action].filter(Boolean).join(' · ')}
+      sub={
+        late
+          ? t('Venceu {0}', dayLabel(ev.date, today).toLocaleLowerCase(dateLocale()))
+          : [withDay ? dayLabel(ev.date, today) : null, ev.time, ev.action].filter(Boolean).join(' · ')
+      }
+      flat={!late}
       amount={formatAmount(ev.amountMinor, ev.currency)}
       late={late}
       onPress={() => open(ev)}
@@ -83,6 +90,7 @@ export default function SummaryScreen({ navigation, reloadKey }: { navigation?: 
         <View style={styles.payRow}>
           {codeOf(ev) ? (
             <Pressable style={styles.pay} onPress={() => copyBarcode(codeOf(ev)!)} accessibilityRole="button" accessibilityLabel={t('Copiar código: {0}', ev.title)}>
+              <Image source={{ uri: 'ic_ls_copy' }} style={styles.payIcon} />
               <Text style={styles.payText}>{t('Copiar código')}</Text>
             </Pressable>
           ) : null}
@@ -162,13 +170,14 @@ function Start(props: { title: string; text: string; onPress: () => void; primar
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   date: { color: colors.textMuted, fontSize: 14 },
-  h1: { color: colors.text, fontSize: 26, lineHeight: 32, fontWeight: '700', marginTop: 4 },
+  h1: { color: colors.text, fontSize: 28, lineHeight: 34, fontWeight: '700', marginTop: 4, marginBottom: 8 },
   section: { color: colors.text, fontSize: 16, fontWeight: '700', marginTop: 22, marginBottom: 4 },
   warn: { color: colors.warn },
   empty: { color: colors.textMuted, marginTop: 6 },
   payRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
-  pay: { flex: 1, backgroundColor: colors.primary, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  paySecond: { backgroundColor: colors.surface },
+  pay: { flex: 1, flexDirection: 'row', gap: 8, backgroundColor: colors.primary, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  paySecond: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  payIcon: { width: 18, height: 18, tintColor: colors.onPrimary },
   paySecondText: { color: colors.text },
   payText: { color: colors.onPrimary, fontWeight: '700' },
   tile: { backgroundColor: colors.surface, borderRadius: 14, padding: 14, marginTop: 22 },

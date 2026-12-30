@@ -16,12 +16,14 @@ export function RecordCard(props: {
   amount?: string | null;
   done?: boolean;
   late?: boolean;
+  /** A row with a divider, without a card around it. */
+  flat?: boolean;
   memberColor?: string | null;
   onPress: () => void;
   children?: React.ReactNode;
 }) {
   return (
-    <View style={[styles.card, props.late && styles.late, props.done && styles.done]}>
+    <View style={[styles.card, props.flat && styles.flat, props.late && styles.late, props.done && styles.done]}>
       <Pressable style={styles.main} onPress={props.onPress} accessibilityRole="button">
         <View style={[styles.tile, { backgroundColor: `${props.tint}26` }]}>
           <Image source={{ uri: ICONS[props.category ?? ''] ?? 'ic_ls_tag' }} style={[styles.icon, { tintColor: props.tint }]} />
@@ -42,6 +44,7 @@ export function RecordCard(props: {
 
 const styles = StyleSheet.create({
   card: { backgroundColor: colors.surface, borderRadius: 16, padding: 12, marginTop: 8 },
+  flat: { backgroundColor: 'transparent', borderRadius: 0, paddingHorizontal: 0, marginTop: 0, borderBottomWidth: 1, borderBottomColor: colors.border },
   late: { backgroundColor: colors.warnSoft },
   done: { opacity: 0.55 },
   main: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },

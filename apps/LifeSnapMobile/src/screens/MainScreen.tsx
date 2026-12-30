@@ -85,9 +85,7 @@ export default function MainScreen({ navigation, route }: any) {
       accessibilityState={{ selected: tab === t.value }}
       accessibilityLabel={t.label}
     >
-      <View style={[styles.tabIconWrap, tab === t.value && styles.tabIconActive]}>
-        <Image source={{ uri: t.icon }} style={[styles.tabIcon, tab === t.value && styles.tabIconOn]} />
-      </View>
+      <Image source={{ uri: t.icon }} style={[styles.tabIcon, tab === t.value && styles.tabIconOn]} />
       <Text style={[styles.tabLabel, tab === t.value && styles.tabLabelActive]}>{t.label}</Text>
     </Pressable>
   );
@@ -137,12 +135,10 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   tabBar: { flexDirection: 'row', backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border, paddingVertical: 6 },
   tab: { flex: 1, alignItems: 'center', minHeight: 56, justifyContent: 'center' },
-  tabIconWrap: { paddingHorizontal: 16, paddingVertical: 4, borderRadius: 16 },
-  tabIconActive: { backgroundColor: colors.primarySoft },
   tabIcon: { width: 24, height: 24, tintColor: colors.textMuted },
-  tabIconOn: { tintColor: colors.text },
-  tabLabel: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
-  tabLabelActive: { color: colors.text, fontWeight: '700' },
-  camera: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', elevation: 4 },
+  tabIconOn: { tintColor: colors.primary },
+  tabLabel: { color: colors.textMuted, fontSize: 12, marginTop: 4 },
+  tabLabelActive: { color: colors.primary, fontWeight: '700' },
+  camera: { width: 60, height: 56, borderRadius: 16, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', elevation: 4 },
   cameraIcon: { width: 28, height: 28, tintColor: colors.onPrimary },
 });

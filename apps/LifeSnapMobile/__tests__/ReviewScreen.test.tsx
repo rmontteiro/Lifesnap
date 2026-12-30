@@ -398,6 +398,8 @@ test('a paper with several dates saves the kept ones together', async () => {
   let r!: ReactTestRenderer.ReactTestRenderer;
   await act(async () => { r = ReactTestRenderer.create(<ReviewScreen route={route} navigation={navigation} />); });
   expect(texts(r)).toContain('Salvar as 3 datas');
+  // Each date is a line; the pencil opens it.
+  await act(async () => { r.root.findAll(n => n.props.accessibilityLabel === 'Alterar Passeio' && typeof n.props.onPress === 'function')[0].props.onPress(); });
   await act(async () => { toggle(r, 'Salvar Passeio').props.onValueChange(false); });
   expect(texts(r)).toContain('Salvar as 2 datas');
   await act(async () => { await saveButton(r).props.onPress(); });

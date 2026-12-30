@@ -1,7 +1,7 @@
 import { formatBarcode } from '@lifesnap/shared';
 import { CHECK_PAYEE, copyBarcode } from '../share/copyBarcode';
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { originalSchedule, rescheduleProblem, rescheduleStart } from '../agenda/reschedule';
 import { addDays, categoryLabel, formatAmount, locationLabel, toDateIso } from '../agenda/agendaLogic';
@@ -188,13 +188,19 @@ export default function DetailScreen({ route, navigation }: any) {
   };
 
   const notes = record.notes ?? [];
+  const isBill = record.category === 'bill';
+  const [dy, dm, dd] = record.dueDate.split('-').map(Number);
+  const dueLong = new Date(dy, dm - 1, dd).toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' });
+  const late = !record.done && record.dueDate < toDateIso(today);
+  const share = () =>
+    Share.share({ message: [record.title, formatAmount(record.amountMinor, record.currency), scheduleLabel(record, new Date())].filter(Boolean).join(' · ') }).catch(() => undefined);
   const rows: Array<[string, string | null]> = [
     [t('Quando'), scheduleLabel(record, new Date())],
     [t('Repetição'), stored.repeat ? describeRule(stored.repeat, stored.dueDate) : null],
     [t('Data original'), originalSchedule(record)],
     [t('Local'), locationLabel(record.location)],
     [t('O que fazer'), record.action],
-    [t('Valor'), formatAmount(record.amountMinor, record.currency)],
+    [t('Valor'), isBill ? null : formatAmount(record.amountMinor, record.currency)],
     [t('Categoria'), categoryLabel(record.category)],
     [t('Pessoa citada'), record.assigneeHint],
     [t('Responsável'), family?.info ? nameOf(record.assigneeUid) : null],
@@ -210,10 +216,23 @@ export default function DetailScreen({ route, navigation }: any) {
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
-        <View style={styles.titleRow}>
-          <View style={[styles.colorSquare, { backgroundColor: eventColor(record) }]} />
-          <Text style={[styles.title, record.done && styles.done]}>{record.title}</Text>
+        <View style={styles.topBar}>
+          <Pressable style={styles.topBtn} onPress={share} accessibilityRole="button" accessibilityLabel={t('Compartilhar')}>
+            <Image source={{ uri: 'ic_ls_share' }} style={styles.topIcon} />
+          </Pressable>
         </View>
+        {isBill ? (
+          <View style={styles.hero}>
+            <Text style={[styles.heroName, record.done && styles.done]}>{record.title}</Text>
+            {record.amountMinor !== null && record.amountMinor !== undefined ? <Text style={styles.heroAmount}>{formatAmount(record.amountMinor, record.currency)}</Text> : null}
+            <Text style={[styles.heroDue, late && styles.heroLate]}>{late ? t('Venceu {0}', dueLong) : t('Vence em {0}', dueLong)}</Text>
+          </View>
+        ) : (
+          <View style={styles.titleRow}>
+            <View style={[styles.colorSquare, { backgroundColor: eventColor(record) }]} />
+            <Text style={[styles.title, record.done && styles.done]}>{record.title}</Text>
+          </View>
+        )}
         {record.done ? <Text style={styles.doneBadge}>{t('✓ Feito')}</Text> : null}
         {meeting ? (
           <Pressable style={styles.join} onPress={join} accessibilityRole="button">
@@ -224,11 +243,20 @@ export default function DetailScreen({ route, navigation }: any) {
           <View style={styles.codeCard}>
             <Text style={styles.rowLabel}>{t('Código de barras do boleto')}</Text>
             <Text style={styles.code} selectable>{formatBarcode(record.barcode)}</Text>
-            <Text style={styles.notesHint}>{t('Dígitos conferidos. {0}', CHECK_PAYEE)}</Text>
+            <View style={styles.checkedRow}>
+              <Image source={{ uri: 'ic_ls_shield' }} style={styles.checkedIcon} />
+              <Text style={styles.checked}>{t('Dígitos conferidos. {0}', CHECK_PAYEE)}</Text>
+            </View>
             <Pressable style={styles.join} onPress={() => copyBarcode(record.barcode!)} accessibilityRole="button">
+              <Image source={{ uri: 'ic_ls_copy' }} style={styles.joinIcon} />
               <Text style={[styles.actionText, styles.onPrimary]}>{t('Copiar para pagar no banco')}</Text>
             </Pressable>
           </View>
+        ) : null}
+        {isBill && canEdit && !record.done ? (
+          <Pressable style={styles.paid} onPress={toggleDone} disabled={busy} accessibilityRole="button">
+            <Text style={styles.actionText}>{t('Já paguei')}</Text>
+          </Pressable>
         ) : null}
         {rows.filter(([, v]) => v).map(([k, v]) => (
           <View key={k} style={styles.row}>
@@ -285,7 +313,7 @@ export default function DetailScreen({ route, navigation }: any) {
         <View style={styles.actions}>
           {canEdit ? (
             <View style={styles.actionRow}>
-              <Action label={record.done ? t('Desfazer feito') : record.category === 'bill' ? t('Marcar como pago') : t('Marcar como feito')} onPress={toggleDone} primary disabled={busy} />
+              {isBill && !record.done ? null : <Action label={record.done ? t('Desfazer feito') : t('Marcar como feito')} onPress={toggleDone} primary disabled={busy} />}
               {record.done || (date && fromFamily) ? null : <Action label={t('Reagendar')} onPress={() => setMoving(rescheduleStart(record, new Date()))} />}
             </View>
           ) : null}
@@ -327,6 +355,19 @@ function Action({ label, onPress, primary, danger, disabled }: { label: string; 
 }
 
 const styles = StyleSheet.create({
+  topBar: { flexDirection: 'row', justifyContent: 'flex-end' },
+  topBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  topIcon: { width: 22, height: 22, tintColor: colors.text },
+  hero: { marginBottom: 16 },
+  heroName: { color: colors.textMuted, fontSize: 16 },
+  heroAmount: { color: colors.text, fontSize: 34, fontWeight: '700', marginTop: 4 },
+  heroDue: { color: colors.textSoft, fontSize: 15, marginTop: 4 },
+  heroLate: { color: colors.warn, fontWeight: '700' },
+  joinIcon: { width: 18, height: 18, tintColor: colors.onPrimary },
+  checkedRow: { flexDirection: 'row', gap: 8, marginBottom: 6 },
+  checkedIcon: { width: 18, height: 18, tintColor: colors.success },
+  checked: { flex: 1, color: colors.success, fontSize: 13, lineHeight: 18 },
+  paid: { backgroundColor: colors.surfaceRaised, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
   codeCard: { backgroundColor: colors.surface, borderRadius: 14, padding: 14, marginBottom: 12, gap: 6 },
   code: { color: colors.text, fontSize: 16, fontWeight: '700', lineHeight: 24 },
   safe: { flex: 1, backgroundColor: colors.background },
@@ -335,7 +376,7 @@ const styles = StyleSheet.create({
   colorSquare: { width: 16, height: 16, borderRadius: 4 },
   title: { color: colors.text, fontSize: 22, fontWeight: '800', flex: 1 },
   done: { textDecorationLine: 'line-through', color: colors.textMuted },
-  join: { backgroundColor: colors.primary, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  join: { flexDirection: 'row', gap: 8, backgroundColor: colors.primary, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
   choice: { backgroundColor: colors.surfaceRaised, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
   doneBadge: { color: colors.success, fontWeight: '700', marginBottom: 8 },
   row: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.surface },
