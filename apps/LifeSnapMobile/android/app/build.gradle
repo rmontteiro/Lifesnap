@@ -72,6 +72,10 @@ def enableProguardInReleaseBuilds = false
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
+/** Store this build is for: "play" (default) or "aptoide". Also read by babel and react-native.config.js. */
+def lifesnapStore = System.getenv('LIFESNAP_STORE') ?: 'play'
+if (!(lifesnapStore in ['play', 'aptoide'])) throw new GradleException("LIFESNAP_STORE: ${lifesnapStore}")
+
 android {
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
@@ -85,6 +89,13 @@ android {
         // CI passes -PLIFESNAP_VERSION_CODE=<n>; every upload to Play needs a higher number.
         versionCode((findProperty('LIFESNAP_VERSION_CODE') ?: '1').toInteger())
         versionName(findProperty('LIFESNAP_VERSION_NAME') ?: "1.0")
+    }
+    sourceSets {
+        main.java.srcDirs += "src/${lifesnapStore}/java"
+        if (lifesnapStore == 'aptoide') {
+            debug.manifest.srcFile 'src/aptoide/AndroidManifest.xml'
+            release.manifest.srcFile 'src/aptoide/AndroidManifest.xml'
+        }
     }
     signingConfigs {
         debug {
@@ -121,6 +132,10 @@ android {
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
+
+    if (lifesnapStore == 'aptoide') {
+        implementation("com.aptoide:android-aptoide-billing:1.5.0")
+    }
 
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")

@@ -44,6 +44,16 @@ export const CREDIT_PRODUCTS: Record<string, number> = {
   lifesnap_avulsa_10: 10
 };
 
+/** Days of a plan bought in Aptoide, which has no automatic renewal yet. */
+export const PASS_DAYS = 30;
+
+/** One-time products of the Aptoide edition (created in Aptoide Connect, never in the Play Console). */
+export const APTOIDE_PASSES: Record<string, PlanDefinition> = {
+  lifesnap_basic_30d: PLANS.lifesnap_basic,
+  lifesnap_pleno_30d: PLANS.lifesnap_pleno,
+  lifesnap_gold_30d: PLANS.lifesnap_gold
+};
+
 export const SUBSCRIPTION_PRODUCT_IDS = [...Object.keys(PLANS), FAMILY_EXTRA_MEMBER_PRODUCT];
 
 export function planForProduct(productId: string | null | undefined): PlanDefinition | null {

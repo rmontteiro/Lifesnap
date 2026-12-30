@@ -8,6 +8,7 @@ import com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import com.lifesnapmobile.files.FileOpenerPackage
 import com.lifesnapmobile.share.LifeSnapSharePackage
+import com.lifesnapmobile.store.storePackages
 
 class MainApplication : Application(), ReactApplication {
 
@@ -20,6 +21,7 @@ class MainApplication : Application(), ReactApplication {
           // add(MyReactNativePackage())
           add(FileOpenerPackage())
           add(LifeSnapSharePackage())
+          addAll(storePackages())
         },
     )
   }

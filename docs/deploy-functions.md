@@ -60,6 +60,15 @@ firebase functions:secrets:set GEMINI_API_KEY
 firebase functions:secrets:set REVIEWER_ACCESS_CODE
 ```
 
+### Chave do Aptoide
+
+`verifyAptoidePurchase` precisa do segredo `APTOIDE_API_KEY` (Aptoide Connect › API Keys). Sem ele o deploy para e pede o
+valor. Antes de ter a chave, grave `pendente`: o resto funciona, e só as compras feitas pelo Aptoide não são confirmadas.
+
+```sh
+firebase functions:secrets:set APTOIDE_API_KEY
+```
+
 ### Conta que envia os avisos por e-mail
 
 1. Crie uma conta Google só para o app (por exemplo `lifesnap.avisos@gmail.com`), ligue a verificação em duas
