@@ -10,6 +10,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { defineInt, defineSecret, defineString } from 'firebase-functions/params';
 import { onMessagePublished } from 'firebase-functions/v2/pubsub';
 import { GoogleAuth } from 'google-auth-library';
+import { AptoideApiError, AptoidePurchaseError, createAptoideApi, verifyAptoidePurchase as grantAptoidePurchase } from './aptoide';
 import { ANDROID_PUBLISHER_SCOPE, CreditPurchaseError, PlayApiError, ReviewerCodeError, creditsDocPath, verifyAndGrantCredits, createPlayApi, isEntitlementActive, redeemReviewerCode, refreshFromNotification, subscriptionDocPath, verifyAndStore, type PlayApi } from './billing';
 import { deleteAccountData } from './account';
 import { FamilyError, acceptInvite, addComment, createInvite, deleteComment, deleteEvent, leaveFamily as leaveFamilyOf, readFamily, removeMember, respondEvent, revokeInvite, saveEvent, setMemberRole, updateEvent, type FamilyFailure } from './family';
@@ -359,6 +360,32 @@ export const verifyPlayCredits = onCall(async request => {
       logger.warn('play credit verification failed', { status: error.status });
       if (error.status === 400 || error.status === 404 || error.status === 410) throw new HttpsError('invalid-argument', 'Purchase not found.');
       throw new HttpsError('unavailable', 'Could not reach Google Play. Try again.');
+    }
+    throw error;
+  }
+});
+
+const aptoideApiKey = defineSecret('APTOIDE_API_KEY');
+
+/** Called by the Aptoide edition after a purchase, and for the ones still waiting when the screen opens. */
+export const verifyAptoidePurchase = onCall({ secrets: [aptoideApiKey] }, async request => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Authentication required.');
+  requireAccount(request.auth!);
+  const { purchaseToken, productId } = request.data ?? {};
+  if (typeof purchaseToken !== 'string' || purchaseToken.length < 10 || purchaseToken.length > 4096 || typeof productId !== 'string') {
+    throw new HttpsError('invalid-argument', 'Invalid purchase.');
+  }
+  try {
+    return await grantAptoidePurchase({
+      db, aptoide: createAptoideApi(() => aptoideApiKey.value().trim()), uid, packageName: playPackageName.value(), productId, purchaseToken
+    });
+  } catch (error) {
+    if (error instanceof AptoidePurchaseError) throw new HttpsError('invalid-argument', 'Purchase not valid.', { reason: error.reason });
+    if (error instanceof AptoideApiError) {
+      logger.warn('aptoide verification failed', { status: error.status });
+      if (error.status === 400 || error.status === 404 || error.status === 410) throw new HttpsError('invalid-argument', 'Purchase not found.');
+      throw new HttpsError('unavailable', 'Could not reach Aptoide. Try again.');
     }
     throw error;
   }

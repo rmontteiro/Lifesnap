@@ -24,6 +24,12 @@ export const SUBSCRIPTION_SKUS = Object.keys(PLAN_INFO);
  */
 export const SKUS_FOR_SALE = SUBSCRIPTION_SKUS.filter(sku => sku !== 'lifesnap_familia');
 
+/** Aptoide has no automatic renewal yet: there a plan is a one-time purchase worth 30 days. */
+export const PASS_PLANS: Record<string, string> = {
+  lifesnap_basic_30d: 'lifesnap_basic', lifesnap_pleno_30d: 'lifesnap_pleno', lifesnap_gold_30d: 'lifesnap_gold',
+};
+export const PASS_SKUS = Object.keys(PASS_PLANS);
+
 /** One-time pay-as-you-go packs and the analyses each one adds. */
 export const CREDIT_PACKS: Record<string, number> = { lifesnap_avulsa_1: 1, lifesnap_avulsa_10: 10 };
 export const CREDIT_SKUS = Object.keys(CREDIT_PACKS);
@@ -46,6 +52,15 @@ export function creditPacks(products: Array<Product | ProductSubscription> | nul
     .sort((a, b) => a.credits - b.credits);
 }
 
+/** 30-day plans that Aptoide returned, in the order they are sold. */
+export function passPlans(products: Array<Product | ProductSubscription> | null | undefined): PlanOption[] {
+  return PASS_SKUS.flatMap(sku => {
+    const product = (products ?? []).find(p => p.id === sku);
+    if (!product) return [];
+    return [{ sku: PASS_PLANS[sku], passSku: sku, offerToken: '', displayPrice: product.displayPrice, title: product.title, period: t('por 30 dias'), trialDays: null }];
+  });
+}
+
 /** Request for a one-time pack. */
 export function creditRequest(sku: string) {
   return { type: 'in-app' as const, request: { google: { skus: [sku] } } };
@@ -55,6 +70,8 @@ export const isCreditPurchase = (p: Purchase) => !!CREDIT_PACKS[p.productId];
 
 export interface PlanOption {
   sku: string;
+  /** The product to buy when the plan is sold as a 30-day pass. */
+  passSku?: string;
   offerToken: string;
   /** What is charged on every renewal, never the price of the trial. */
   displayPrice: string;
@@ -104,7 +121,7 @@ export function pickPlan(product: Product | ProductSubscription | null | undefin
 }
 
 /** Purchases that the server should verify: completed, with a token, for one of our products. */
-export function purchasesToVerify(purchases: Purchase[], skus: string[] = [...SUBSCRIPTION_SKUS, ...CREDIT_SKUS]): Purchase[] {
+export function purchasesToVerify(purchases: Purchase[], skus: string[] = [...SUBSCRIPTION_SKUS, ...PASS_SKUS, ...CREDIT_SKUS]): Purchase[] {
   const seen = new Set<string>();
   return purchases.filter(p => {
     const token = p.purchaseToken;

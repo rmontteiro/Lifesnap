@@ -1,27 +1,20 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import {
-  ErrorCode,
-  endConnection,
-  fetchProducts,
-  finishTransaction,
-  getAvailablePurchases,
-  initConnection,
-  purchaseErrorListener,
-  purchaseUpdatedListener,
-  requestPurchase,
-  type Purchase,
-} from 'react-native-iap';
+import type { Purchase, requestPurchase as RequestPurchase } from 'react-native-iap';
 import { api, type SubscriptionStatus } from '../api';
+import { store } from '../billing/store';
+import { IS_APTOIDE } from '../billing/storeConfig';
 import {
   CREDIT_SKUS,
   PLAN_INFO,
   PLAN_NAMES,
+  PASS_SKUS,
   SKUS_FOR_SALE,
   creditPacks,
   creditRequest,
   isCreditPurchase,
+  passPlans,
   pickPlan,
   purchasesToVerify,
   subscriptionRequest,
@@ -33,7 +26,14 @@ import { AccountGate } from '../ui/AccountGate';
 import { colors } from '../ui/theme';
 import { t, dateLocale } from '../i18n';
 
+const {
+  ErrorCode, endConnection, fetchProducts, finishTransaction, getAvailablePurchases, initConnection, purchaseErrorListener,
+  purchaseUpdatedListener, requestPurchase,
+} = store;
+
 /**
+ * The Aptoide edition (IS_APTOIDE) sells the same plans as 30-day passes, with Aptoide's own billing.
+ *
  * Subscription through Google Play Billing. The phone buys with Play and sends the purchase
  * token to the server (verifyPlaySubscription), which checks it with Google and grants access
  * to the AI. The phone never decides on its own that the user is subscribed.
@@ -64,6 +64,12 @@ function SubscriptionScreenContent({ navigation }: any) {
     let anyAccepted = false;
     for (const purchase of purchasesToVerify(purchases)) {
       const token = purchase.purchaseToken as string;
+      if (IS_APTOIDE) {
+        // The server also consumes the purchase, so there is nothing to finish here.
+        await api.verifyAptoidePurchase(purchase.productId, token);
+        anyAccepted = true;
+        continue;
+      }
       if (isCreditPurchase(purchase)) {
         await api.verifyPlayCredits(purchase.productId, token);
         anyAccepted = true;
@@ -103,13 +109,16 @@ function SubscriptionScreenContent({ navigation }: any) {
         // The server only checks Google Play purchases, so nothing is sold on the iPhone yet.
         if (Platform.OS === 'ios') throw new Error('no store');
         await initConnection();
-        const subs = await fetchProducts({ skus: SKUS_FOR_SALE, type: 'subs' });
+        const subs = IS_APTOIDE ? [] : await fetchProducts({ skus: SKUS_FOR_SALE, type: 'subs' });
+        const passes = IS_APTOIDE ? await fetchProducts({ skus: PASS_SKUS, type: 'in-app' }) : [];
         const oneTime = await fetchProducts({ skus: CREDIT_SKUS, type: 'in-app' }).catch(() => []);
         if (!mounted) return;
         const found = ((subs ?? []) as any[]).map(p => pickPlan(p)).filter((p): p is PlanOption => !!p);
-        setPlans(SKUS_FOR_SALE.map(sku => found.find(p => p.sku === sku)).filter((p): p is PlanOption => !!p));
+        setPlans(IS_APTOIDE ? passPlans(passes as any) : SKUS_FOR_SALE.map(sku => found.find(p => p.sku === sku)).filter((p): p is PlanOption => !!p));
         setPacks(creditPacks(oneTime as any));
         setStoreReady(true);
+        // Paid but not delivered (no connection at that moment): Aptoide refunds it after 48 hours.
+        if (IS_APTOIDE) await getAvailablePurchases().then(verifyPurchases).catch(() => false);
       } catch {
         // Play Store unavailable (emulator without Play, sideloaded build): status still loads.
       }
@@ -124,7 +133,7 @@ function SubscriptionScreenContent({ navigation }: any) {
     };
   }, [loadStatus, verifyPurchases]);
 
-  const buy = useCallback(async (request: Parameters<typeof requestPurchase>[0]) => {
+  const buy = useCallback(async (request: Parameters<typeof RequestPurchase>[0]) => {
     setBusy(true);
     try {
       await requestPurchase(request);
@@ -134,7 +143,7 @@ function SubscriptionScreenContent({ navigation }: any) {
       if (e?.code !== ErrorCode.UserCancelled) Alert.alert(t('Compra não concluída'), e?.message ?? t('Tente novamente.'));
     }
   }, []);
-  const onSubscribe = useCallback((plan: PlanOption) => buy(subscriptionRequest(plan)), [buy]);
+  const onSubscribe = useCallback((plan: PlanOption) => buy(plan.passSku ? creditRequest(plan.passSku) : subscriptionRequest(plan)), [buy]);
   const onBuyCredits = useCallback((pack: CreditPackOption) => buy(creditRequest(pack.sku)), [buy]);
 
   const onRestore = useCallback(async () => {
@@ -143,7 +152,8 @@ function SubscriptionScreenContent({ navigation }: any) {
       const restored = await verifyPurchases(await getAvailablePurchases());
       await loadStatus();
       Alert.alert(restored ? t('Compras restauradas') : t('Nenhuma compra encontrada'),
-        restored ? t('Seu plano foi reconhecido neste aparelho.') : t('Esta conta Google não tem um plano ativo do LifeSnap.'));
+        restored ? t('Seu plano foi reconhecido neste aparelho.')
+          : IS_APTOIDE ? t('Não há compra do Aptoide esperando confirmação.') : t('Esta conta Google não tem um plano ativo do LifeSnap.'));
     } catch (e: any) {
       Alert.alert(t('Não foi possível restaurar'), e?.message ?? t('Tente novamente.'));
     } finally {
@@ -201,7 +211,7 @@ function SubscriptionScreenContent({ navigation }: any) {
                   {t('{0} de {1} leituras grátis restantes este mês', Math.max(0, status.freeLimit - (status.freeUsed ?? 0)), status.freeLimit)}
                 </Text>
               ) : null}
-              {expiry ? <Text style={styles.cardMeta}>{active ? t('Renova ou vence em') : t('Venceu em')} {expiry}</Text> : null}
+              {expiry ? <Text style={styles.cardMeta}>{active ? (IS_APTOIDE ? t('Vence em') : t('Renova ou vence em')) : t('Venceu em')} {expiry}</Text> : null}
             </View>
 
             {!active ? (
@@ -215,7 +225,7 @@ function SubscriptionScreenContent({ navigation }: any) {
                   <Pressable
                     key={plan.sku}
                     accessibilityRole="button"
-                    accessibilityLabel={t('Assinar {0}', PLAN_INFO[plan.sku]?.name ?? plan.title)}
+                    accessibilityLabel={plan.passSku ? t('Comprar {0} por 30 dias', PLAN_INFO[plan.sku]?.name ?? plan.title) : t('Assinar {0}', PLAN_INFO[plan.sku]?.name ?? plan.title)}
                     accessibilityState={{ disabled: !canBuy }}
                     disabled={!canBuy}
                     style={[styles.planCard, !canBuy && styles.disabled]}
@@ -235,7 +245,8 @@ function SubscriptionScreenContent({ navigation }: any) {
                   </Pressable>
                 ))}
                 {storeReady && plans.length === 0 ? (
-                  <Text style={styles.cardMeta}>{t('Os planos ainda não estão à venda na Google Play. Se você tem um código de acesso, digite abaixo.')}</Text>
+                  <Text style={styles.cardMeta}>{IS_APTOIDE ? t('Os planos ainda não estão à venda. Se você tem um código de acesso, digite abaixo.')
+                    : t('Os planos ainda não estão à venda na Google Play. Se você tem um código de acesso, digite abaixo.')}</Text>
                 ) : null}
               </>
             ) : (
@@ -266,7 +277,7 @@ function SubscriptionScreenContent({ navigation }: any) {
             ) : null}
 
             {busy ? <ActivityIndicator color={colors.primary} style={{ marginVertical: 12 }} /> : null}
-            {!storeReady && Platform.OS === 'android' ? <Text style={styles.cardMeta}>{t('A Google Play não está disponível neste aparelho.')}</Text> : null}
+            {!storeReady && Platform.OS === 'android' ? <Text style={styles.cardMeta}>{IS_APTOIDE ? t('A loja não está disponível agora.') : t('A Google Play não está disponível neste aparelho.')}</Text> : null}
             {Platform.OS === 'android' ? (
               <Pressable accessibilityRole="button" disabled={!canBuy} style={[styles.secondary, { marginTop: 16 }]} onPress={onRestore}>
                 <Text style={styles.secondaryText}>{t('Restaurar compras')}</Text>
@@ -303,7 +314,8 @@ function SubscriptionScreenContent({ navigation }: any) {
             ) : null}
             {Platform.OS === 'android' ? (
               <Text style={styles.fine}>
-                {t('Os planos renovam automaticamente pela Google Play e as análises do mês recomeçam no dia 1º. Cancele quando quiser em Play Store › Pagamentos e assinaturas.')}
+                {IS_APTOIDE ? t('O plano vale 30 dias e não renova sozinho: quando vencer, compre de novo se quiser. As análises do mês recomeçam no dia 1º.')
+                  : t('Os planos renovam automaticamente pela Google Play e as análises do mês recomeçam no dia 1º. Cancele quando quiser em Play Store › Pagamentos e assinaturas.')}
               </Text>
             ) : null}
           </>

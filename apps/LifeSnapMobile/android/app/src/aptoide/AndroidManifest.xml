@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- O Aptoide recusa o app que traz a cobrança do Google Play. -->
+    <uses-permission android:name="com.android.vending.BILLING" tools:node="remove" />
+</manifest>

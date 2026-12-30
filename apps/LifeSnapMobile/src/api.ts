@@ -211,6 +211,9 @@ export const api = {
   // Send the Google Play token of a pay-as-you-go pack; the server adds the credits once.
   verifyPlayCredits: (productId: string, purchaseToken: string) =>
     call<{ granted: number; balance: number }>('verifyPlayCredits', { productId, purchaseToken }),
+  // The same for a purchase made in the Aptoide edition: a 30-day plan or a pack.
+  verifyAptoidePurchase: (productId: string, purchaseToken: string) =>
+    call<{ kind: 'pass' | 'credits'; granted: boolean }>('verifyAptoidePurchase', { productId, purchaseToken }),
   redeemReviewerAccess: (code: string) =>
     call<Omit<SubscriptionStatus, 'required'>>('redeemReviewerAccess', { code }),
   // Erases the account and its data on the server. Records on the phone are not touched.

@@ -8,6 +8,7 @@ import { deleteAccount } from '../privacy/deleteAccount';
 import { openPlaySubscriptions, openPrivacyPolicy } from '../privacy/links';
 import { setUsageConsent, usageConsent } from '../usage/usage';
 import { colors } from '../ui/theme';
+import { IS_APTOIDE } from '../billing/storeConfig';
 import { t, dateLocale } from '../i18n';
 
 /** Privacy policy, AI consent and account deletion. */
@@ -103,7 +104,7 @@ export default function PrivacyScreen() {
             <Text style={styles.text}>
               {t('Apaga do servidor sua conta, os dados da assinatura, o saldo de análises, o histórico de uso e o que você compartilhou com a família. Se você é responsável por uma família, ela é encerrada para todos. As cópias no seu Google Drive continuam lá até você apagá-las.')}
             </Text>
-            {Platform.OS === 'android' ? (
+            {Platform.OS === 'android' && !IS_APTOIDE ? (
               <>
                 <Text style={[styles.text, styles.gap]}>{t('Excluir a conta não cancela a assinatura. Cancele antes no Google Play.')}</Text>
                 <Pressable onPress={openPlaySubscriptions} accessibilityRole="link">
