@@ -2,4 +2,6 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- O Aptoide recusa o app que traz a cobrança do Google Play. -->
     <uses-permission android:name="com.android.vending.BILLING" tools:node="remove" />
+    <!-- Vem de uma biblioteca do SDK do Aptoide. O LifeSnap não lê dados do telefone. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" tools:node="remove" />
 </manifest>
