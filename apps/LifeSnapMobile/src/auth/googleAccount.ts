@@ -29,7 +29,7 @@ export { GOOGLE_WEB_CLIENT_ID, configureGoogleSignIn };
 
 export class GoogleSignInError extends Error {
   constructor(
-    public readonly reason: 'cancelled' | 'in-progress' | 'play-services' | 'no-id-token' | 'failed',
+    public readonly reason: 'cancelled' | 'offline' | 'in-progress' | 'play-services' | 'no-id-token' | 'failed',
     message: string,
     /** Technical code from Google or Firebase, shown so problems can be diagnosed. */
     public readonly code?: string,
@@ -40,6 +40,7 @@ export class GoogleSignInError extends Error {
 
 const MESSAGES: Record<GoogleSignInError['reason'], string> = {
   cancelled: t('Login cancelado.'),
+  offline: t('Sem internet para entrar com o Google. Verifique a conexão e tente de novo.'),
   'in-progress': t('O login já está em andamento.'),
   'play-services': t('Atualize o Google Play Services para entrar com o Google.'),
   'no-id-token': t('O Google não devolveu a identificação da conta. Tente novamente.'),
@@ -53,6 +54,13 @@ function fail(reason: GoogleSignInError['reason'], code?: string): never {
 function errorCode(e: unknown): string | undefined {
   const code = (e as { code?: unknown } | null)?.code;
   return code === undefined || code === null ? undefined : String(code);
+}
+
+/** No connection, as Google Play Services (7), the iPhone and Firebase say it. */
+const OFFLINE = ['7', 'NETWORK_ERROR', '-1009', 'auth/network-request-failed'];
+
+function failWith(code: string): never {
+  return OFFLINE.includes(code) ? fail('offline') : fail('failed', code);
 }
 
 /**
@@ -77,7 +85,7 @@ export async function signInWithGoogle(auth: Auth): Promise<User> {
     }
     // DEVELOPER_ERROR (10) usually means the SHA-1 or the Web client ID does
     // not match the Firebase project.
-    fail('failed', errorCode(e) ?? 'google');
+    failWith(errorCode(e) ?? 'google');
   }
   if (!idToken) fail('no-id-token');
 
@@ -89,14 +97,14 @@ export async function signInWithGoogle(auth: Auth): Promise<User> {
       return linked.user;
     } catch (e: any) {
       // This Google account already has its own LifeSnap user: use that one.
-      if (e?.code !== 'auth/credential-already-in-use') fail('failed', errorCode(e) ?? 'firebase');
+      if (e?.code !== 'auth/credential-already-in-use') failWith(errorCode(e) ?? 'firebase');
     }
   }
   try {
     const result = await signInWithCredential(auth, credential);
     return result.user;
   } catch (e) {
-    fail('failed', errorCode(e) ?? 'firebase');
+    failWith(errorCode(e) ?? 'firebase');
   }
 }
 

@@ -6,8 +6,8 @@ O uso da IA exige **assinatura ativa** do app, exceto pelas leituras grátis aba
 
 ## Leituras grátis e uso sem conta (29/12/2026)
 
-- O app abre sem login. Na primeira leitura por IA sem conta Google ele cria uma **conta anônima** do Firebase.
-  É preciso ligar o provedor **Anônimo** em Firebase › Authentication › Método de login; desligado, o app pede o Google.
+- Desde 30/12/2026 o app exige login com o Google (tela de entrada). As versões até a 1.2 abrem sem login e, na
+  primeira leitura por IA, criam uma **conta anônima** do Firebase. Enquanto elas estiverem em uso, é preciso ligar o provedor **Anônimo** em Firebase › Authentication › Método de login; desligado, o app pede o Google.
 - O app envia `device`, um SHA-256 do ANDROID_ID. Sem ele não há leitura grátis (versões antigas continuam como antes).
 - Ordem de cobrança: plano, leitura grátis, crédito avulso. Plano pago que acabou no mês não recebe grátis.
 - `FREE_AI_MONTHLY_LIMIT` (padrão 5) vale por conta e por aparelho (`freeDevices/{hash}/months/{mês}`).

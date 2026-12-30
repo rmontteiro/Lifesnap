@@ -125,6 +125,9 @@ export default function SummaryScreen({ navigation, reloadKey }: { navigation?: 
           <Start title={t('Fotografar um papel')} text={t('Bilhete da escola, conta, receita')} onPress={photograph} primary />
           <Start title={t('Gravar um recado')} text={t('Fale e a IA monta o compromisso')} onPress={() => navigation?.navigate?.('Capture', { mode: 'audio' })} />
           <Start title={t('Escrever à mão')} text={t('Sem IA, sem limite')} onPress={() => navigation?.navigate?.('Review', { did: `rec-${Date.now()}`, manual: true })} />
+          <Pressable style={styles.example} onPress={() => navigation?.navigate?.('Example')} accessibilityRole="button">
+            <Text style={styles.exampleText}>{t('Ver com um exemplo')}</Text>
+          </Pressable>
           {Platform.OS === 'android' ? <Text style={styles.hint}>{t('Recebeu pelo WhatsApp? Toque em Compartilhar na foto, no PDF ou na mensagem e escolha o LifeSnap.')}</Text> : null}
         </>
       ) : (
@@ -189,5 +192,7 @@ const styles = StyleSheet.create({
   startTitle: { color: colors.text, fontWeight: '700', fontSize: 17 },
   startText: { color: colors.textMuted, marginTop: 2 },
   onPrimary: { color: colors.onPrimary },
-  hint: { color: colors.textMuted, marginTop: 18, lineHeight: 20 },
+  example: { minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
+  exampleText: { color: colors.link, fontWeight: '700' },
+  hint: { color: colors.textMuted, marginTop: 8, lineHeight: 20 },
 });

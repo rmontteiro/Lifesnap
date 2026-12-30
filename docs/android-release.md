@@ -43,6 +43,9 @@ liberar a página de assinaturas no Play Console isso basta.
 
 ## 3. Gerar o AAB
 
+Antes, revise as novidades em `apps/LifeSnapMobile/src/entry/news.ts`: a tela de entrada as mostra uma
+vez a cada `versionCode` novo.
+
 GitHub → Actions → **Android release (AAB)** → Run workflow → versão (ex.: 1.0.0).
 Ao terminar (cerca de 15 a 25 min), baixe o artefato `lifesnap-<versão>-<n>` e
 extraia o `app-release.aab`. O `versionCode` é o número da execução, então cada
@@ -52,6 +55,10 @@ O workflow confere que o manifesto final tem `com.android.vending.BILLING` e que
 o AAB está assinado.
 
 ## 4. Enviar para teste interno (conta do Robson)
+
+O login com o Google é obrigatório. Em **Conteúdo do app → Detalhes do login**, informe uma conta Google de
+teste (e-mail e senha, sem verificação em duas etapas) junto com o código de acesso, para o Google poder
+analisar o app.
 
 Play Console → Lifesnap → Testar e lançar → Teste interno → Criar nova versão →
 enviar o `.aab` → aceitar a Assinatura de apps do Google Play (primeira vez) →

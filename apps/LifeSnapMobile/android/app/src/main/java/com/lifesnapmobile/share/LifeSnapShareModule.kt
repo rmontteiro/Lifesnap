@@ -68,6 +68,14 @@ class LifeSnapShareModule(private val context: ReactApplicationContext) : ReactC
     promise.resolve(digest.joinToString("") { "%02x".format(it.toInt() and 0xff) })
   }
 
+  /** The build number, which goes up with every update. */
+  @ReactMethod
+  fun version(promise: Promise) {
+    @Suppress("DEPRECATION")
+    val code = context.packageManager.getPackageInfo(context.packageName, 0).versionCode
+    promise.resolve(code.toString())
+  }
+
   /** Puts a boleto number on the clipboard, to be pasted in the bank app. */
   @ReactMethod
   fun copy(text: String, promise: Promise) {
