@@ -25,6 +25,7 @@ import { boldSelection, listLine } from '../ui/formatting';
 import { createMeetRoom } from '../meet/createMeetRoom';
 import { FindTime, type Picked } from '../ui/FindTime';
 import { OriginalRecord } from '../ui/OriginalRecord';
+import { DateRow, whenLabel } from '../ui/DateRow';
 import { DateField, TimeField } from '../ui/DateTimeFields';
 import { CHECK_PAYEE } from '../share/copyBarcode';
 import { markUsage } from '../usage/usage';
@@ -135,6 +136,9 @@ export default function ReviewScreen({ route, navigation }: any) {
   const [link, setLink] = useState('');
   /** The other dates of the same paper; the ones kept are saved together with the main one. */
   const [others, setOthers] = useState<OtherDate[]>([]);
+  /** With several dates the screen is a list; the pencils open what is to be changed. */
+  const [showForm, setShowForm] = useState(false);
+  const [openOthers, setOpenOthers] = useState<number[]>([]);
   const [barcode, setBarcode] = useState('');
   const [emailAlerts, setEmailAlerts] = useState(false);
   /** Free text. The AI may suggest the meeting link, password or room; what the person typed is never replaced. */
@@ -254,6 +258,9 @@ export default function ReviewScreen({ route, navigation }: any) {
       setEmailAlerts(!!saved?.emailAlerts);
       setOthers((result.moreDates ?? []).map((d) => ({ ...d, keep: true })));
       setBarcode(saved?.barcode ?? result.barcode ?? '');
+      // A doubt or a missing field needs the whole form.
+      setShowForm(!!editId || highUncertaintyFields(result).length > 0 || !result.title.value || !result.dueDate.value);
+      setOpenOthers([]);
       setParticipants(saved?.participants ?? []);
       setOnlyMe(saved?.visibility === 'private');
       if (saved) setAdditionalInfo(saved.additionalInfo ?? '');
@@ -641,19 +648,32 @@ export default function ReviewScreen({ route, navigation }: any) {
     const reading = !!record && aiChoice === 'ai';
     return (
       <SafeAreaView style={styles.safe}>
-        <View style={{ padding: 16 }}>{record ? <OriginalRecord record={record} /> : null}</View>
-        <ActivityIndicator style={{ marginTop: 16 }} color={colors.primary} />
-        {reading ? (
-          <>
-            <Text style={styles.loadingText}>{t('A IA está lendo o registro…')}</Text>
-            <Text style={styles.loadingText}>{t('Nada é salvo antes de você conferir.')}</Text>
-          </>
-        ) : null}
+        <ScrollView contentContainerStyle={{ padding: 16 }}>
+          {reading ? <Text style={styles.h1}>{t('Lendo o registro')}</Text> : null}
+          {record ? <OriginalRecord record={record} /> : null}
+          {reading ? (
+            <>
+              <Text style={styles.searching}>{t('Procurando datas, valores e nomes')}</Text>
+              <Text style={styles.note}>{t('Nada é salvo antes de você conferir.')}</Text>
+            </>
+          ) : null}
+          {[0, 1].map((i) => (
+            <View key={i} style={styles.skeleton}>
+              <View style={styles.skeletonTile} />
+              <View style={{ flex: 1, gap: 10 }}>
+                <View style={[styles.skeletonLine, { width: '60%' }]} />
+                <View style={styles.skeletonLine} />
+              </View>
+            </View>
+          ))}
+          <ActivityIndicator style={{ marginTop: 16 }} color={colors.primary} />
+        </ScrollView>
       </SafeAreaView>
     );
   }
 
-  const heading = editId ? t('Editar registro') : manual || aiChoice === 'manual' || aiNote ? t('Novo registro') : t('Confira o que a IA leu');
+  const compact = others.length > 0 && !showForm;
+  const heading = compact ? t('Confira {0} datas', others.length + 1) : editId ? t('Editar registro') : manual || aiChoice === 'manual' || aiNote ? t('Novo registro') : t('Confira o que a IA leu');
 
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
@@ -684,6 +704,39 @@ export default function ReviewScreen({ route, navigation }: any) {
           <Text style={styles.note}>{t('A IA ficou em dúvida nos campos em amarelo. Corrija ou toque em “Está certo”.')}</Text>
         ) : null}
 
+        {compact ? (
+          <>
+            {members.length > 1 ? (
+              <View style={styles.whoCard}>
+                <Text style={styles.whoTitle}>{t('De quem é este papel?')}</Text>
+                <View style={styles.chips}>
+                  {members.map((m) => (
+                    <Pressable
+                      key={m.uid}
+                      style={[styles.who, assigneeUid === m.uid && styles.whoOn]}
+                      onPress={() => {
+                        setEdited(true);
+                        setAssigneeUid(m.uid);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: assigneeUid === m.uid }}
+                    >
+                      <Text style={styles.chipText}>{m.displayName ?? t('Sem nome')}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+            <DateRow
+              category={extraction.category.value}
+              title={extraction.title.value ?? ''}
+              sub={[whenLabel(extraction.dueDate.value!, dueTime), formatAmount(extraction.amountMinor.value, extraction.currency.value)].filter(Boolean).join(' · ')}
+              editLabel={t('Alterar {0}', extraction.title.value ?? '')}
+              onEdit={() => setShowForm(true)}
+            />
+          </>
+        ) : (
+          <>
         <TextInput
           style={[styles.titleInput, doubt('title') && styles.doubt]}
           value={extraction.title.value ?? ''}
@@ -707,10 +760,23 @@ export default function ReviewScreen({ route, navigation }: any) {
           <Text style={styles.moreText}>{t('Encontrar um horário')}</Text>
         </Pressable>
 
+          </>
+        )}
+
         {others.length > 0 ? (
           <View>
-            <Text style={styles.label}>{t('Outras datas neste papel')}</Text>
-            {others.map((d, i) => (
+            {compact ? null : <Text style={styles.label}>{t('Outras datas neste papel')}</Text>}
+            {others.map((d, i) => (!openOthers.includes(i) && !(d.uncertainty === 'high' && d.keep) ? (
+              <DateRow
+                key={i}
+                category={d.category}
+                title={d.title}
+                sub={[whenLabel(d.dueDate, d.dueTime), formatAmount(d.amountMinor, 'BRL'), d.keep ? null : t('não será salva')].filter(Boolean).join(' · ')}
+                off={!d.keep}
+                editLabel={t('Alterar {0}', d.title)}
+                onEdit={() => setOpenOthers((list) => [...list, i])}
+              />
+            ) : (
               <View key={i} style={[styles.otherCard, d.uncertainty === 'high' && d.keep && styles.doubtBox]}>
                 <View style={styles.otherHead}>
                   <Switch value={d.keep} onValueChange={(keep) => setOther(i, { keep })} accessibilityLabel={t('Salvar {0}', d.title)} />
@@ -736,9 +802,16 @@ export default function ReviewScreen({ route, navigation }: any) {
                 {d.amountMinor !== null ? <Text style={styles.note}>{formatAmount(d.amountMinor, 'BRL')}</Text> : null}
                 {d.uncertainty === 'high' && d.keep ? <Text style={styles.note}>{t('A IA ficou em dúvida: compare com o papel.')}</Text> : null}
               </View>
-            ))}
+            )))}
           </View>
         ) : null}
+
+        {compact ? (
+          <Pressable style={styles.moreBtn} onPress={() => setShowForm(true)} accessibilityRole="button">
+            <Text style={styles.moreText}>{t('Mais opções (lembretes, família, local)')}</Text>
+          </Pressable>
+        ) : (
+          <>
 
         {showBarcode ? (
           <View>
@@ -1058,6 +1131,8 @@ export default function ReviewScreen({ route, navigation }: any) {
             ) : null}
           </View>
         ) : null}
+          </>
+        )}
       </ScrollView>
 
       <View style={styles.footer} testID="footer">
@@ -1085,6 +1160,14 @@ function CheckButton({ onPress }: { onPress: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  searching: { color: colors.text, fontSize: 17, fontWeight: '700', marginTop: 12, marginBottom: 4 },
+  skeleton: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 16 },
+  skeletonTile: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.surfaceRaised },
+  skeletonLine: { height: 10, borderRadius: 5, backgroundColor: colors.surfaceRaised },
+  whoCard: { backgroundColor: colors.doubtBackground, borderRadius: 16, padding: 14, marginVertical: 8, gap: 10 },
+  whoTitle: { color: colors.text, fontSize: 16, fontWeight: '700' },
+  who: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', minHeight: 48, paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 2, borderColor: 'transparent' },
+  whoOn: { borderColor: colors.primary },
   otherCard: { backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8, gap: 8 },
   otherHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   otherTitle: { flex: 1, color: colors.text, fontSize: 16, fontWeight: '700', paddingVertical: 4 },
@@ -1130,6 +1213,6 @@ const styles = StyleSheet.create({
   // In the normal flow, not position absolute: absolute children ignore the SafeAreaView padding and end up behind the navigation bar.
   footer: { padding: 16, backgroundColor: colors.background, borderTopWidth: 1, borderTopColor: colors.border },
   saveHint: { color: colors.textMuted, fontSize: 12, marginBottom: 8, textAlign: 'center' },
-  saveBtn: { backgroundColor: colors.success, borderRadius: 14, paddingVertical: 14, alignItems: 'center' },
-  saveText: { color: colors.onSuccess, fontSize: 16, fontWeight: '800' },
+  saveBtn: { backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 14, alignItems: 'center' },
+  saveText: { color: colors.onPrimary, fontSize: 16, fontWeight: '800' },
 });

@@ -85,7 +85,10 @@ export function OriginalRecord({ record }: { record: RecordForAnalysis }) {
     <>
       <Pressable style={styles.photo} onPress={() => setZoom(true)} accessibilityRole="button" accessibilityLabel={t('Ampliar a foto original')}>
         <Image source={{ uri }} style={styles.fill} resizeMode="cover" />
-        <Text style={styles.badge}>{t('Toque para ampliar')}</Text>
+      </Pressable>
+      <Pressable style={styles.compare} onPress={() => setZoom(true)} accessibilityRole="button">
+        <Image source={{ uri: 'ic_ls_search' }} style={styles.compareIcon} />
+        <Text style={styles.compareText}>{t('Ampliar a foto para comparar')}</Text>
       </Pressable>
       {zoom ? <Zoom uri={uri} onClose={() => setZoom(false)} /> : null}
     </>
@@ -96,9 +99,11 @@ const styles = StyleSheet.create({
   box: { backgroundColor: colors.surface, borderRadius: 14, padding: 12, marginBottom: 12 },
   label: { color: colors.textMuted, fontSize: 13 },
   quote: { color: colors.text, marginTop: 4, lineHeight: 20 },
-  photo: { height: 220, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.surface, marginBottom: 12 },
+  photo: { height: 220, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.surface },
   fill: { width: '100%', height: '100%' },
-  badge: { position: 'absolute', right: 8, bottom: 8, color: '#ffffff', backgroundColor: '#000000aa', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, fontSize: 12, overflow: 'hidden' },
+  compare: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, marginBottom: 4 },
+  compareIcon: { width: 18, height: 18, tintColor: colors.link },
+  compareText: { color: colors.link, fontWeight: '700' },
   full: { flex: 1, backgroundColor: '#000000' },
   close: { position: 'absolute', top: 48, right: 16, minHeight: 48, justifyContent: 'center', backgroundColor: '#000000aa', borderRadius: 12, paddingHorizontal: 16 },
   closeText: { color: '#ffffff', fontWeight: '700' },

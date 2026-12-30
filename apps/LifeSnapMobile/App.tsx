@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { NavigationContainer, DarkTheme, DefaultTheme, StackActions, createNavigationContainerRef, type NavigationState } from '@react-navigation/native';
+import React, { useEffect, useState } from 'react';
+import { NavigationContainer, DefaultTheme, StackActions, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import MainScreen from './src/screens/MainScreen';
 import DetailScreen from './src/screens/DetailScreen';
@@ -19,7 +19,7 @@ import ExampleScreen from './src/screens/ExampleScreen';
 import { useAuthUser } from './src/auth/useAuthUser';
 import { ActivityIndicator, Alert, AppState, Linking, StatusBar, Text, View } from 'react-native';
 import { takeShared } from './src/share/incoming';
-import { NAVIGATION_COLORS, colors, useDarkTheme } from './src/ui/theme';
+import { NAVIGATION_COLORS, colors } from './src/ui/theme';
 import { hasBeenWelcomed, markWelcomed } from './src/welcome';
 import { rescheduleReminders } from './src/reminders/reminders';
 import { setRecordOpener } from './src/reminders/openFromReminder';
@@ -71,12 +71,7 @@ export default function App() {
   const { loading, user, error } = useAuthUser();
   const [welcomed, setWelcomed] = useState<boolean | null>(null);
   const [navReady, setNavReady] = useState(false);
-  const dark = useDarkTheme();
-  /** Kept to put the person back where they were when the phone changes between light and dark. */
-  const navState = useRef<NavigationState | undefined>(undefined);
-  const scheme = dark ? 'dark' : 'light';
-  const base = dark ? DarkTheme : DefaultTheme;
-  const theme = { ...base, colors: { ...base.colors, ...NAVIGATION_COLORS[scheme] } };
+  const theme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, ...NAVIGATION_COLORS } };
 
   useEffect(() => {
     hasBeenWelcomed().then(setWelcomed);
@@ -126,22 +121,16 @@ export default function App() {
   }
   return (
     <NavigationContainer
-      // Native colours are only read again by views drawn again.
-      key={scheme}
-      initialState={navState.current}
-      onStateChange={(state) => {
-        navState.current = state;
-      }}
       theme={theme}
       ref={navigationRef}
       onReady={() => setNavReady(true)}
     >
-      <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
+      <StatusBar barStyle="dark-content" />
       <Stack.Navigator
         initialRouteName={user || welcomed ? 'Main' : 'Welcome'}
         screenOptions={{
-          headerStyle: { backgroundColor: NAVIGATION_COLORS[scheme].background },
-          headerTintColor: NAVIGATION_COLORS[scheme].text,
+          headerStyle: { backgroundColor: NAVIGATION_COLORS.background },
+          headerTintColor: NAVIGATION_COLORS.text,
           contentStyle: { backgroundColor: colors.background },
         }}
       >

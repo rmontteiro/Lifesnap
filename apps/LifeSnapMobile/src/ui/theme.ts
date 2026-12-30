@@ -1,59 +1,54 @@
-import { DynamicColorIOS, Platform, PlatformColor, useColorScheme, type ColorValue } from 'react-native';
+import { Platform, PlatformColor, type ColorValue } from 'react-native';
 import { LIGHT_COLORS } from './lightColors';
 import { t } from '../i18n';
 
 /**
- * Colours shared by the screens. On Android they come from res/values (light) and res/values-night
- * (dark); on iPhone, from here and lightColors.ts. Either way the app follows the phone. Each category and each family member gets its own colour,
- * like calendars do.
+ * Colours shared by the screens. The app has one, light, look. On Android they come from
+ * res/values/colors.xml; on iPhone, from lightColors.ts. Each category and each family member gets
+ * its own colour, like calendars do.
  */
-const tone = (name: keyof typeof LIGHT_COLORS, dark: string): ColorValue =>
-  Platform.OS === 'android' ? PlatformColor(`@color/ls_${name}`) : DynamicColorIOS({ light: LIGHT_COLORS[name], dark });
+const tone = (name: keyof typeof LIGHT_COLORS): ColorValue =>
+  Platform.OS === 'android' ? PlatformColor(`@color/ls_${name}`) : LIGHT_COLORS[name];
 
 export const colors = {
-  background: tone('background', '#0f1220'),
-  surface: tone('surface', '#1a1f33'),
-  surfaceRaised: tone('surface_raised', '#232a45'),
-  border: tone('border', '#2d355c'),
+  background: tone('background'),
+  surface: tone('surface'),
+  surfaceRaised: tone('surface_raised'),
+  border: tone('border'),
   /** White text on it has a contrast of 4.8:1 or more. */
-  primary: tone('primary', '#5261f5'),
-  onPrimary: tone('on_primary', '#FFFFFF'),
+  primary: tone('primary'),
+  onPrimary: tone('on_primary'),
   /** Selected tab. */
-  primarySoft: tone('primary_soft', '#2a3160'),
+  primarySoft: tone('primary_soft'),
   /** Links and icons on surfaces. */
-  link: tone('link', '#8f9bff'),
-  placeholder: tone('placeholder', '#8f96b8'),
-  text: tone('text', '#ffffff'),
-  textSoft: tone('text_soft', '#cdd3ea'),
-  textMuted: tone('text_muted', '#9aa0b4'),
+  link: tone('link'),
+  placeholder: tone('placeholder'),
+  text: tone('text'),
+  textSoft: tone('text_soft'),
+  textMuted: tone('text_muted'),
   /** Late. */
-  warn: tone('warn', '#ffb36b'),
-  warnSoft: tone('warn_soft', '#3a2718'),
+  warn: tone('warn'),
+  warnSoft: tone('warn_soft'),
   /** Background of a destructive button, with white text. */
-  danger: tone('danger', '#c0392b'),
-  dangerText: tone('danger_text', '#ff8a80'),
-  dangerSoft: tone('danger_soft', '#3a1a1f'),
-  success: tone('success', '#2ecc71'),
-  onSuccess: tone('on_success', '#04240f'),
+  danger: tone('danger'),
+  dangerText: tone('danger_text'),
+  dangerSoft: tone('danger_soft'),
+  success: tone('success'),
+  onSuccess: tone('on_success'),
   /** A field the AI is not sure about. */
-  doubtBackground: tone('doubt_background', '#332b17'),
-  doubtBorder: tone('doubt_border', '#d8b64c'),
-  doubtText: tone('doubt_text', '#f2e3b3'),
+  doubtBackground: tone('doubt_background'),
+  doubtBorder: tone('doubt_border'),
+  doubtText: tone('doubt_text'),
   /** The opposite of the screen. */
-  snackbar: tone('snackbar', '#e8eaf6'),
-  snackbarText: tone('snackbar_text', '#151930'),
-  snackbarAction: tone('snackbar_action', '#3d4adb'),
-  /** Text on top of a category or member colour, which is light in both themes. */
+  snackbar: tone('snackbar'),
+  snackbarText: tone('snackbar_text'),
+  snackbarAction: tone('snackbar_action'),
+  /** Text on top of a category or member colour, which is light. */
   onCategory: '#151930',
 };
 
 /** React Navigation computes with these, so it needs the values and not the resources. */
-export const NAVIGATION_COLORS = {
-  light: { background: '#F5F6FC', card: '#FFFFFF', text: '#14172B', border: '#DEE1F0', primary: '#4B57E8' },
-  dark: { background: '#0f1220', card: '#1a1f33', text: '#ffffff', border: '#2d355c', primary: '#5261f5' },
-};
-
-export const useDarkTheme = () => useColorScheme() !== 'light';
+export const NAVIGATION_COLORS = { background: '#F5F6FC', card: '#FFFFFF', text: '#14172B', border: '#DEE1F0', primary: '#4B57E8' };
 
 export const CATEGORY_COLORS: Record<string, string> = {
   bill: '#f5a524',

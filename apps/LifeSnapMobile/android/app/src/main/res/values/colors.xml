@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Cores do app (claro em values, escuro em values-night). Usadas por src/ui/theme.ts. -->
+<!-- Cores do app, sempre no tema claro. Usadas por src/ui/theme.ts. -->
 <resources>
     <color name="ls_background">#F5F6FC</color>
     <color name="ls_surface">#FFFFFF</color>
